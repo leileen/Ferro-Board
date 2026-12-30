@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Inbox File: a tiny OpenBoard connector. Each line of a text file becomes a work item in the
+"""Inbox File: a tiny FerroBoard connector. Each line of a text file becomes a work item in the
 project its settings name.
 
 Called as `inbox run` or `inbox check`, with its settings as JSON on stdin.
-See CONNECTORS.md in the OpenBoard repository.
+See CONNECTORS.md in the FerroBoard repository.
 """
 import json
 import os
@@ -46,7 +46,7 @@ def main():
         json.dumps({"tool": "create_task", "args": {"project": key, "title": title, "status": lane}}) + "\n"
         for title in lines
     )
-    done = subprocess.run([os.environ["OPENBOARD"], "batch"], input=calls, text=True, capture_output=True)
+    done = subprocess.run([os.environ["FERROBOARD"], "batch"], input=calls, text=True, capture_output=True)
     if done.returncode != 0:
         say(error=done.stderr.strip())
         return 1

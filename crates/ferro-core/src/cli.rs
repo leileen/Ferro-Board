@@ -1,6 +1,6 @@
-//! The `openboard` command: read and change OpenBoard work items from a shell or an agent.
+//! The `ferroboard` command: read and change FerroBoard work items from a shell or an agent.
 //! The app ships it as a link to its own executable, which calls [`run`] when started under that
-//! name; `src/bin/openboard.rs` is the same command for `cargo run` and tests.
+//! name; `src/bin/ferroboard.rs` is the same command for `cargo run` and tests.
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -13,7 +13,7 @@ use crate::agent::{self, Command};
 /// Runs one command line (the arguments after the program name) and returns its exit status.
 pub fn run(mut args: Vec<String>) -> i32 {
     let store_path = take_store_option(&mut args)
-        .or_else(|| std::env::var("OPENBOARD_STORE").ok().filter(|path| !path.is_empty()))
+        .or_else(|| std::env::var("FERROBOARD_STORE").ok().filter(|path| !path.is_empty()))
         .unwrap_or_else(default_store);
 
     let command = match agent::parse_command(&args) {
@@ -30,7 +30,7 @@ pub fn run(mut args: Vec<String>) -> i32 {
     }
     // The app creates the store; an agent pointed at a missing file is most likely a typo.
     if !std::path::Path::new(&store_path).exists() {
-        return fail(&format!("No OpenBoard data at {store_path}. Open the app once, or pass --store <path>."));
+        return fail(&format!("No FerroBoard data at {store_path}. Open the app once, or pass --store <path>."));
     }
     let store = match ProjectStore::open(store_path.clone()) {
         Ok(store) => store,
@@ -96,10 +96,10 @@ pub fn run(mut args: Vec<String>) -> i32 {
     }
 }
 
-/// `openboard changes`: the change feed as JSON lines, in batches. With `follow` it waits for other
+/// `ferroboard changes`: the change feed as JSON lines, in batches. With `follow` it waits for other
 /// connections' writes (the same `PRAGMA data_version` check the app makes once a second) and goes
 /// on until its output is closed.
-/// `openboard apply`: change lines on stdin, applied in one transaction; prints what became of them
+/// `ferroboard apply`: change lines on stdin, applied in one transaction; prints what became of them
 /// and this store's device id. A line that isn't JSON is refused like any bad change.
 fn apply_stdin(store: &std::sync::Arc<ProjectStore>) -> i32 {
     let mut lines = Vec::new();
@@ -120,13 +120,13 @@ fn apply_stdin(store: &std::sync::Arc<ProjectStore>) -> i32 {
     0
 }
 
-/// `openboard batch`: tool calls on stdin, one JSON object per line, run in one transaction; prints
+/// `ferroboard batch`: tool calls on stdin, one JSON object per line, run in one transaction; prints
 /// every call's answer in order, or the first failure with nothing saved.
-/// The connector this command runs for (`OPENBOARD_CONNECTOR`, set by the runner), if any.
+/// The connector this command runs for (`FERROBOARD_CONNECTOR`, set by the runner), if any.
 fn running_connector(store_path: &str) -> Result<Option<crate::connector::Manifest>, crate::CoreError> {
-    let Some(id) = std::env::var("OPENBOARD_CONNECTOR").ok().filter(|id| !id.is_empty()) else { return Ok(None) };
+    let Some(id) = std::env::var("FERROBOARD_CONNECTOR").ok().filter(|id| !id.is_empty()) else { return Ok(None) };
     let installed = crate::connector::Connectors::for_store(store_path).get(&id).map_err(|_| {
-        crate::CoreError::InvalidInput { message: format!("OPENBOARD_CONNECTOR names '{id}', which isn't installed.") }
+        crate::CoreError::InvalidInput { message: format!("FERROBOARD_CONNECTOR names '{id}', which isn't installed.") }
     })?;
     Ok(Some(installed.manifest))
 }
@@ -211,7 +211,7 @@ fn print_changes(
 }
 
 pub(crate) fn cli_actor() -> String {
-    cli_actor_from(std::env::var("OPENBOARD_ACTOR").ok())
+    cli_actor_from(std::env::var("FERROBOARD_ACTOR").ok())
 }
 
 pub(crate) fn cli_actor_from(value: Option<String>) -> String {
@@ -255,10 +255,10 @@ pub fn default_store() -> String {
 }
 
 /// Where the app keeps its data on this platform, and so where the command looks by default:
-/// `~/Library/Application Support/OpenBoard` on macOS, `%APPDATA%\OpenBoard` on Windows, and the XDG
+/// `~/Library/Application Support/FerroBoard` on macOS, `%APPDATA%\FerroBoard` on Windows, and the XDG
 /// data folder elsewhere.
 pub fn default_store_path() -> PathBuf {
-    data_folder().join("OpenBoard").join("OpenBoard.sqlite")
+    data_folder().join("FerroBoard").join("FerroBoard.sqlite")
 }
 
 fn data_folder() -> PathBuf {
@@ -278,7 +278,7 @@ fn data_folder() -> PathBuf {
 }
 
 fn fail(message: &str) -> i32 {
-    eprintln!("openboard: {message}");
+    eprintln!("ferroboard: {message}");
     1
 }
 
@@ -287,7 +287,7 @@ mod tests {
     #[test]
     fn the_default_store_is_in_the_platform_data_folder() {
         let path = super::default_store_path();
-        assert!(path.ends_with("OpenBoard/OpenBoard.sqlite"), "{}", path.display());
+        assert!(path.ends_with("FerroBoard/FerroBoard.sqlite"), "{}", path.display());
         if cfg!(windows) {
             assert!(path.to_string_lossy().contains("AppData") || std::env::var_os("APPDATA").is_some());
         }

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""S3 Sync: an OpenBoard connector that syncs boards between devices through any S3-compatible
+"""S3 Sync: an FerroBoard connector that syncs boards between devices through any S3-compatible
 bucket (Cloudflare R2, Backblaze B2, MinIO, AWS S3, ...). No server of ours, no packages: only
 Python 3.9 or newer.
 
 Called as `s3 run`, `s3 check`, `s3 remove` (before it's removed or reset), or `s3 action send` and
 `s3 action discard` (the answers to its question about changes made here while it wasn't syncing),
 with its settings as JSON on stdin. See README.md beside this folder and CONNECTORS.md in the
-OpenBoard repository.
+FerroBoard repository.
 
-What the bucket holds, under the folder setting (`openboard/`). Each device writes only its own
+What the bucket holds, under the folder setting (`ferroboard/`). Each device writes only its own
 objects, so two devices never write the same one and nothing needs a lock:
 
     devices/<device>.json                       name, last seen (not encrypted, no board data)
@@ -35,8 +35,8 @@ import urllib.request
 import xml.etree.ElementTree as ElementTree
 import zlib
 
-ME = os.environ.get("OPENBOARD_CONNECTOR", "s3")
-OPENBOARD = os.environ.get("OPENBOARD", "openboard")
+ME = os.environ.get("FERROBOARD_CONNECTOR", "s3")
+FERROBOARD = os.environ.get("FERROBOARD", "ferroboard")
 
 
 class Stop(Exception):
@@ -63,19 +63,19 @@ def log(text):
     print(text, file=sys.stderr, flush=True)
 
 
-# --- The board, through the `openboard` command ----------------------------------------------
+# --- The board, through the `ferroboard` command ----------------------------------------------
 
 
-def openboard(*args, stdin=None):
-    done = subprocess.run([OPENBOARD, *args], input=stdin, text=True, capture_output=True)
+def ferroboard(*args, stdin=None):
+    done = subprocess.run([FERROBOARD, *args], input=stdin, text=True, capture_output=True)
     if done.returncode != 0:
-        raise Stop("openboard {} failed: {}".format(args[0], done.stderr.strip()))
+        raise Stop("ferroboard {} failed: {}".format(args[0], done.stderr.strip()))
     return done.stdout
 
 
 def load_state():
     """This connector's place in the feed and what it has read from each device."""
-    return json.loads(openboard("connector-state", ME))
+    return json.loads(ferroboard("connector-state", ME))
 
 
 def save_state(position=None, clear=False, **values):
@@ -86,12 +86,12 @@ def save_state(position=None, clear=False, **values):
         args += ["--position", str(position)]
     for key, value in values.items():
         args += ["--set", "{}={}".format(key, json.dumps(value))]
-    openboard(*args)
+    ferroboard(*args)
 
 
 def this_device():
-    """`openboard apply` with no lines changes nothing and says which device this store is."""
-    return json.loads(openboard("apply", stdin=""))["device"]
+    """`ferroboard apply` with no lines changes nothing and says which device this store is."""
+    return json.loads(ferroboard("apply", stdin=""))["device"]
 
 
 # --- S3 (Signature Version 4), with path-style addresses so any provider works ---------------
@@ -223,7 +223,7 @@ MAGIC = b"OBS1"
 
 
 def derive_keys(passphrase, bucket, prefix):
-    salt = "openboard-s3\0{}\0{}".format(bucket, prefix).encode()
+    salt = "ferroboard-s3\0{}\0{}".format(bucket, prefix).encode()
     key = hashlib.pbkdf2_hmac("sha256", passphrase.encode(), salt, 600_000, 64)
     return key[:32], key[32:]
 
@@ -265,7 +265,7 @@ def unseal(keys, name, sealed):
 class Sync:
     def __init__(self, settings):
         self.bucket = Bucket(settings)
-        prefix = (settings.get("prefix") or "openboard/").strip().lstrip("/")
+        prefix = (settings.get("prefix") or "ferroboard/").strip().lstrip("/")
         self.prefix = prefix if not prefix or prefix.endswith("/") else prefix + "/"
         self.keys = derive_keys(settings["passphrase"], self.bucket.name, self.prefix)
         self.name = (settings.get("device_name") or "").strip() or platform.node().split(".")[0] or "A device"
@@ -332,7 +332,7 @@ class Sync:
     def base_lines(self, device):
         """This board as `create` lines with the oldest possible clock, for devices that join: it
         carries what was here before the change feed existed, and any real edit wins over it."""
-        export = json.loads(openboard("export"))
+        export = json.loads(ferroboard("export"))
         task_project = {task["id"]: task["project_id"] for task in export.get("tasks", [])}
         lines = []
 
@@ -367,7 +367,7 @@ class Sync:
         if not state["values"].get("base_sent") or not layout.get(device, {}).get("base"):
             self.put("base/{}.jsonl".format(device), self.base_lines(device))
             save_state(base_sent=True)
-        lines = [json.loads(line) for line in openboard("changes", "--connector", ME).splitlines() if line.strip()]
+        lines = [json.loads(line) for line in ferroboard("changes", "--connector", ME).splitlines() if line.strip()]
         if not lines:
             return 0
         # Only what was made here: lines from other devices are in the bucket already, as theirs.
@@ -418,7 +418,7 @@ class Sync:
             # A clock is later than every clock its device had seen, so this order puts an item's
             # create before its edits, whichever device made them.
             incoming.sort(key=lambda line: line["clock"])
-            answer = json.loads(openboard("apply", stdin="".join(json.dumps(line) + "\n" for line in incoming)))
+            answer = json.loads(ferroboard("apply", stdin="".join(json.dumps(line) + "\n" for line in incoming)))
             result = {key: answer.get(key, 0) for key in result}
             for refusal in answer.get("refusals", []):
                 log("refused {}: {}".format(refusal["id"], refusal["reason"]))
@@ -481,19 +481,19 @@ def unsent(sync, device, layout):
     start = max([last for last, _ in mine["changes"]] + [state.get("position") or 0])
     # What it sent before is in the folder already: never again.
     save_state(position=start)
-    lines = [json.loads(line) for line in openboard("changes", "--since", str(start)).splitlines() if line.strip()]
+    lines = [json.loads(line) for line in ferroboard("changes", "--since", str(start)).splitlines() if line.strip()]
     ours = [line for line in lines if line["device"] == device and not line.get("origin")]
     return (ours, start) if ours else None
 
 
 def described(lines):
     """What the changes did, a line each, the ones that remove things first."""
-    export = json.loads(openboard("export"))
+    export = json.loads(ferroboard("export"))
     names = {row["id"]: "{} ({})".format(row["name"], row["key"]) for row in export.get("projects", [])}
     deleted = [line["entity_id"] for line in lines if line["entity"] == "project" and line["op"] == "delete"]
     if [project for project in deleted if project not in names]:
         # Gone from the board: its name is in the feed, from when it was made or renamed.
-        for line in openboard("changes").splitlines():
+        for line in ferroboard("changes").splitlines():
             line = json.loads(line) if line.strip() else {}
             if line.get("entity") == "project" and line.get("entity_id") in deleted:
                 row = line.get("new") if line.get("op") == "create" else {}
@@ -565,7 +565,7 @@ def run(settings, decision=None):
         ask(sync, device, layout, waiting[0])
         return
     if waiting and decision == "discard":
-        done = json.loads(openboard("discard-changes", "--after", str(waiting[1])))
+        done = json.loads(ferroboard("discard-changes", "--after", str(waiting[1])))
         parts.append("discarded {} made here".format(plural(done["discarded"], "change")))
         if done.get("not_restored"):
             parts.append("{} couldn't be put back (see History)".format(done["not_restored"]))

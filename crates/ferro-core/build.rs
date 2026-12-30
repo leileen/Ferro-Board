@@ -9,7 +9,7 @@ fn main() -> ExitCode {
     match generate_guide() {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("openboard-core build script failed: {message}");
+            eprintln!("ferro-core build script failed: {message}");
             ExitCode::FAILURE
         }
     }

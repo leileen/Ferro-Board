@@ -1,4 +1,4 @@
 [bindings.swift]
-module_name = "OpenBoardCore"
-ffi_module_name = "OpenBoardCoreFFI"
-ffi_module_filename = "OpenBoardCoreFFI"
+module_name = "FerroBoardCore"
+ffi_module_name = "FerroBoardCoreFFI"
+ffi_module_filename = "FerroBoardCoreFFI"

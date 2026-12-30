@@ -1,4 +1,4 @@
-//! Runs the turned-on connectors by their mode while the app is open (or `openboard connector
+//! Runs the turned-on connectors by their mode while the app is open (or `ferroboard connector
 //! serve` runs): `schedule` every `every`, `always` kept running and restarted after a crash with a
 //! growing pause, `on-change` shortly after someone else changed the board, `manual` only when asked.
 //! One run of a connector at a time, and one scheduler per connectors folder: the app and `serve`
@@ -24,7 +24,7 @@ use crate::error::CoreError;
 pub struct Timing {
     /// How often it looks at what's due.
     pub tick: Duration,
-    /// How often it looks for connectors added or changed by another process (`openboard
+    /// How often it looks for connectors added or changed by another process (`ferroboard
     /// connector …`); its own changes and the end of a run are seen at once.
     pub recheck: Duration,
     /// An `on-change` connector runs once the board was quiet this long.
@@ -145,7 +145,7 @@ impl Scheduler {
             std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join(".scheduler.lock"))?;
         if lock.try_lock().is_err() {
             return Err(CoreError::invalid(
-                "Connectors already run in another process (the app, or `openboard connector serve`).",
+                "Connectors already run in another process (the app, or `ferroboard connector serve`).",
             ));
         }
         let shared = Arc::new(Shared {
@@ -533,7 +533,7 @@ mod tests {
         )
         .unwrap();
         std::thread::sleep(Duration::from_millis(100));
-        // `openboard connector add` and `enable` in another process: nothing pokes this scheduler.
+        // `ferroboard connector add` and `enable` in another process: nothing pokes this scheduler.
         connectors.add(&scheduled).unwrap();
         connectors.set_enabled("every", true, None).unwrap();
         wait_for(&events, 1, ended("every"));

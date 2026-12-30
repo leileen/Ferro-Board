@@ -183,7 +183,7 @@ export function CommandPalette() {
       {
         id: 'action-import-sample',
         group: 'Actions',
-        label: 'Import Sample Data (OpenBoard JSON v17)',
+        label: 'Import Sample Data (FerroBoard JSON v17)',
         icon: Database,
         action: () => {
           closeOverlay();

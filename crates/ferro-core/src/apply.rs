@@ -1,4 +1,4 @@
-//! `openboard apply`: changes from another device or a connector, as change lines (see `feed`).
+//! `ferroboard apply`: changes from another device or a connector, as change lines (see `feed`).
 //!
 //! Per field, the newest clock wins. A change that arrives after a newer edit to its field isn't
 //! written, but it's kept in History as `older`, so it can be brought back. A change that breaks a
@@ -1038,7 +1038,7 @@ mod tests {
                 .any(|(field, new, outcome, _)| { field == "title" && new == "From B" && outcome == "applied" })
         );
 
-        // History as the apps and `openboard show` read it says which one wasn't applied.
+        // History as the apps and `ferroboard show` read it says which one wasn't applied.
         let kept = b.task_history(task.id.clone()).unwrap();
         assert!(kept.iter().any(|change| change.new_value == "From A" && change.outcome == "older"));
         assert!(kept.iter().any(|change| change.new_value == "From B" && change.outcome.is_empty()));

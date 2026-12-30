@@ -1,9 +1,9 @@
-//! Connectors: programs that keep OpenBoard in step with something else (another device, GitHub, a
+//! Connectors: programs that keep FerroBoard in step with something else (another device, GitHub, a
 //! backup folder). Each is a folder with `connector.json` and a program, installed in the
 //! connectors folder beside the store. This module installs, configures, and runs them; the apps
-//! and `openboard connector …` share it.
+//! and `ferroboard connector …` share it.
 //!
-//! Inside an installed connector's folder, `.openboard/` is ours: `settings.json` (what the person
+//! Inside an installed connector's folder, `.ferroboard/` is ours: `settings.json` (what the person
 //! chose, per device, never synced or exported), `status.json` (the last run), and `log.txt`.
 //! Secrets are never in it (see `secrets.rs`).
 
@@ -27,7 +27,7 @@ use crate::error::CoreError;
 pub use manifest::{FieldKind, Manifest, Mode, Permission};
 use secrets::Secrets;
 
-const OURS: &str = ".openboard";
+const OURS: &str = ".ferroboard";
 
 /// What the person chose for one connector on this device.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -146,16 +146,16 @@ impl Connectors {
     }
 
     /// The connectors of the store at `store_path`: the `Connectors` folder beside it
-    /// (`connectors` on Linux), or `OPENBOARD_CONNECTORS`.
+    /// (`connectors` on Linux), or `FERROBOARD_CONNECTORS`.
     pub fn for_store(store_path: &str) -> Connectors {
-        if let Some(root) = std::env::var_os("OPENBOARD_CONNECTORS").filter(|value| !value.is_empty()) {
+        if let Some(root) = std::env::var_os("FERROBOARD_CONNECTORS").filter(|value| !value.is_empty()) {
             return Connectors::at(PathBuf::from(root));
         }
         let name = if cfg!(any(target_os = "macos", windows)) { "Connectors" } else { "connectors" };
         if is_in_memory(store_path) {
             // No file for a connector to open, so no folder of its own either: never the working one.
             return Connectors::at(
-                std::env::temp_dir().join(format!("openboard-in-memory-{}", std::process::id())).join(name),
+                std::env::temp_dir().join(format!("ferroboard-in-memory-{}", std::process::id())).join(name),
             );
         }
         let parent = Path::new(store_path).parent().map(Path::to_path_buf).unwrap_or_default();
@@ -562,7 +562,7 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), CoreError> {
     Ok(())
 }
 
-/// Copies a connector folder, leaving out our own `.openboard` folder. Links are refused: a
+/// Copies a connector folder, leaving out our own `.ferroboard` folder. Links are refused: a
 /// connector's files are its own, and a link could lead anywhere.
 fn copy_folder(source: &Path, target: &Path) -> Result<(), CoreError> {
     std::fs::create_dir_all(target)?;
@@ -631,7 +631,7 @@ pub(crate) mod tests {
 
     /// A connector folder in a fresh temporary place, with a shell script as its program.
     pub(crate) fn fixture(manifest: Value, script: &str) -> (PathBuf, Connectors) {
-        let base = std::env::temp_dir().join(format!("openboard-connector-{}", uuid::Uuid::new_v4()));
+        let base = std::env::temp_dir().join(format!("ferroboard-connector-{}", uuid::Uuid::new_v4()));
         let source = base.join("source");
         std::fs::create_dir_all(source.join("bin")).unwrap();
         std::fs::write(source.join("connector.json"), manifest.to_string()).unwrap();

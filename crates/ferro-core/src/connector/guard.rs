@@ -1,5 +1,5 @@
-//! What a running connector may ask the `openboard` command to do: the permissions it asked for
-//! when it was added, and nothing else. The runner starts it with `OPENBOARD_CONNECTOR`, and every
+//! What a running connector may ask the `ferroboard` command to do: the permissions it asked for
+//! when it was added, and nothing else. The runner starts it with `FERROBOARD_CONNECTOR`, and every
 //! call it makes (a command, each call of a batch) is checked against its manifest. This keeps a
 //! connector to what it said it does; it is not a sandbox, since the program runs as the person.
 

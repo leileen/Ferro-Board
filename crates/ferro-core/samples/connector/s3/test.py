@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Tests S3 Sync without a real bucket: a small S3 server in this process (it checks every
-request's signature), three stores in a temporary folder, and the `openboard` command.
+request's signature), three stores in a temporary folder, and the `ferroboard` command.
 
-    python3 samples/connector/s3/test.py [path/to/openboard]
+    python3 samples/connector/s3/test.py [path/to/ferroboard]
 
-The default command is core/target/debug/openboard (`cd core && cargo build`).
+The default command is core/target/debug/ferroboard (`cd core && cargo build`).
 """
 import hashlib
 import http.server
@@ -23,7 +23,7 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-OPENBOARD = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "core/target/debug/openboard"))
+FERROBOARD = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "core/target/debug/ferroboard"))
 
 loader = importlib.machinery.SourceFileLoader("s3", os.path.join(HERE, "bin", "s3"))
 spec = importlib.util.spec_from_loader("s3", loader)
@@ -181,11 +181,11 @@ class Device:
             self.ob("connector", "set", "s3", key, stdin=value)
 
     def ob(self, *args, stdin=None, ok=True):
-        env = dict(os.environ, OPENBOARD_SECRETS="file", OPENBOARD_ACTOR="tester")
-        done = subprocess.run([OPENBOARD, "--store", self.store, *args], input=stdin, text=True,
+        env = dict(os.environ, FERROBOARD_SECRETS="file", FERROBOARD_ACTOR="tester")
+        done = subprocess.run([FERROBOARD, "--store", self.store, *args], input=stdin, text=True,
                               capture_output=True, env=env)
         if ok and done.returncode != 0:
-            raise AssertionError("openboard {} failed: {}{}".format(" ".join(args), done.stdout, done.stderr))
+            raise AssertionError("ferroboard {} failed: {}{}".format(" ".join(args), done.stdout, done.stderr))
         return done
 
     def json(self, *args):
@@ -296,7 +296,7 @@ def main():
         f.ob("add", "FLD", "Made on F")
         f.sync()
         message = f.run("--check")["answer"]["message"]
-        check("boards/wrong/: no other devices yet" in message and "two/" in message and "openboard/" in message,
+        check("boards/wrong/: no other devices yet" in message and "two/" in message and "ferroboard/" in message,
               "check names the folders other devices sync in: " + message)
         # Moved to the right folder, it starts over there: its base again, and the others' from theirs.
         f.ob("connector", "set", "s3", "prefix", "two/")

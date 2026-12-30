@@ -387,8 +387,8 @@ mod tests {
     #[test]
     fn resolves_attachments_dir_beside_store_and_rejects_memory() {
         assert_eq!(dir_for_store(crate::store::IN_MEMORY), None);
-        assert_eq!(dir_for_store("/tmp/foo/OpenBoard.sqlite"), Some(PathBuf::from("/tmp/foo/attachments")));
-        assert_eq!(dir_for_store("OpenBoard.sqlite"), Some(PathBuf::from("./attachments")));
+        assert_eq!(dir_for_store("/tmp/foo/FerroBoard.sqlite"), Some(PathBuf::from("/tmp/foo/attachments")));
+        assert_eq!(dir_for_store("FerroBoard.sqlite"), Some(PathBuf::from("./attachments")));
     }
 
     #[test]
@@ -441,7 +441,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn rejects_symlinks_inside_attachments_dir() {
-        let root = std::env::temp_dir().join(format!("openboard-attach-symlink-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-attach-symlink-{}", uuid::Uuid::new_v4()));
         let dir = root.join("attachments");
         fs::create_dir_all(&dir).unwrap();
         let outside = root.join("outside.txt");
@@ -455,7 +455,7 @@ mod tests {
 
     #[test]
     fn rejects_directories_and_oversized_files() {
-        let root = std::env::temp_dir().join(format!("openboard-attach-src-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-attach-src-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         let dir = root.join("attachments");
         let key = format!("{}.bin", uuid::Uuid::new_v4().simple());

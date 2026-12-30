@@ -1,4 +1,4 @@
-//! `openboard discard-changes --after SEQ`: takes back this device's own changes after `SEQ` that
+//! `ferroboard discard-changes --after SEQ`: takes back this device's own changes after `SEQ` that
 //! were never sent anywhere, as if they hadn't been made.
 //!
 //! A sync connector uses it when a device comes back after a while away (its connector removed or

@@ -1,6 +1,6 @@
 [package]
 name = "ferro-core"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.91"
 publish = false
@@ -17,16 +17,12 @@ name = "ferro_core"
 crate-type = ["lib"]
 
 [[bin]]
-name = "openboard"
-path = "src/bin/openboard.rs"
-
-[[bin]]
 name = "ferroboard"
 path = "src/bin/ferroboard.rs"
 
 [[bin]]
-name = "openboard-thin"
-path = "src/bin/openboard_thin.rs"
+name = "ferroboard-thin"
+path = "src/bin/ferroboard_thin.rs"
 
 [[bin]]
 name = "uniffi-bindgen"

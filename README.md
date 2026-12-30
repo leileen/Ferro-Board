@@ -1,4 +1,8 @@
-# Ferro Board
+<p align="center">
+  <img src="docs/logo.png" width="84" height="84" alt="Ferro Board Logo" />
+</p>
+
+<h1 align="center">Ferro Board</h1>
 
 A fast, **local-first Kanban & Task Manager** built with **Rust**, **Tauri v2**, and **React 19** — inheriting the battle-tested `openboard-core` engine with a unified Dual Design System (**Material 3 Expressive** & **Liquid Glass**).
 

@@ -1,16 +1,16 @@
 {
-  "format": "openboard",
+  "format": "ferroboard",
   "version": 17,
   "exported_at": 1795042800000,
   "projects": [
     {
       "id": "4b63db75-ad3a-53e9-bbf5-c94937001418",
-      "name": "OpenBoard App",
+      "name": "FerroBoard App",
       "notes": "The app itself: a native Mac project manager with a Rust core.",
       "archived": false,
       "sort_order": 1,
       "created_at": 1787266800000,
-      "key": "OB",
+      "key": "FB",
       "icon": "hammer",
       "color": "indigo",
       "theme_intensity": 60,
@@ -820,7 +820,7 @@
       "project_id": "4b63db75-ad3a-53e9-bbf5-c94937001418",
       "lane_id": "c0742e97-41bc-510e-b2c7-69f4685b7eb8",
       "number": 21,
-      "title": "Pick the name OpenBoard",
+      "title": "Pick the name FerroBoard",
       "notes": "",
       "status": "done",
       "priority": "none",

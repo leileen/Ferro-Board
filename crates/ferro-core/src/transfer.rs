@@ -15,7 +15,7 @@ use crate::model::{
     normalized_key, normalized_theme_colors, required_text, suggested_key, validate_cycle_dates, validate_date,
 };
 
-const FORMAT: &str = "openboard";
+const FORMAT: &str = "ferroboard";
 /// Version 2 added lanes, version 3 project keys, task numbers, labels, and five priorities,
 /// version 4 task types, cycles, and modules, version 5 project themes, version 6 sidebar pins, version 7 task history, version 8 archived tasks,
 /// version 9 the agent that holds a task, version 10 commit metadata, version 11 history actor, version 12 work item links,
@@ -91,7 +91,7 @@ struct ExportFile {
     history: Vec<TaskChange>,
     #[serde(default)]
     links: Vec<ItemLink>,
-    /// Version 13: tasks' links to items outside OpenBoard, made by connectors.
+    /// Version 13: tasks' links to items outside FerroBoard, made by connectors.
     #[serde(default)]
     outside_links: Vec<OutsideLink>,
     /// Version 15: local attachment metadata only; file bytes remain in `attachments/`.
@@ -204,7 +204,7 @@ pub(crate) fn write_bundle(
         _ => Path::new("."),
     };
     fs::create_dir_all(parent)?;
-    let staging = parent.join(format!(".openboard-bundle-{}", uuid::Uuid::new_v4().simple()));
+    let staging = parent.join(format!(".ferroboard-bundle-{}", uuid::Uuid::new_v4().simple()));
     fs::create_dir(&staging)?;
     let mut guard = TempDirGuard(Some(staging.clone()));
 
@@ -265,7 +265,7 @@ pub(crate) fn read_and_validate_bundle(source: &Path) -> Result<PreparedBundle, 
     }
     let json = fs::read_to_string(&data_path)?;
     let file: ExportFile = serde_json::from_str(&json)
-        .map_err(|error| CoreError::import(format!("This is not an OpenBoard export file ({error}).")))?;
+        .map_err(|error| CoreError::import(format!("This is not a FerroBoard export file ({error}).")))?;
     validate(&file)?;
     let task_ids = file.tasks.iter().map(|t| t.id.clone()).collect();
     Ok(PreparedBundle { json, attachments: file.attachments, task_ids })
@@ -400,7 +400,7 @@ fn record_replaced(connection: &Connection, file: &ExportFile) -> Result<(), Cor
 
 pub(crate) fn import(connection: &mut Connection, json: &str, mode: ImportMode) -> Result<ImportSummary, CoreError> {
     let file: ExportFile = serde_json::from_str(json)
-        .map_err(|error| CoreError::import(format!("This is not an OpenBoard export file ({error}).")))?;
+        .map_err(|error| CoreError::import(format!("This is not a FerroBoard export file ({error}).")))?;
     validate(&file)?;
 
     let transaction = db::write(connection)?;
@@ -689,7 +689,7 @@ fn validate(file: &ExportFile) -> Result<(), CoreError> {
     }
     if file.version > VERSION {
         return Err(CoreError::import(format!(
-            "This file was exported by a newer OpenBoard (format version {}).",
+            "This file was exported by a newer FerroBoard (format version {}).",
             file.version
         )));
     }
@@ -975,7 +975,7 @@ mod tests {
         let summary = store.import_json(json.into(), ImportMode::Replace).unwrap();
         assert_eq!(summary, ImportSummary { projects: 5, tasks: 56 });
         let keys: Vec<_> = store.projects(false).unwrap().into_iter().map(|p| p.key).collect();
-        assert_eq!(keys, ["OB", "WEB", "HOME", "JP"]);
+        assert_eq!(keys, ["FB", "WEB", "HOME", "JP"]);
         let app = store.projects(false).unwrap().remove(0);
         let lane_names: Vec<_> = store.lanes(app.id.clone()).unwrap().into_iter().map(|l| l.name).collect();
         assert_eq!(lane_names, ["Backlog", "To Do", "In Progress", "Review", "Done"]);
@@ -1008,14 +1008,14 @@ mod tests {
         let source = ProjectStore::open(IN_MEMORY.into()).unwrap();
         source.import_json(include_str!("../samples/sample-data.json").into(), ImportMode::Replace).unwrap();
         let store = ProjectStore::open(IN_MEMORY.into()).unwrap();
-        let other = source.export_json().unwrap().replacen("\"openboard\"", "\"somethingelse\"", 1);
+        let other = source.export_json().unwrap().replacen("\"ferroboard\"", "\"somethingelse\"", 1);
         assert!(store.import_json(other, ImportMode::Replace).is_err());
     }
 
     #[test]
     fn version_one_files_import_into_lanes_by_status() {
         let json = r#"{
-            "format": "openboard", "version": 1, "exported_at": 1,
+            "format": "ferroboard", "version": 1, "exported_at": 1,
             "projects": [{"id": "p1", "name": "Old", "sort_order": 1, "created_at": 1}],
             "tasks": [
                 {"id": "t1", "project_id": "p1", "title": "Build", "status": "doing", "priority": "high",
@@ -1051,7 +1051,7 @@ mod tests {
         let exported = store.export_json().unwrap();
         let bad_files = [
             "not json".to_string(),
-            exported.replace("\"openboard\"", "\"other\""),
+            exported.replace("\"ferroboard\"", "\"other\""),
             exported.replace(&format!("\"version\": {VERSION}"), "\"version\": 99"),
             exported.replace("2026-11-20", "2026-11-31"),
             exported.replace("\"Review\"", "\"  \""),
@@ -1110,7 +1110,7 @@ mod tests {
 
         // Version 8 export without actor field still imports cleanly with actor = "".
         let legacy = r#"{
-            "format": "openboard", "version": 8, "exported_at": 1,
+            "format": "ferroboard", "version": 8, "exported_at": 1,
             "projects": [{"id": "p1", "name": "Old", "key": "OLD", "sort_order": 1, "created_at": 1}],
             "lanes": [{"id": "l1", "project_id": "p1", "name": "To Do", "status": "todo", "sort_order": 0}],
             "tasks": [{"id": "t1", "project_id": "p1", "lane_id": "l1", "number": 1, "title": "A", "status": "todo", "priority": "none", "sort_order": 0, "created_at": 1}],
@@ -1125,7 +1125,7 @@ mod tests {
 
     #[test]
     fn attachments_metadata_round_trips_validates_and_keeps_disk_files_on_replace() {
-        let root = std::env::temp_dir().join(format!("openboard-attach-transfer-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-attach-transfer-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let sample = root.join("spec.pdf");
         std::fs::write(&sample, b"%PDF-1.4").unwrap();
@@ -1253,14 +1253,14 @@ mod tests {
 
     #[test]
     fn bundle_export_and_import_round_trip_files_and_handle_missing_and_clashes() {
-        let root = std::env::temp_dir().join(format!("openboard-bundle-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-bundle-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         let file_a = root.join("design.pdf");
         let file_b = root.join("notes.txt");
         fs::write(&file_a, b"%PDF-bundle-a").unwrap();
         fs::write(&file_b, b"bundle-b-text").unwrap();
 
-        let source = ProjectStore::open(root.join("src/OpenBoard.sqlite").to_string_lossy().into_owned()).unwrap();
+        let source = ProjectStore::open(root.join("src/FerroBoard.sqlite").to_string_lossy().into_owned()).unwrap();
         let p1 = source.create_project("Alpha".into()).unwrap();
         let p2 = source.create_project("Beta".into()).unwrap();
         let t1 = source.create_task(lane(&source, &p1.id, TaskStatus::Todo).id, "T1".into(), false).unwrap();
@@ -1301,7 +1301,7 @@ mod tests {
         ));
 
         // Replace import copies files into target/attachments and reports missing honestly.
-        let target = ProjectStore::open(root.join("dst/OpenBoard.sqlite").to_string_lossy().into_owned()).unwrap();
+        let target = ProjectStore::open(root.join("dst/FerroBoard.sqlite").to_string_lossy().into_owned()).unwrap();
         let imported = target.import_bundle(full_bundle.to_string_lossy().into_owned(), ImportMode::Replace).unwrap();
         assert_eq!(imported, BundleSummary { projects: 2, tasks: 2, attachments_copied: 2, attachments_missing: 1 });
         assert_eq!(fs::read(target.attachment_path(a1.id.clone()).unwrap()).unwrap(), b"%PDF-bundle-a");
@@ -1364,7 +1364,7 @@ mod tests {
             assert!(target.import_bundle(bad_att_dir.to_string_lossy().into_owned(), ImportMode::Merge).is_err());
 
             let rollback_dst =
-                ProjectStore::open(root.join("rb/OpenBoard.sqlite").to_string_lossy().into_owned()).unwrap();
+                ProjectStore::open(root.join("rb/FerroBoard.sqlite").to_string_lossy().into_owned()).unwrap();
             let bad_file = root.join("bad-file");
             fs::create_dir_all(bad_file.join("attachments")).unwrap();
             fs::copy(full_bundle.join("data.json"), bad_file.join("data.json")).unwrap();
@@ -1387,12 +1387,12 @@ mod tests {
 
     #[test]
     fn backups_keep_attachment_files_until_no_backup_lists_them() {
-        let root = std::env::temp_dir().join(format!("openboard-backup-files-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-backup-files-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         let text = |path: &Path| path.to_string_lossy().into_owned();
         let photo = root.join("photo.png");
         fs::write(&photo, b"pixels").unwrap();
-        let store = ProjectStore::open(text(&root.join("mac/OpenBoard.sqlite"))).unwrap();
+        let store = ProjectStore::open(text(&root.join("mac/FerroBoard.sqlite"))).unwrap();
         let project = store.create_project("Alpha".into()).unwrap();
         let todo = lane(&store, &project.id, TaskStatus::Todo).id;
         let task = store.create_task(todo.clone(), "Keep".into(), false).unwrap();
@@ -1407,7 +1407,7 @@ mod tests {
         assert_eq!(store.back_up_attachments(false).unwrap(), counts(0, 0));
         assert!(!backups.exists());
         fs::create_dir_all(&backups).unwrap();
-        let backup = backups.join("OpenBoard 2026-01-01.json");
+        let backup = backups.join("FerroBoard 2026-01-01.json");
         fs::write(&backup, store.export_json().unwrap()).unwrap();
         assert_eq!(store.back_up_attachments(true).unwrap(), counts(2, 0));
         assert_eq!(store.back_up_attachments(true).unwrap(), counts(0, 0));
@@ -1422,7 +1422,7 @@ mod tests {
         store.import_json(fs::read_to_string(&backup).unwrap(), ImportMode::Merge).unwrap();
         assert_eq!(store.restore_attachments(text(&backup)).unwrap(), counts(1, 0));
         assert_eq!(fs::read(store.attachment_path(lost.id.clone()).unwrap()).unwrap(), b"pixels");
-        let other = ProjectStore::open(text(&root.join("other/OpenBoard.sqlite"))).unwrap();
+        let other = ProjectStore::open(text(&root.join("other/FerroBoard.sqlite"))).unwrap();
         other.import_json(fs::read_to_string(&backup).unwrap(), ImportMode::Replace).unwrap();
         assert_eq!(other.restore_attachments(text(&root.join("elsewhere.json"))).unwrap(), counts(0, 2));
         assert_eq!(other.restore_attachments(text(&backup)).unwrap(), counts(2, 0));
@@ -1430,7 +1430,7 @@ mod tests {
         // A copy goes with the last backup that lists it, unless a backup can't be read.
         store.delete_task(lost.task_id).unwrap();
         fs::write(&backup, store.export_json().unwrap()).unwrap();
-        let broken = backups.join("OpenBoard 2026-01-02.json");
+        let broken = backups.join("FerroBoard 2026-01-02.json");
         fs::write(&broken, "{").unwrap();
         store.back_up_attachments(true).unwrap();
         assert!(copy(&lost.storage_key).is_file());
@@ -1454,7 +1454,7 @@ mod tests {
 
     #[test]
     fn one_file_that_cannot_be_copied_does_not_stop_the_rest() {
-        let root = std::env::temp_dir().join(format!("openboard-backup-error-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-backup-error-{}", uuid::Uuid::new_v4()));
         let (from, to) = (root.join("from"), root.join("to"));
         fs::create_dir_all(&from).unwrap();
         let keys: Vec<String> = (0..2).map(|_| uuid::Uuid::new_v4().simple().to_string()).collect();

@@ -177,12 +177,12 @@ mod tests {
 
     #[test]
     fn search_indexes_attachment_filenames_ranks_above_notes_and_refreshes_on_remove() {
-        let root = std::env::temp_dir().join(format!("openboard-search-attach-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-search-attach-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let src = root.join("Q4-Invoice.PDF");
         std::fs::write(&src, b"%PDF-1.4").unwrap();
 
-        let store = ProjectStore::open(root.join("OpenBoard.sqlite").to_string_lossy().into_owned()).unwrap();
+        let store = ProjectStore::open(root.join("FerroBoard.sqlite").to_string_lossy().into_owned()).unwrap();
         let project = store.create_project("Finance".into()).unwrap();
         let todo = store
             .lanes(project.id.clone())

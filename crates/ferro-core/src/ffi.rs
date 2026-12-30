@@ -1,4 +1,4 @@
-//! The C ABI the Windows app (C#, `windows/src/OpenBoard.Core/Native.cs`) uses to reach the store.
+//! The C ABI the Windows app (C#, `windows/src/FerroBoard.Core/Native.cs`) uses to reach the store.
 //!
 //! The Swift app goes through UniFFI. C# has no UniFFI generator that keeps up with it, so this is a
 //! small, fixed C surface instead, with JSON as the wire format: every model already serializes with
@@ -118,8 +118,8 @@ pub unsafe extern "C" fn ob_store_call(
     owned(answer.to_string())
 }
 
-/// Thin CLI entry point exported for `openboard-thin.exe` so the Windows bundle shares one
-/// copy of `openboard_core.dll` and SQLite between the desktop app and `bin/openboard.exe`.
+/// Thin CLI entry point exported for `ferroboard-thin.exe` so the Windows bundle shares one
+/// copy of `ferro_core.dll` and SQLite between the desktop app and `bin/ferroboard.exe`.
 #[unsafe(no_mangle)]
 pub extern "C" fn ob_cli_run() -> i32 {
     catch_unwind(|| crate::cli::run(std::env::args().skip(1).collect())).unwrap_or(1)
@@ -137,13 +137,13 @@ pub unsafe extern "C" fn ob_string_free(value: *mut c_char) {
     }
 }
 
-/// The store the app and the `openboard` command use when no other is given, for this platform.
+/// The store the app and the `ferroboard` command use when no other is given, for this platform.
 #[unsafe(no_mangle)]
 pub extern "C" fn ob_default_store_path() -> *mut c_char {
     owned(crate::cli::default_store_path().to_string_lossy().into_owned())
 }
 
-/// The agent guide (`openboard help`), for the app's Help menu.
+/// The agent guide (`ferroboard help`), for the app's Help menu.
 #[unsafe(no_mangle)]
 pub extern "C" fn ob_guide() -> *mut c_char {
     owned(crate::agent::guide().to_string())
@@ -660,7 +660,7 @@ mod tests {
 
     #[test]
     fn hub_methods_reach_the_connector_hub() {
-        let root = std::env::temp_dir().join(format!("openboard-ffi-hub-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-ffi-hub-{}", uuid::Uuid::new_v4()));
         let folder = root.join("source");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("run.cmd"), "").unwrap();
@@ -675,7 +675,7 @@ mod tests {
             "project_settings": [{ "key": "repo", "label": "Repository", "type": "text", "required": true }]
         });
         std::fs::write(folder.join("connector.json"), manifest.to_string()).unwrap();
-        let path = root.join("OpenBoard.sqlite").to_string_lossy().into_owned();
+        let path = root.join("FerroBoard.sqlite").to_string_lossy().into_owned();
         let store = ProjectStore::open(path.clone()).unwrap();
         let project = store.create_project("Web".into()).unwrap().id;
         let hub = ConnectorHub::new(store, path);
@@ -799,7 +799,7 @@ mod tests {
 
     #[test]
     fn manages_attachments_through_ffi_dispatch() {
-        let root = std::env::temp_dir().join(format!("openboard-attach-ffi-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-attach-ffi-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let src = root.join("note.txt");
         std::fs::write(&src, b"hello").unwrap();

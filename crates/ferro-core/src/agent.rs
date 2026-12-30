@@ -1,4 +1,4 @@
-//! What agents use: the `openboard` command and its MCP server (`openboard mcp`) both call `call`
+//! What agents use: the `ferroboard` command and its MCP server (`ferroboard mcp`) both call `call`
 //! with a tool name and JSON arguments, and get JSON back. Everything goes through `ProjectStore`, so
 //! agents follow the same rules as the app and every edit lands in the task's history.
 //!
@@ -20,7 +20,7 @@ use crate::transfer::ImportMode;
 
 const AGENT_GUIDE: &str = include_str!(concat!(env!("OUT_DIR"), "/agent_guide.txt"));
 
-/// The guide for agents, shown by `openboard help` and sent to MCP clients when they connect: the
+/// The guide for agents, shown by `ferroboard help` and sent to MCP clients when they connect: the
 /// first part of `AGENTS.md`, extracted at build time by `core/build.rs`.
 pub fn guide() -> &'static str {
     AGENT_GUIDE
@@ -340,7 +340,7 @@ pub const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "add_attachment",
-        description: "Copy a local file (up to 100 MB) into OpenBoard's attachments directory and attach it to a work item.",
+        description: "Copy a local file (up to 100 MB) into FerroBoard's attachments directory and attach it to a work item.",
         schema: || {
             json!({
                 "type": "object",
@@ -379,7 +379,7 @@ pub const TOOLS: &[Tool] = &[
     },
 ];
 
-/// `openboard batch`: many tool calls in one process and one transaction, so a connector's 500
+/// `ferroboard batch`: many tool calls in one process and one transaction, so a connector's 500
 /// changes are one write. Each call is `{"tool": "update_task", "args": {…}}`. A string argument
 /// `"$2.id"` is field `id` of call 2's answer (calls count from 1), so a call can use what an
 /// earlier one made. The first call that fails undoes them all and names its place; nothing is
@@ -1812,7 +1812,7 @@ pub fn handle_mcp(store: &Arc<ProjectStore>, message: &Value) -> Option<Value> {
             Ok(json!({
                 "protocolVersion": params.get("protocolVersion").and_then(Value::as_str).unwrap_or("2025-06-18"),
                 "capabilities": { "tools": {} },
-                "serverInfo": { "name": "openboard", "version": env!("CARGO_PKG_VERSION") },
+                "serverInfo": { "name": "ferroboard", "version": env!("CARGO_PKG_VERSION") },
                 "instructions": guide(),
             }))
         }
@@ -1880,7 +1880,7 @@ pub enum Command {
     Apply,
     /// Tool calls as JSON lines on stdin, run in one transaction.
     Batch,
-    /// `openboard connector …`, its words as given.
+    /// `ferroboard connector …`, its words as given.
     Connector(Vec<String>),
     /// Delete needs `--yes`; without it the command explains instead.
     Refused(String),
@@ -1893,7 +1893,7 @@ fn looks_like_option(value: &str) -> bool {
     })
 }
 
-/// Turns `openboard edit WEB-12 --title X --add-label Bug` into a tool and its arguments. `--store`
+/// Turns `ferroboard edit WEB-12 --title X --add-label Bug` into a tool and its arguments. `--store`
 /// is taken out before this.
 pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
     let Some((command, rest)) = args.split_first() else { return Ok(Command::Help) };
@@ -1961,14 +1961,14 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
         index += 1;
     }
     let need = |count: usize, usage: &str| -> Result<(), CoreError> {
-        if positional.len() < count { Err(CoreError::invalid(format!("Usage: openboard {usage}"))) } else { Ok(()) }
+        if positional.len() < count { Err(CoreError::invalid(format!("Usage: ferroboard {usage}"))) } else { Ok(()) }
     };
     // Commands on one item take exactly its id, so a stray word (`--force false`) is refused instead
     // of dropped.
     let exactly = |count: usize, usage: &str| -> Result<(), CoreError> {
         need(count, usage)?;
         match positional.get(count) {
-            Some(extra) => Err(CoreError::invalid(format!("Unexpected '{extra}'. Usage: openboard {usage}"))),
+            Some(extra) => Err(CoreError::invalid(format!("Unexpected '{extra}'. Usage: ferroboard {usage}"))),
             None => Ok(()),
         }
     };
@@ -2184,7 +2184,7 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
         "connections" => {
             if positional.len() > 1 {
                 return Err(CoreError::invalid(format!(
-                    "Unexpected '{}'. Usage: openboard connections [<ID>] [--connector NAME] [--outside-id ID]",
+                    "Unexpected '{}'. Usage: ferroboard connections [<ID>] [--connector NAME] [--outside-id ID]",
                     positional[1]
                 )));
             }
@@ -2210,7 +2210,7 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
             exactly(1, "delete <ID> --yes")?;
             if options.remove("yes").is_none() {
                 return Ok(Command::Refused(format!(
-                    "Deleting {} can't be undone. Run `openboard delete {} --yes` to confirm.",
+                    "Deleting {} can't be undone. Run `ferroboard delete {} --yes` to confirm.",
                     positional[0], positional[0]
                 )));
             }
@@ -2241,17 +2241,17 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
             };
             if let Some(other) = options.keys().next() {
                 return Err(CoreError::invalid(format!(
-                    "Unexpected --{}. Usage: openboard changes [--since SEQ] [--follow] [--skip-device ID] [--connector NAME]",
+                    "Unexpected --{}. Usage: ferroboard changes [--since SEQ] [--follow] [--skip-device ID] [--connector NAME]",
                     other.replace('_', "-")
                 )));
             }
             return Ok(Command::Changes { since, follow, skip_device, connector });
         }
         "apply" => {
-            exactly(0, "apply < CHANGES (JSON lines from `openboard changes` on another device)")?;
+            exactly(0, "apply < CHANGES (JSON lines from `ferroboard changes` on another device)")?;
             if let Some(other) = options.keys().next() {
                 return Err(CoreError::invalid(format!(
-                    "Unexpected --{}. Usage: openboard apply < CHANGES",
+                    "Unexpected --{}. Usage: ferroboard apply < CHANGES",
                     other.replace('_', "-")
                 )));
             }
@@ -2270,7 +2270,7 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
             exactly(0, "batch < CALLS (JSON lines: {\"tool\": \"update_task\", \"args\": {…}})")?;
             if let Some(other) = options.keys().next() {
                 return Err(CoreError::invalid(format!(
-                    "Unexpected --{}. Usage: openboard batch < CALLS",
+                    "Unexpected --{}. Usage: ferroboard batch < CALLS",
                     other.replace('_', "-")
                 )));
             }
@@ -2279,7 +2279,7 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
         "export" => {
             if let Some(extra) = positional.get(1) {
                 return Err(CoreError::invalid(format!(
-                    "Unexpected '{extra}'. Usage: openboard export [FILE] [--project PROJECT]"
+                    "Unexpected '{extra}'. Usage: ferroboard export [FILE] [--project PROJECT]"
                 )));
             }
             if let Some(file) = positional.first() {
@@ -2292,14 +2292,14 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
             if options.get("replace").is_some() && options.remove("yes").is_none() {
                 return Ok(Command::Refused(format!(
                     "--replace deletes everything in the store before loading {}, and can't be undone. \
-                     Run `openboard import {} --replace --yes` to confirm, or leave out --replace to add to it.",
+                     Run `ferroboard import {} --replace --yes` to confirm, or leave out --replace to add to it.",
                     positional[0], positional[0]
                 )));
             }
             options.insert("file".into(), json!(positional[0]));
             "import_data"
         }
-        other => return Err(CoreError::invalid(format!("Unknown command '{other}'. Run `openboard help`."))),
+        other => return Err(CoreError::invalid(format!("Unknown command '{other}'. Run `ferroboard help`."))),
     };
     Ok(Command::Tool(tool, Value::Object(options)))
 }
@@ -2309,9 +2309,9 @@ mod tests {
     #[test]
     fn the_built_in_guide_stops_before_the_notes_for_code_changes() {
         let guide = super::guide();
-        assert!(guide.starts_with("# Working with OpenBoard tasks"));
+        assert!(guide.starts_with("# Working with FerroBoard tasks"));
         assert!(guide.contains("## Where the data is"));
-        assert!(!guide.contains("Working on OpenBoard's code"));
+        assert!(!guide.contains("Working on FerroBoard's code"));
         assert!(!guide.contains("<!--"));
     }
 
@@ -2568,13 +2568,13 @@ mod tests {
     fn export_and_import_go_through_a_file() {
         let store = store();
         run(&store, "create_task", json!({ "project": "WEB", "title": "Ship it", "labels": ["Bug"] })).unwrap();
-        let dir = std::env::temp_dir().join(format!("openboard-export-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("ferroboard-export-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("backup.json").to_string_lossy().into_owned();
 
         // Without a file the export is the answer itself; with one it's written and summed up.
         let answer = run(&store, "export_data", json!({})).unwrap();
-        assert_eq!(answer["format"], "openboard");
+        assert_eq!(answer["format"], "ferroboard");
         let written = run(&store, "export_data", json!({ "file": file, "project": "WEB" })).unwrap();
         assert_eq!((written["projects"].as_u64(), written["tasks"].as_u64()), (Some(1), Some(1)));
         assert!(run(&store, "export_data", json!({ "project": "NOPE" })).is_err());
@@ -3055,7 +3055,7 @@ mod tests {
     fn mcp_lists_tools_and_answers_calls() {
         let store = store();
         let init = handle_mcp(&store, &json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } })).unwrap();
-        assert_eq!(init["result"]["serverInfo"]["name"], "openboard");
+        assert_eq!(init["result"]["serverInfo"]["name"], "ferroboard");
         assert!(init["result"]["instructions"].as_str().unwrap().contains("WEB-12"));
         assert!(handle_mcp(&store, &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
 
@@ -3147,7 +3147,7 @@ mod tests {
             }),
         );
 
-        // CLI actor uses OPENBOARD_ACTOR when set, falling back to "cli".
+        // CLI actor uses FERROBOARD_ACTOR when set, falling back to "cli".
         assert_eq!(crate::cli::cli_actor_from(None), "cli");
         assert_eq!(crate::cli::cli_actor_from(Some("  ".into())), "cli");
         assert_eq!(crate::cli::cli_actor_from(Some("codex".into())), "codex");
@@ -3299,7 +3299,7 @@ mod tests {
         let any = call(&store, "next_task", &json!({})).unwrap();
         assert_eq!(any["title"], "High earlier");
 
-        // CLI parses `openboard next WEB --label Bug`
+        // CLI parses `ferroboard next WEB --label Bug`
         let parsed = parse_command(&["next".into(), "WEB".into(), "--label".into(), "Bug".into()]).unwrap();
         assert_eq!(parsed, Command::Tool("next_task", json!({ "project": "WEB", "label": "Bug" })));
     }
@@ -3333,9 +3333,9 @@ mod tests {
 
     #[test]
     fn agents_attach_list_detach_and_show_attachments() {
-        let root = std::env::temp_dir().join(format!("openboard-agent-attach-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-agent-attach-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
-        let store_path = root.join("OpenBoard.sqlite");
+        let store_path = root.join("FerroBoard.sqlite");
         let source_a = root.join("spec.pdf");
         let source_b = root.join("notes.txt");
         std::fs::write(&source_a, b"%PDF-1.4 spec").unwrap();

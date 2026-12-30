@@ -1,17 +1,17 @@
 //! Connector secrets (tokens, passwords), kept outside the store: the Keychain on a Mac, Credential
 //! Manager on Windows, Secret Service on Linux. Every connector's secrets share one item there,
-//! "OpenBoard connectors", holding a JSON map of `connector/account` to value, so the system asks
+//! "FerroBoard connectors", holding a JSON map of `connector/account` to value, so the system asks
 //! for access once, not once per field. Each change reads, edits, and writes that item back under a
 //! lock file beside it (`.secrets.lock`), so two processes (the app, the command, `connector
 //! serve`) can't lose each other's writes; the write itself replaces the item at once.
 //!
 //! A file only its owner can read, `secrets.json` (the same map), takes the item's place when
-//! `OPENBOARD_SECRETS=file` says so (tests, headless use), and on Linux when there is no Secret
+//! `FERROBOARD_SECRETS=file` says so (tests, headless use), and on Linux when there is no Secret
 //! Service at all (a server with no D-Bus session or no keyring daemon). A keyring that is there
 //! but locked, or an unlock prompt that was dismissed, is an error: the secret never lands in the
 //! file for that.
 //!
-//! Older versions kept one item per secret ("OpenBoard connector <id>"); a read that misses a
+//! Older versions kept one item per secret ("FerroBoard connector <id>"); a read that misses a
 //! secret looks there, moves what it finds into the shared item, and deletes the old one.
 
 use std::collections::BTreeMap;
@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use crate::error::CoreError;
 
-const SERVICE: &str = "OpenBoard connectors";
+const SERVICE: &str = "FerroBoard connectors";
 const ACCOUNT: &str = "secrets";
 
 /// Where the shared item lives: the system's password store, or a stand-in in tests.
@@ -75,7 +75,7 @@ impl Vault for SystemVault {
 }
 
 fn legacy_entry(connector: &str, account: &str) -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new(&format!("OpenBoard connector {connector}"), account)
+    keyring::Entry::new(&format!("FerroBoard connector {connector}"), account)
 }
 
 #[derive(Clone)]
@@ -101,7 +101,7 @@ impl Secrets {
     /// The store for connectors kept in `root`; the file, when used, is `root/secrets.json`.
     pub fn for_root(root: &Path) -> Secrets {
         let file = root.join("secrets.json");
-        match std::env::var("OPENBOARD_SECRETS").as_deref() {
+        match std::env::var("FERROBOARD_SECRETS").as_deref() {
             Ok("file") => Secrets::File(file),
             _ => Secrets::System { vault: Arc::new(SystemVault), fallback: file },
         }
@@ -384,7 +384,7 @@ mod tests {
     }
 
     fn system(vault: &Arc<FakeVault>) -> (Secrets, PathBuf) {
-        let root = std::env::temp_dir().join(format!("openboard-secrets-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-secrets-{}", uuid::Uuid::new_v4()));
         let fallback = root.join("secrets.json");
         (Secrets::System { vault: vault.clone(), fallback }, root)
     }

@@ -1,4 +1,4 @@
-//! `openboard connector …`: add, configure, run, and remove connectors without the app.
+//! `ferroboard connector …`: add, configure, run, and remove connectors without the app.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -13,7 +13,7 @@ use super::{Connectors, FieldKind, Installed, Mode, missing};
 use crate::ProjectStore;
 use crate::error::CoreError;
 
-pub const USAGE: &str = "openboard connector list | show ID | add FOLDER [--yes] | remove ID --yes | reset ID --yes
+pub const USAGE: &str = "ferroboard connector list | show ID | add FOLDER [--yes] | remove ID --yes | reset ID --yes
   | set ID KEY [VALUE] [--project P] [--secret] [--unset] | enable ID [--project P] | disable ID [--project P]
   | every ID DURATION|CRON|default | run ID [--check | --options NAME | --action ID [--input PATH]] [--timeout 60]
   | log ID [--bytes N] | serve";
@@ -68,7 +68,7 @@ impl Words {
     }
 }
 
-/// Runs `openboard connector …` and returns what to print.
+/// Runs `ferroboard connector …` and returns what to print.
 pub fn run(store: &Arc<ProjectStore>, store_path: &str, args: &[String]) -> Result<Value, CoreError> {
     let connectors = Connectors::for_store(store_path);
     let words = Words::parse(args)?;
@@ -101,7 +101,7 @@ pub fn run(store: &Arc<ProjectStore>, store_path: &str, args: &[String]) -> Resu
                     "author": proposal.manifest.author, "homepage": proposal.manifest.homepage,
                     "permissions": permissions });
                 return Err(CoreError::invalid(format!(
-                    "{}\n{} runs a program as you. Check what it asks for, then run `openboard connector add {} --yes`.",
+                    "{}\n{} runs a program as you. Check what it asks for, then run `ferroboard connector add {} --yes`.",
                     serde_json::to_string_pretty(&asked).unwrap_or_default(),
                     proposal.manifest.name,
                     folder.display()
@@ -115,7 +115,7 @@ pub fn run(store: &Arc<ProjectStore>, store_path: &str, args: &[String]) -> Resu
             let installed = connectors.get(id)?;
             if !words.flag("yes") {
                 return Err(CoreError::invalid(format!(
-                    "Removing {} deletes its settings and saved secrets. Run `openboard connector remove {id} --yes` to confirm.",
+                    "Removing {} deletes its settings and saved secrets. Run `ferroboard connector remove {id} --yes` to confirm.",
                     installed.manifest.name
                 )));
             }
@@ -134,7 +134,7 @@ pub fn run(store: &Arc<ProjectStore>, store_path: &str, args: &[String]) -> Resu
             let installed = connectors.get(id)?;
             if !words.flag("yes") {
                 return Err(CoreError::invalid(format!(
-                    "Resetting {} deletes its settings, saved secrets, and what it keeps on this device (its place in the change feed), and turns it off. Run `openboard connector reset {id} --yes` to confirm.",
+                    "Resetting {} deletes its settings, saved secrets, and what it keeps on this device (its place in the change feed), and turns it off. Run `ferroboard connector reset {id} --yes` to confirm.",
                     installed.manifest.name
                 )));
             }

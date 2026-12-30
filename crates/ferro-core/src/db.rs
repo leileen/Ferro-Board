@@ -62,7 +62,7 @@ const TASK_COLUMNS: &str = "t.id, t.project_id, t.lane_id, t.title, t.notes, t.s
 pub(crate) fn prepare(conn: &Connection) -> Result<(), CoreError> {
     // Ensure migrations never emit change_feed rows even if a connection address is reused.
     feed::clear_session(conn);
-    // The app and the `openboard` command can write at once; wait for the other instead of failing.
+    // The app and the `ferroboard` command can write at once; wait for the other instead of failing.
     // A 512 KB page cache instead of SQLite's 2 MB: a store is small, and the system's file cache
     // holds the rest.
     conn.execute_batch(
@@ -77,7 +77,7 @@ pub(crate) fn prepare(conn: &Connection) -> Result<(), CoreError> {
         let applied = usize::try_from(applied).unwrap_or(usize::MAX);
         if applied > MIGRATIONS.len() {
             return Err(CoreError::Storage {
-                message: format!("The data file was written by a newer OpenBoard (schema {applied})."),
+                message: format!("The data file was written by a newer FerroBoard (schema {applied})."),
             });
         }
         let Some(migrate) = MIGRATIONS.get(applied) else {
@@ -374,7 +374,7 @@ pub(crate) fn item_links(conn: &Connection, task_id: Option<&str>) -> Result<Vec
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Work items tied to items outside OpenBoard by a connector (`OutsideLink`).
+/// Work items tied to items outside FerroBoard by a connector (`OutsideLink`).
 fn add_outside_links(conn: &Connection) -> Result<(), CoreError> {
     conn.execute_batch(
         r"
@@ -1734,7 +1734,7 @@ pub(crate) fn create_version_one_schema(conn: &Connection) -> Result<(), CoreErr
 /// Runs `write` in a write transaction: the caller's, or one of its own that takes the lock first.
 /// A write and its feed rows land together, and two connections never hand out the same clock.
 /// A store method's write: its own `BEGIN IMMEDIATE` transaction, or, when one is open already
-/// (`openboard batch`), a savepoint inside it, so the method's changes go or stay together and the
+/// (`ferroboard batch`), a savepoint inside it, so the method's changes go or stay together and the
 /// batch's go or stay as one. Dropped without `commit`, it rolls back either way.
 pub(crate) enum Write<'a> {
     Top(rusqlite::Transaction<'a>),

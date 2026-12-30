@@ -51,7 +51,7 @@ impl Call {
     }
 }
 
-/// Where a run happens: the `openboard` command it can call back, the store, and the projects
+/// Where a run happens: the `ferroboard` command it can call back, the store, and the projects
 /// (id and key) it may be on for.
 pub struct Setting {
     pub helper: PathBuf,
@@ -74,7 +74,7 @@ pub struct Outcome {
 
 impl Connectors {
     /// Before a remove or reset: a connector whose manifest has `on_remove` runs `remove` with its
-    /// settings, for at most 30 seconds, to tidy up outside OpenBoard. Only when it has the
+    /// settings, for at most 30 seconds, to tidy up outside FerroBoard. Only when it has the
     /// settings it needs, since it can't reach anything without them. What went wrong comes back
     /// (empty when nothing did, or nothing ran); it never stops the remove.
     pub fn tidy_up(&self, id: &str, setting: &Setting) -> String {
@@ -152,10 +152,10 @@ impl Connectors {
         let spawned = command
             .args(call.words())
             .current_dir(&installed.folder)
-            .env("OPENBOARD", &setting.helper)
-            .env("OPENBOARD_STORE", &setting.store_path)
-            .env("OPENBOARD_CONNECTOR", id)
-            .env("OPENBOARD_ACTOR", id)
+            .env("FERROBOARD", &setting.helper)
+            .env("FERROBOARD_STORE", &setting.store_path)
+            .env("FERROBOARD_CONNECTOR", id)
+            .env("FERROBOARD_ACTOR", id)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -359,15 +359,15 @@ pub fn format_time(millis: i64) -> String {
     format!("{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC", rest / 3600, rest / 60 % 60, rest % 60)
 }
 
-/// The `openboard` command a connector calls back: this executable when it is the command, or the
+/// The `ferroboard` command a connector calls back: this executable when it is the command, or the
 /// command beside the app when the app itself is running.
 pub fn helper_path() -> PathBuf {
-    helper_for(&std::env::current_exe().unwrap_or_else(|_| PathBuf::from("openboard")), cfg!(windows))
+    helper_for(&std::env::current_exe().unwrap_or_else(|_| PathBuf::from("ferroboard")), cfg!(windows))
 }
 
 /// On Windows the command is in `bin` beside the app; on a Mac it's in the bundle's `Helpers`.
 fn helper_for(exe: &Path, windows: bool) -> PathBuf {
-    let name = if windows { "openboard.exe" } else { "openboard" };
+    let name = if windows { "ferroboard.exe" } else { "ferroboard" };
     if exe.file_name().is_some_and(|file| file == name) {
         return exe.to_path_buf();
     }
@@ -385,10 +385,10 @@ mod helper_tests {
 
     #[test]
     fn a_connector_calls_the_command_beside_the_app() {
-        let root = std::env::temp_dir().join(format!("openboard-helper-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-helper-{}", uuid::Uuid::new_v4()));
         for (windows, app, command) in [
-            (true, "OpenBoard.exe", "bin/openboard.exe"),
-            (false, "Contents/MacOS/OpenBoard", "Contents/Helpers/openboard"),
+            (true, "FerroBoard.exe", "bin/ferroboard.exe"),
+            (false, "Contents/MacOS/FerroBoard", "Contents/Helpers/ferroboard"),
         ] {
             let (app, command) = (root.join(app), root.join(command));
             assert_eq!(helper_for(&app, windows), app, "without the command, the app itself");
@@ -428,7 +428,7 @@ case "$1" in
     echo "starting with $input" >&2
     echo '{"progress": 0.5}'
     echo "plain output"
-    echo "{\"status\": \"Synced as $OPENBOARD_CONNECTOR via $(basename "$OPENBOARD")\"}"
+    echo "{\"status\": \"Synced as $FERROBOARD_CONNECTOR via $(basename "$FERROBOARD")\"}"
     ;;
   check) echo '{"ok": true, "message": "Signed in"}' ;;
   options) echo "{\"options\": [{\"value\": \"$2\", \"label\": \"A repo\"}]}" ;;
@@ -478,7 +478,7 @@ esac
 
     fn setting() -> Setting {
         Setting {
-            helper: PathBuf::from("/usr/local/bin/openboard"),
+            helper: PathBuf::from("/usr/local/bin/ferroboard"),
             store_path: "/tmp/x.sqlite".into(),
             projects: vec![],
         }
@@ -502,12 +502,12 @@ esac
         let outcome =
             connectors.call("echo", &Call::Run, &setting(), None, None, |line| seen.push(line.clone())).unwrap();
         assert_eq!(outcome.exit_code, Some(0));
-        assert_eq!(outcome.status, "Synced as echo via openboard");
+        assert_eq!(outcome.status, "Synced as echo via ferroboard");
         assert_eq!((outcome.progress, seen.len()), (Some(0.5), 2));
         let log = connectors.log("echo", 10_000).unwrap();
         assert!(log.contains("plain output") && log.contains("\"token\":\"••••\""), "{log}");
         assert!(!log.contains("hunter22"), "{log}");
-        assert_eq!(connectors.get("echo").unwrap().last_run.unwrap().status, "Synced as echo via openboard");
+        assert_eq!(connectors.get("echo").unwrap().last_run.unwrap().status, "Synced as echo via ferroboard");
 
         let check = connectors.call("echo", &Call::Check, &setting(), None, None, none).unwrap();
         assert_eq!(check.answer, Some(json!({ "ok": true, "message": "Signed in" })));

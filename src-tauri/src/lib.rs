@@ -172,12 +172,12 @@ mod tests {
     use ferro_core::{ImportMode, ProjectStore};
 
     #[test]
-    fn openboard_v17_sample_round_trip_cycles_time_and_backup_prune() {
+    fn ferroboard_v17_sample_round_trip_cycles_time_and_backup_prune() {
         let root = std::env::temp_dir().join(format!("ferro-board-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
 
-        let db_path = root.join("OpenBoard.sqlite");
+        let db_path = root.join("FerroBoard.sqlite");
         let backups_dir = root.join("Backups");
         let store = ProjectStore::open(db_path.to_string_lossy().into_owned()).unwrap();
         store.set_actor("ferro-test");

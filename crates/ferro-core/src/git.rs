@@ -92,7 +92,7 @@ fn commit_at(path: &str, message: &str, committer_date: &str) -> String {
 
 #[cfg(test)]
 pub(crate) fn test_repository() -> (String, String) {
-    let path = std::env::temp_dir().join(format!("openboard-git-{}", uuid::Uuid::new_v4()));
+    let path = std::env::temp_dir().join(format!("ferroboard-git-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&path).unwrap();
     let path = path.to_str().unwrap().to_owned();
     run(&path, &["init", "--quiet"]).unwrap();

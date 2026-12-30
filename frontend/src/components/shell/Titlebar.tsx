@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 
+import { FerroLogo } from '@/components/FerroLogo';
 import { useTheme } from '@/design-system/ThemeProvider';
 import { Badge, Button, Tooltip } from '@/design-system/primitives';
 import { useT } from '@/i18n';
@@ -93,17 +94,7 @@ export function Titlebar({
         </Tooltip>
 
         <div className="flex min-w-0 items-center gap-2" data-tauri-drag-region>
-          <span
-            className="flex h-6 w-6 shrink-0 items-center justify-center text-xs font-bold"
-            style={{
-              background: 'var(--fb-primary)',
-              color: 'var(--fb-on-primary)',
-              borderRadius: 'var(--fb-radius-badge)',
-            }}
-            data-tauri-drag-region
-          >
-            F
-          </span>
+          <FerroLogo size={24} className="shrink-0" />
           <span
             className="truncate text-xs font-semibold"
             style={{

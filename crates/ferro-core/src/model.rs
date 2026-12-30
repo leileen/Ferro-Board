@@ -170,7 +170,7 @@ impl FromSql for LinkKind {
     }
 }
 
-/// A work item tied to an item outside OpenBoard by a connector: a GitHub issue, a Linear ticket.
+/// A work item tied to an item outside FerroBoard by a connector: a GitHub issue, a Linear ticket.
 /// A task has at most one per connector, and an outside item belongs to one task. `agreed` is what
 /// both sides last agreed on (a JSON object the connector writes), so a two-way connector can tell
 /// which side changed a field since.

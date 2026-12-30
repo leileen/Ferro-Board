@@ -580,7 +580,7 @@ export function computeSpaceTokens(
 let cachedGrainUrl: string | null = null;
 
 /**
- * Generates a deterministic 256x256 procedural noise tile matching OpenBoard's ThemeBackdrop.MakeNoise().
+ * Generates a deterministic 256x256 procedural noise tile matching FerroBoard's ThemeBackdrop.MakeNoise().
  */
 export function createGrainDataUrl(): string {
   if (cachedGrainUrl) return cachedGrainUrl;

@@ -106,10 +106,10 @@ pub fn run_backup_now(
     fs::create_dir_all(backups_dir).map_err(|e| format!("Failed to create backups dir: {e}"))?;
 
     let base_slug = timestamp_slug();
-    let mut path = backups_dir.join(format!("OpenBoard {base_slug}.json"));
+    let mut path = backups_dir.join(format!("FerroBoard {base_slug}.json"));
     let mut suffix = 1u32;
     while path.exists() {
-        path = backups_dir.join(format!("OpenBoard {base_slug}-{suffix:03}.json"));
+        path = backups_dir.join(format!("FerroBoard {base_slug}-{suffix:03}.json"));
         suffix += 1;
     }
     let temp = path.with_extension("json.tmp");

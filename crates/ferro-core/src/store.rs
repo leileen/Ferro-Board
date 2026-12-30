@@ -1094,7 +1094,7 @@ impl ProjectStore {
         Ok(path.to_string_lossy().into_owned())
     }
 
-    /// Links to items outside OpenBoard: of one task, of one connector, or all of them.
+    /// Links to items outside FerroBoard: of one task, of one connector, or all of them.
     pub fn outside_links(
         &self,
         task_id: Option<String>,
@@ -1111,7 +1111,7 @@ impl ProjectStore {
         Ok(link.filter(|link| link.outside_id == outside_id.trim()))
     }
 
-    /// Ties a task to an item outside OpenBoard. A task has one link per connector: linking it again
+    /// Ties a task to an item outside FerroBoard. A task has one link per connector: linking it again
     /// moves the link to the new outside item. Refused when another task already has that item.
     pub fn connect_task(
         &self,
@@ -1274,7 +1274,7 @@ impl ProjectStore {
         db::subtasks_of(&self.connection(), &task_id)
     }
 
-    /// Changes whenever another connection (the `openboard` command, an agent) commits to the store,
+    /// Changes whenever another connection (the `ferroboard` command, an agent) commits to the store,
     /// so the app knows to reload. Its own writes don't change it.
     pub fn data_version(&self) -> Result<i64, CoreError> {
         Ok(self.connection().query_row("PRAGMA data_version", [], |row| row.get(0))?)
@@ -2465,7 +2465,7 @@ mod tests {
 
     #[test]
     fn data_survives_reopening_the_file() {
-        let dir = std::env::temp_dir().join(format!("openboard-test-{}", db::new_id()));
+        let dir = std::env::temp_dir().join(format!("ferroboard-test-{}", db::new_id()));
         let path = dir.join("store.sqlite").to_string_lossy().into_owned();
         let task = {
             let store = ProjectStore::open(path.clone()).unwrap();
@@ -2482,7 +2482,7 @@ mod tests {
 
     #[test]
     fn upgrading_a_version_one_store_puts_tasks_in_matching_lanes() {
-        let dir = std::env::temp_dir().join(format!("openboard-test-{}", db::new_id()));
+        let dir = std::env::temp_dir().join(format!("ferroboard-test-{}", db::new_id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("store.sqlite").to_string_lossy().into_owned();
         {
@@ -2732,7 +2732,7 @@ mod tests {
 
     #[test]
     fn search_index_refreshes_after_local_and_external_edits() {
-        let path = std::env::temp_dir().join(format!("openboard-search-{}.sqlite", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("ferroboard-search-{}.sqlite", uuid::Uuid::new_v4()));
         let path = path.to_string_lossy().into_owned();
         let reader = ProjectStore::open(path.clone()).unwrap();
         let project = reader.create_project("Website".into()).unwrap();
@@ -3277,7 +3277,7 @@ mod tests {
 
     #[test]
     fn only_one_of_many_processes_wins_a_claim() {
-        let dir = std::env::temp_dir().join(format!("openboard-test-{}", db::new_id()));
+        let dir = std::env::temp_dir().join(format!("ferroboard-test-{}", db::new_id()));
         let path = dir.join("store.sqlite").to_string_lossy().into_owned();
         let task_id = {
             let store = ProjectStore::open(path.clone()).unwrap();
@@ -3381,7 +3381,7 @@ mod tests {
         assert_eq!(label_names(&book), ["Draft"]);
 
         // A folder that isn't a Git repository refuses the whole save too.
-        let not_git = std::env::temp_dir().join(format!("openboard-test-{}", db::new_id()));
+        let not_git = std::env::temp_dir().join(format!("ferroboard-test-{}", db::new_id()));
         std::fs::create_dir_all(&not_git).unwrap();
         let folder = Some(not_git.to_string_lossy().into_owned());
         let error =
@@ -3457,7 +3457,7 @@ mod tests {
 
     #[test]
     fn a_store_from_a_build_before_item_links_took_its_place_still_gets_them() {
-        let dir = std::env::temp_dir().join(format!("openboard-migrate-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("ferroboard-migrate-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("store.sqlite").to_string_lossy().into_owned();
         // That build ran the sync migrations where `add_item_links` now is, had no links, and
@@ -3488,7 +3488,7 @@ mod tests {
 
     #[test]
     fn a_store_that_reached_the_current_schema_without_agent_columns_still_gets_them() {
-        let dir = std::env::temp_dir().join(format!("openboard-agent-migrate-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("ferroboard-agent-migrate-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("store.sqlite").to_string_lossy().into_owned();
         {
@@ -3526,7 +3526,7 @@ mod tests {
 
     #[test]
     fn a_store_missing_skipped_added_columns_including_actor_gets_repaired() {
-        let dir = std::env::temp_dir().join(format!("openboard-ensure-cols-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("ferroboard-ensure-cols-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("store.sqlite").to_string_lossy().into_owned();
         {
@@ -3565,7 +3565,7 @@ mod tests {
 
     #[test]
     fn a_store_is_one_device_and_stamps_each_edit_with_a_growing_clock() {
-        let dir = std::env::temp_dir().join(format!("openboard-device-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("ferroboard-device-{}", uuid::Uuid::new_v4()));
         let path = dir.join("store.sqlite").to_string_lossy().into_owned();
         let store = ProjectStore::open(path.clone()).unwrap();
         let device = db::device_id(&store.connection()).unwrap();
@@ -3845,7 +3845,7 @@ mod tests {
 
     #[test]
     fn attachments_copy_remove_cascade_and_survive_archive_and_discard() {
-        let root = std::env::temp_dir().join(format!("openboard-attach-store-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("ferroboard-attach-store-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let src_dir = root.join("src");
         std::fs::create_dir_all(&src_dir).unwrap();
@@ -3859,7 +3859,7 @@ mod tests {
         let mem_task = memory.create_task(lane(&memory, &mem_project, TaskStatus::Todo).id, "T".into(), false).unwrap();
         assert!(memory.add_attachment(mem_task.id, pdf_src.to_string_lossy().into_owned(), None).is_err());
 
-        let store_path = root.join("OpenBoard.sqlite");
+        let store_path = root.join("FerroBoard.sqlite");
         let store = ProjectStore::open(store_path.to_string_lossy().into_owned()).unwrap();
         store.set_actor("tester");
         let p1 = store.create_project("One".into()).unwrap();

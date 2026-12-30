@@ -1,6 +1,6 @@
 //! The change feed: every write to synced data, one row per change, in the order it happened.
 //!
-//! Connectors and device sync read it with `openboard changes`. The store's write helpers in `db`
+//! Connectors and device sync read it with `ferroboard changes`. The store's write helpers in `db`
 //! record into it, so no write path can leave it out. Each row carries this device, a clock (see
 //! `clock`), the actor, and raw values (ids, enum names), in the export file's field names. Claims
 //! (`agent`, `agent_session`, `agent_claim`), repository paths, and History are never in it.

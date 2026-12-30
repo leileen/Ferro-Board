@@ -1062,7 +1062,7 @@ export function SettingsDialog() {
                 <CardHeader className="mb-2">
                   <CardTitle>Import / Export</CardTitle>
                   <CardDescription>
-                    Full JSON v17 compatibility with OpenBoard 0.3.0, plus
+                    Full JSON v17 backup & transfer format, plus
                     Jira/Linear CSV and GitHub JSON import.
                   </CardDescription>
                 </CardHeader>

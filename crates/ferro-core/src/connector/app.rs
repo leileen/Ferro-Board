@@ -116,7 +116,7 @@ pub struct ConnectorInfo {
     pub enabled: bool,
     pub permissions: Vec<ConnectorPermission>,
     pub check: bool,
-    /// It tidies up outside OpenBoard when removed or reset (`on_remove`).
+    /// It tidies up outside FerroBoard when removed or reset (`on_remove`).
     pub on_remove: bool,
     pub settings: Vec<ConnectorField>,
     pub project_settings: Vec<ConnectorField>,
@@ -314,7 +314,7 @@ impl ConnectorHub {
         })
     }
 
-    /// Starts running connectors by their mode. False when another process (`openboard connector
+    /// Starts running connectors by their mode. False when another process (`ferroboard connector
     /// serve`) runs them already; the app then only shows and configures them.
     pub fn start(&self) -> bool {
         let mut scheduler = lock(&self.scheduler);
@@ -413,7 +413,7 @@ impl ConnectorHub {
         Ok(self.info(&installed))
     }
 
-    /// Removes it, after it tidied up outside OpenBoard if its manifest asks to (`on_remove`).
+    /// Removes it, after it tidied up outside FerroBoard if its manifest asks to (`on_remove`).
     /// Answers what went wrong tidying up, empty when nothing did; the remove happens anyway.
     /// Blocks while the connector tidies up, for up to 30 seconds.
     pub fn remove(&self, id: String) -> Result<String, CoreError> {
@@ -533,7 +533,7 @@ impl ConnectorHub {
                 scheduler.run_now(&id);
                 Ok(())
             }
-            None => Err(CoreError::invalid("Connectors run in `openboard connector serve` now, not in the app.")),
+            None => Err(CoreError::invalid("Connectors run in `ferroboard connector serve` now, not in the app.")),
         }
     }
 
@@ -681,7 +681,7 @@ mod tests {
             "actions": [{ "id": "import", "label": "Import…", "input": "file" }, { "id": "send", "label": "Send", "hidden": true }],
             "contract": 1
         });
-        let script = "#!/bin/sh\ncat >/dev/null\ncase \"$1\" in\n  run) echo '{\"status\": \"Ran\"}'; echo '{\"question\": {\"title\": \"Send it?\", \"choices\": [{\"action\": \"send\", \"label\": \"Send\"}]}}' ;;\n  check) echo '{\"ok\": true, \"message\": \"Hello\"}' ;;\n  options) echo '{\"options\": [{\"value\": \"o/r\", \"label\": \"o/r (public)\"}, \"x/y\"]}' ;;\n  action) echo '{\"error\": \"Bad file\"}'; exit 1 ;;\n  remove) echo gone >> \"$OPENBOARD_STORE.tidied\"; echo '{\"error\": \"Bucket unreachable\"}'; exit 1 ;;\nesac\n";
+        let script = "#!/bin/sh\ncat >/dev/null\ncase \"$1\" in\n  run) echo '{\"status\": \"Ran\"}'; echo '{\"question\": {\"title\": \"Send it?\", \"choices\": [{\"action\": \"send\", \"label\": \"Send\"}]}}' ;;\n  check) echo '{\"ok\": true, \"message\": \"Hello\"}' ;;\n  options) echo '{\"options\": [{\"value\": \"o/r\", \"label\": \"o/r (public)\"}, \"x/y\"]}' ;;\n  action) echo '{\"error\": \"Bad file\"}'; exit 1 ;;\n  remove) echo gone >> \"$FERROBOARD_STORE.tidied\"; echo '{\"error\": \"Bucket unreachable\"}'; exit 1 ;;\nesac\n";
         let (source, connectors) = fixture(manifest, script);
         let dir = tempfile_dir();
         let store_path = dir.join("store.sqlite").to_string_lossy().into_owned();
@@ -782,7 +782,7 @@ mod tests {
     }
 
     fn tempfile_dir() -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("openboard-hub-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("ferroboard-hub-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

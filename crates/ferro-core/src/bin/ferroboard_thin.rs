@@ -1,22 +1,22 @@
-//! Thin Windows CLI launcher that delegates to `ob_cli_run` exported by `openboard_core.dll`
-//! beside or above the executable, avoiding a second bundled copy of SQLite and `openboard-core`.
+//! Thin Windows CLI launcher that delegates to `ob_cli_run` exported by `ferro_core.dll`
+//! beside or above the executable, avoiding a second bundled copy of SQLite and `ferro-core`.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-/// Candidate paths for `openboard_core.dll`, checking both the invoked path and (when different,
+/// Candidate paths for `ferro_core.dll`, checking both the invoked path and (when different,
 /// e.g. via a symlink or junction) its canonical target: first in the executable's directory,
-/// then in its parent directory (for `bin/openboard.exe` -> `openboard_core.dll`).
+/// then in its parent directory (for `bin/ferroboard.exe` -> `ferro_core.dll`).
 fn candidate_dll_paths(exe: &Path, canonical: Option<&Path>) -> Vec<PathBuf> {
     let mut paths = Vec::with_capacity(4);
     let mut push_for = |path: &Path| {
         let Some(dir) = path.parent() else { return };
-        let sibling = dir.join("openboard_core.dll");
+        let sibling = dir.join("ferro_core.dll");
         if !paths.contains(&sibling) {
             paths.push(sibling);
         }
         if let Some(parent) = dir.parent() {
-            let above = parent.join("openboard_core.dll");
+            let above = parent.join("ferro_core.dll");
             if !paths.contains(&above) {
                 paths.push(above);
             }
@@ -73,7 +73,7 @@ mod launcher {
         let exe = match std::env::current_exe() {
             Ok(p) => p,
             Err(err) => {
-                eprintln!("openboard: failed to locate executable: {err}");
+                eprintln!("ferroboard: failed to locate executable: {err}");
                 return 1;
             }
         };
@@ -94,9 +94,9 @@ mod launcher {
         }
         if module.is_null() {
             if let Some((path, err)) = last_error {
-                eprintln!("openboard: failed to load {} (Win32 error {err})", path.display());
+                eprintln!("ferroboard: failed to load {} (Win32 error {err})", path.display());
             } else {
-                eprintln!("openboard: could not find openboard_core.dll beside or above {}", exe.display());
+                eprintln!("ferroboard: could not find ferro_core.dll beside or above {}", exe.display());
             }
             return 1;
         }
@@ -105,7 +105,7 @@ mod launcher {
         // thread-local destructors tear down cleanly with the process.
         let sym = unsafe { GetProcAddress(module, c"ob_cli_run".as_ptr().cast()) };
         if sym.is_null() {
-            eprintln!("openboard: openboard_core.dll does not export ob_cli_run");
+            eprintln!("ferroboard: ferro_core.dll does not export ob_cli_run");
             return 1;
         }
         // SAFETY: `ob_cli_run` has signature `extern "C" fn() -> i32`.
@@ -126,7 +126,7 @@ fn main() -> ExitCode {
     #[cfg(not(windows))]
     {
         let _ = candidate_dll_paths;
-        eprintln!("openboard-thin is only used on Windows.");
+        eprintln!("ferroboard-thin is only used on Windows.");
         ExitCode::from(exit_byte(1))
     }
 }
@@ -137,23 +137,23 @@ mod tests {
 
     #[test]
     fn resolves_sibling_then_parent_dll() {
-        let exe = Path::new("/app/bin/openboard.exe");
+        let exe = Path::new("/app/bin/ferroboard.exe");
         let paths = candidate_dll_paths(exe, None);
-        assert_eq!(paths, vec![PathBuf::from("/app/bin/openboard_core.dll"), PathBuf::from("/app/openboard_core.dll")]);
+        assert_eq!(paths, vec![PathBuf::from("/app/bin/ferro_core.dll"), PathBuf::from("/app/ferro_core.dll")]);
     }
 
     #[test]
     fn includes_canonical_target_and_deduplicates() {
-        let link = Path::new("/users/me/.local/bin/openboard.exe");
-        let target = Path::new("/opt/OpenBoard/bin/openboard.exe");
+        let link = Path::new("/users/me/.local/bin/ferroboard.exe");
+        let target = Path::new("/opt/FerroBoard/bin/ferroboard.exe");
         let paths = candidate_dll_paths(link, Some(target));
         assert_eq!(
             paths,
             vec![
-                PathBuf::from("/users/me/.local/bin/openboard_core.dll"),
-                PathBuf::from("/users/me/.local/openboard_core.dll"),
-                PathBuf::from("/opt/OpenBoard/bin/openboard_core.dll"),
-                PathBuf::from("/opt/OpenBoard/openboard_core.dll"),
+                PathBuf::from("/users/me/.local/bin/ferro_core.dll"),
+                PathBuf::from("/users/me/.local/ferro_core.dll"),
+                PathBuf::from("/opt/FerroBoard/bin/ferro_core.dll"),
+                PathBuf::from("/opt/FerroBoard/ferro_core.dll"),
             ]
         );
 
@@ -161,14 +161,14 @@ mod tests {
         assert_eq!(
             same,
             vec![
-                PathBuf::from("/opt/OpenBoard/bin/openboard_core.dll"),
-                PathBuf::from("/opt/OpenBoard/openboard_core.dll")
+                PathBuf::from("/opt/FerroBoard/bin/ferro_core.dll"),
+                PathBuf::from("/opt/FerroBoard/ferro_core.dll")
             ]
         );
     }
 
     #[test]
-    fn maps_exit_status_like_openboard_cli() {
+    fn maps_exit_status_like_ferroboard_cli() {
         assert_eq!(exit_byte(0), 0);
         assert_eq!(exit_byte(1), 1);
         assert_eq!(exit_byte(-1), 1);
@@ -178,7 +178,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn load_dll_reports_win32_error_when_missing() {
-        let missing = std::env::temp_dir().join("openboard-missing-does-not-exist.dll");
+        let missing = std::env::temp_dir().join("ferroboard-missing-does-not-exist.dll");
         let (module, err) = launcher::load_dll(&missing);
         assert!(module.is_null());
         assert_ne!(err, 0);

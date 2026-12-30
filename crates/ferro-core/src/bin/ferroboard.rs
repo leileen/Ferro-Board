@@ -1,4 +1,4 @@
-//! `ferroboard`: CLI and MCP server for Ferro Board / OpenBoard stores.
+//! `ferroboard`: CLI and MCP server for Ferro Board stores.
 
 use std::process::ExitCode;
 
