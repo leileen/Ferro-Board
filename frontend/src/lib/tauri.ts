@@ -28,8 +28,10 @@ import type {
   Module,
   Pin,
   PinKind,
+  Priority,
   Project,
   SearchResults,
+  ShortcutStatus,
   SwimlaneMoveDto,
   TaskChange,
   TaskItem,
@@ -124,6 +126,70 @@ export async function onDbChanged(
 ): Promise<UnlistenFn> {
   if (!isTauri()) return () => {};
   return listen<DbChangedPayload>('db:changed', (event) => {
+    callback(event.payload);
+  });
+}
+
+export async function getQuickCaptureStatus(): Promise<ShortcutStatus> {
+  if (!isTauri()) {
+    return {
+      enabled: false,
+      shortcut: 'Ctrl+Shift+Space',
+      registered: false,
+      error: null,
+    };
+  }
+  return invoke<ShortcutStatus>('get_quick_capture_status');
+}
+
+export async function openQuickCapture(): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>('open_quick_capture');
+}
+
+export async function showMainWindow(): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>('show_main_window');
+}
+
+export async function hideQuickCapture(): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>('hide_quick_capture');
+}
+
+export async function sendTestNotification(): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>('send_test_notification');
+}
+
+export async function quickCaptureCreateTask(
+  laneId: string,
+  title: string,
+  priority?: Priority,
+  dueDate?: string | null,
+): Promise<TaskItem> {
+  return invoke<TaskItem>('quick_capture_create_task', {
+    laneId,
+    title,
+    priority: priority ?? null,
+    dueDate: dueDate ?? null,
+  });
+}
+
+export async function onQuickCaptureOpened(
+  callback: () => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen('quick-capture:opened', () => {
+    callback();
+  });
+}
+
+export async function onSettingsChanged(
+  callback: (settings: AppSettings) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<AppSettings>('settings:changed', (event) => {
     callback(event.payload);
   });
 }

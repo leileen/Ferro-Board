@@ -3,11 +3,14 @@ use ferro_core::{
     TaskStatus,
 };
 use serde::Deserialize;
-use tauri::State;
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Emitter, State};
 
 use crate::commands::map_err;
 use crate::platform;
+use crate::quick_capture;
 use crate::state::AppState;
+use crate::watcher::DbChangedPayload;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -79,6 +82,51 @@ pub fn create_task(
         .store
         .create_task(lane_id, title, at_top.unwrap_or(false))
         .map_err(map_err)
+}
+
+#[tauri::command]
+pub fn quick_capture_create_task(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    lane_id: String,
+    title: String,
+    priority: Option<Priority>,
+    due_date: Option<String>,
+) -> Result<TaskItem, String> {
+    let mut created = state
+        .store
+        .create_task(lane_id, title.trim().to_string(), true)
+        .map_err(map_err)?;
+
+    let trimmed_due = due_date
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let needs_update = matches!(priority, Some(p) if p != Priority::NoPriority) || trimmed_due.is_some();
+
+    if needs_update {
+        if let Some(p) = priority {
+            created.priority = p;
+        }
+        created.due_date = trimmed_due;
+        created = state.store.update_task(created).map_err(map_err)?;
+    }
+
+    if let Ok(version) = state.store.data_version() {
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        let _ = app.emit(
+            "db:changed",
+            DbChangedPayload {
+                data_version: version,
+                timestamp,
+            },
+        );
+    }
+
+    quick_capture::hide_quick_capture(&app);
+    Ok(created)
 }
 
 #[tauri::command]

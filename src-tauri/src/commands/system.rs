@@ -2,12 +2,15 @@ use std::path::Path;
 
 use ferro_core::{ImportMode, ImportSummary};
 use serde::Serialize;
-use tauri::{State, WebviewWindow};
+use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 use crate::commands::map_err;
+use crate::notifications;
 use crate::platform::{self, AutostartStatus};
+use crate::quick_capture::{self, ShortcutStatus};
 use crate::settings::{self, AppSettings, LoadedSettings, WallpaperImportResult};
 use crate::state::AppState;
+use crate::tray;
 
 const SAMPLE_DATA_JSON: &str = include_str!("../../resources/sample-data.json");
 
@@ -59,10 +62,94 @@ pub fn load_app_settings(state: State<'_, AppState>) -> Result<LoadedSettings, S
 
 #[tauri::command]
 pub fn save_app_settings(
+    app: AppHandle,
     state: State<'_, AppState>,
     settings: AppSettings,
 ) -> Result<(), String> {
-    settings::save_settings(&state.settings_path(), &settings)
+    settings::save_settings(&state.settings_path(), &settings)?;
+
+    let (shortcut_changed, tray_changed) = if let Ok(mut guard) = state.settings.write() {
+        let sc = guard.quick_capture != settings.quick_capture;
+        let tc = guard.locale != settings.locale
+            || guard.quick_capture.shortcut != settings.quick_capture.shortcut;
+        *guard = settings.clone();
+        (sc, tc)
+    } else {
+        (true, true)
+    };
+
+    if shortcut_changed {
+        let _ = quick_capture::apply_shortcut(
+            &app,
+            settings.quick_capture.enabled,
+            &settings.quick_capture.shortcut,
+        );
+    }
+
+    if tray_changed {
+        tray::refresh_tray_menu(&app, &settings.locale, &settings.quick_capture.shortcut);
+    }
+
+    let _ = app.emit("settings:changed", &settings);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_quick_capture_status(state: State<'_, AppState>) -> ShortcutStatus {
+    state
+        .shortcut_status
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_else(|_| ShortcutStatus {
+            enabled: false,
+            shortcut: String::new(),
+            registered: false,
+            error: Some("Unable to read shortcut state".to_string()),
+        })
+}
+
+#[tauri::command]
+pub async fn open_quick_capture(app: AppHandle) -> Result<(), String> {
+    quick_capture::show_quick_capture(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn show_main_window(app: AppHandle) -> Result<(), String> {
+    tray::show_main_window(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn hide_quick_capture(app: AppHandle) -> Result<(), String> {
+    quick_capture::hide_quick_capture(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn send_test_notification(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let locale = state
+        .settings
+        .read()
+        .map(|g| g.locale.clone())
+        .unwrap_or_else(|_| "en".to_string());
+
+    let (title, body) = if locale == "vi" {
+        (
+            "Ferro Board · Thông báo thử nghiệm",
+            "Thông báo desktop đang hoạt động bình thường.",
+        )
+    } else {
+        (
+            "Ferro Board · Test Notification",
+            "Desktop notifications are working properly.",
+        )
+    };
+
+    notifications::send_notification(&app, title, body)
 }
 
 #[tauri::command]

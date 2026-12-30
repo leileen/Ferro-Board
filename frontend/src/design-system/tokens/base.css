@@ -97,6 +97,12 @@ body,
   transition: background-color 280ms ease;
 }
 
+html[data-window="quick-capture"],
+html[data-window="quick-capture"] body,
+html[data-window="quick-capture"] #root {
+  background: transparent !important;
+}
+
 button,
 input,
 textarea,

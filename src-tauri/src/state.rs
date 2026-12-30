@@ -1,13 +1,22 @@
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::Instant;
 
 use ferro_core::ProjectStore;
 use ferro_core::connector::app::ConnectorHub;
+
+use crate::quick_capture::ShortcutStatus;
+use crate::settings::{self, AppSettings};
 
 pub struct AppState {
     pub store: Arc<ProjectStore>,
     pub connectors: Arc<ConnectorHub>,
     pub db_path: PathBuf,
+    pub settings: Arc<RwLock<AppSettings>>,
+    pub is_quitting: Arc<AtomicBool>,
+    pub shortcut_status: Arc<Mutex<ShortcutStatus>>,
+    pub quick_capture_last_shown: Arc<Mutex<Option<Instant>>>,
 }
 
 impl AppState {
@@ -26,10 +35,26 @@ impl AppState {
         store.set_actor("ferro-board");
         let connectors = ConnectorHub::new(Arc::clone(&store), path_str);
 
+        let settings_path = resolve_settings_path(&db_path);
+        let initial_settings = settings::load_settings(&settings_path)
+            .map(|loaded| loaded.settings)
+            .unwrap_or_default();
+
+        let initial_shortcut_status = ShortcutStatus {
+            enabled: initial_settings.quick_capture.enabled,
+            shortcut: initial_settings.quick_capture.shortcut.clone(),
+            registered: false,
+            error: None,
+        };
+
         Ok(Self {
             store,
             connectors,
             db_path,
+            settings: Arc::new(RwLock::new(initial_settings)),
+            is_quitting: Arc::new(AtomicBool::new(false)),
+            shortcut_status: Arc::new(Mutex::new(initial_shortcut_status)),
+            quick_capture_last_shown: Arc::new(Mutex::new(None)),
         })
     }
 
@@ -49,9 +74,18 @@ impl AppState {
     }
 
     pub fn settings_path(&self) -> PathBuf {
-        std::env::var_os("FERRO_BOARD_CONFIG")
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| self.data_dir().join("settings.json"))
+        resolve_settings_path(&self.db_path)
     }
+}
+
+fn resolve_settings_path(db_path: &std::path::Path) -> PathBuf {
+    std::env::var_os("FERRO_BOARD_CONFIG")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            db_path
+                .parent()
+                .unwrap_or_else(|| std::path::Path::new("."))
+                .join("settings.json")
+        })
 }

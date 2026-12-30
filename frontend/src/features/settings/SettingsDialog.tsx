@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react';
 import {
+  Bell,
   Check,
   Copy,
   Download,
   FolderOpen,
   HardDrive,
   Image as ImageIcon,
+  Keyboard,
   RotateCcw,
   Search,
   Sparkles,
   Trash2,
   Upload,
+  Zap,
 } from 'lucide-react';
 
 import { WALLPAPER_PRESETS } from '@/design-system/wallpapers';
@@ -85,6 +88,20 @@ export function SettingsDialog() {
   const resetLiquidGlass = useSettingsStore((s) => s.resetLiquidGlass);
   const autostart = useSettingsStore((s) => s.autostart);
   const setAutostart = useSettingsStore((s) => s.setAutostart);
+  const tray = useSettingsStore((s) => s.tray);
+  const setTraySettings = useSettingsStore((s) => s.setTraySettings);
+  const quickCapture = useSettingsStore((s) => s.quickCapture);
+  const shortcutStatus = useSettingsStore((s) => s.shortcutStatus);
+  const setQuickCaptureSettings = useSettingsStore(
+    (s) => s.setQuickCaptureSettings,
+  );
+  const refreshShortcutStatus = useSettingsStore(
+    (s) => s.refreshShortcutStatus,
+  );
+  const notifications = useSettingsStore((s) => s.notifications);
+  const setNotificationSettings = useSettingsStore(
+    (s) => s.setNotificationSettings,
+  );
 
   const {
     designSystem,
@@ -110,6 +127,12 @@ export function SettingsDialog() {
   const [copiedMcp, setCopiedMcp] = useState(false);
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [shortcutDraft, setShortcutDraft] = useState(quickCapture.shortcut);
+  const [testingNotif, setTestingNotif] = useState(false);
+
+  useEffect(() => {
+    setShortcutDraft(quickCapture.shortcut);
+  }, [quickCapture.shortcut]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -119,7 +142,8 @@ export function SettingsDialog() {
     setStatusMsg(null);
     void api.getCliPathStatus().then(setCliStatus);
     void api.listBackups().then(setBackups);
-  }, [isOpen, activeOverlay]);
+    void refreshShortcutStatus();
+  }, [isOpen, activeOverlay, refreshShortcutStatus]);
 
   const normalizedQuery = query.trim().toLowerCase();
   const isHighlighted = (keywords: string) =>
@@ -135,6 +159,26 @@ export function SettingsDialog() {
       );
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleApplyShortcut = async (shortcutValue: string) => {
+    const trimmed = shortcutValue.trim();
+    if (!trimmed) return;
+    await setQuickCaptureSettings({ shortcut: trimmed });
+    setShortcutDraft(trimmed);
+  };
+
+  const handleSendTestNotification = async () => {
+    setTestingNotif(true);
+    setStatusMsg(null);
+    try {
+      await api.sendTestNotification();
+      setStatusMsg(t('settings.testNotificationSent'));
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTestingNotif(false);
     }
   };
 
@@ -277,7 +321,17 @@ export function SettingsDialog() {
                 q.includes('khởi động') ||
                 q.includes('onboarding') ||
                 q.includes('guide') ||
-                q.includes('hướng dẫn')
+                q.includes('hướng dẫn') ||
+                q.includes('tray') ||
+                q.includes('khay') ||
+                q.includes('quick capture') ||
+                q.includes('shortcut') ||
+                q.includes('phím tắt') ||
+                q.includes('notif') ||
+                q.includes('reminder') ||
+                q.includes('timer') ||
+                q.includes('thông báo') ||
+                q.includes('nhắc')
               )
                 setTab('general');
               else if (
@@ -380,23 +434,296 @@ export function SettingsDialog() {
 
               <Card
                 style={highlightStyle(
-                  isHighlighted('startup autostart windows login khởi động'),
+                  isHighlighted('startup autostart windows login tray khay close khởi động'),
                 )}
               >
-                <div className="flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <CardTitle>{t('settings.autostart')}</CardTitle>
-                    <CardDescription>
-                      {autostart?.supported
-                        ? t('settings.autostartDesc')
-                        : t('settings.autostartUnsupported')}
-                    </CardDescription>
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <CardTitle>{t('settings.autostart')}</CardTitle>
+                      <CardDescription>
+                        {autostart?.supported
+                          ? t('settings.autostartDesc')
+                          : t('settings.autostartUnsupported')}
+                      </CardDescription>
+                    </div>
+                    <Switch
+                      checked={Boolean(autostart?.enabled)}
+                      disabled={!autostart?.supported}
+                      onCheckedChange={(v) => void handleToggleAutostart(v)}
+                    />
                   </div>
-                  <Switch
-                    checked={Boolean(autostart?.enabled)}
-                    disabled={!autostart?.supported}
-                    onCheckedChange={(v) => void handleToggleAutostart(v)}
-                  />
+                  <div
+                    className="flex items-center justify-between gap-4 pt-3"
+                    style={{ borderTop: '1px solid var(--fb-divider-color, var(--fb-outline-variant))' }}
+                  >
+                    <div className="min-w-0">
+                      <CardTitle>{t('settings.minimizeToTray')}</CardTitle>
+                      <CardDescription>
+                        {t('settings.minimizeToTrayDesc')}
+                      </CardDescription>
+                    </div>
+                    <Switch
+                      checked={tray.minimizeToTrayOnClose}
+                      onCheckedChange={(v) =>
+                        setTraySettings({ minimizeToTrayOnClose: v })
+                      }
+                    />
+                  </div>
+                </div>
+              </Card>
+
+              <Card
+                style={highlightStyle(
+                  isHighlighted('quick capture shortcut hotkey phím tắt thêm nhanh ctrl shift space'),
+                )}
+              >
+                <CardHeader className="mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle className="flex items-center gap-2">
+                      <Zap size={14} />
+                      {t('settings.quickCapture')}
+                    </CardTitle>
+                    <Badge
+                      variant={
+                        !quickCapture.enabled
+                          ? 'outline'
+                          : shortcutStatus?.registered
+                            ? 'success'
+                            : shortcutStatus?.error
+                              ? 'danger'
+                              : 'warning'
+                      }
+                      dot
+                    >
+                      {!quickCapture.enabled
+                        ? t('settings.quickCaptureDisabled')
+                        : shortcutStatus?.registered
+                          ? t('settings.quickCaptureActive')
+                          : shortcutStatus?.error
+                            ? t('settings.quickCaptureConflict')
+                            : t('settings.quickCaptureActive')}
+                    </Badge>
+                  </div>
+                  <CardDescription>{t('settings.quickCaptureDesc')}</CardDescription>
+                </CardHeader>
+
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-xs font-medium" style={{ color: 'var(--fb-on-surface)' }}>
+                      {t('settings.quickCaptureEnabled')}
+                    </span>
+                    <Switch
+                      checked={quickCapture.enabled}
+                      onCheckedChange={(v) =>
+                        void setQuickCaptureSettings({ enabled: v })
+                      }
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {['Ctrl+Shift+Space', 'Ctrl+Alt+N', 'Alt+Shift+Space'].map(
+                      (preset) => (
+                        <Button
+                          key={preset}
+                          variant={
+                            quickCapture.shortcut === preset
+                              ? 'tonal'
+                              : 'secondary'
+                          }
+                          size="sm"
+                          className="font-mono text-[11px]"
+                          onClick={() => void handleApplyShortcut(preset)}
+                        >
+                          {preset}
+                        </Button>
+                      ),
+                    )}
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleApplyShortcut(shortcutDraft);
+                    }}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <div className="relative flex min-w-[12rem] flex-1 items-center">
+                      <Keyboard
+                        size={13}
+                        className="pointer-events-none absolute left-2.5"
+                        style={{ color: 'var(--fb-on-surface-variant)' }}
+                      />
+                      <input
+                        value={shortcutDraft}
+                        onChange={(e) => setShortcutDraft(e.target.value)}
+                        aria-label={t('settings.quickCaptureShortcut')}
+                        placeholder="Ctrl+Shift+Space"
+                        className="fb-input h-8 w-full pl-8 pr-2.5 font-mono text-xs"
+                      />
+                    </div>
+                    <Button variant="secondary" size="sm" type="submit">
+                      {t('settings.quickCaptureApply')}
+                    </Button>
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      onClick={() => void api.openQuickCapture()}
+                    >
+                      {t('settings.quickCaptureOpenNow')}
+                    </Button>
+                  </form>
+
+                  {shortcutStatus?.error ? (
+                    <p
+                      role="alert"
+                      className="m-0 text-xs"
+                      style={{ color: 'var(--fb-error)' }}
+                    >
+                      {shortcutStatus.error}
+                    </p>
+                  ) : null}
+                </div>
+              </Card>
+
+              <Card
+                style={highlightStyle(
+                  isHighlighted('notification desktop toast reminder due date timer thông báo nhắc hẹn'),
+                )}
+              >
+                <CardHeader className="mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle className="flex items-center gap-2">
+                      <Bell size={14} />
+                      {t('settings.notifications')}
+                    </CardTitle>
+                    <Switch
+                      checked={notifications.enabled}
+                      onCheckedChange={(v) =>
+                        setNotificationSettings({ enabled: v })
+                      }
+                    />
+                  </div>
+                  <CardDescription>{t('settings.notificationsDesc')}</CardDescription>
+                </CardHeader>
+
+                <div className="flex flex-col gap-3">
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="m-0 text-xs font-medium" style={{ color: 'var(--fb-on-surface)' }}>
+                          {t('settings.dueDateReminder')}
+                        </p>
+                        <p className="m-0 text-[11px]" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                          {t('settings.dueDateReminderDesc')}
+                        </p>
+                      </div>
+                      <Switch
+                        checked={notifications.dueDateReminder}
+                        disabled={!notifications.enabled}
+                        onCheckedChange={(v) =>
+                          setNotificationSettings({ dueDateReminder: v })
+                        }
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="mr-1 text-[11px]" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                        {t('settings.dueDateLead')}:
+                      </span>
+                      {(
+                        [
+                          [0, 'settings.dueDateLead.today'],
+                          [24, 'settings.dueDateLead.24h'],
+                          [48, 'settings.dueDateLead.48h'],
+                        ] as [number, TranslationKey][]
+                      ).map(([hours, labelKey]) => (
+                        <Button
+                          key={hours}
+                          variant={
+                            notifications.dueDateLeadHours === hours
+                              ? 'tonal'
+                              : 'secondary'
+                          }
+                          size="sm"
+                          disabled={
+                            !notifications.enabled ||
+                            !notifications.dueDateReminder
+                          }
+                          onClick={() =>
+                            setNotificationSettings({ dueDateLeadHours: hours })
+                          }
+                        >
+                          {t(labelKey)}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div
+                    className="flex flex-col gap-2 pt-3"
+                    style={{ borderTop: '1px solid var(--fb-divider-color, var(--fb-outline-variant))' }}
+                  >
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <p className="m-0 text-xs font-medium" style={{ color: 'var(--fb-on-surface)' }}>
+                          {t('settings.timerReminder')}
+                        </p>
+                        <p className="m-0 text-[11px]" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                          {t('settings.timerReminderDesc')}
+                        </p>
+                      </div>
+                      <Switch
+                        checked={notifications.timerReminder}
+                        disabled={!notifications.enabled}
+                        onCheckedChange={(v) =>
+                          setNotificationSettings({ timerReminder: v })
+                        }
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="mr-1 text-[11px]" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                        {t('settings.timerThreshold')}:
+                      </span>
+                      {[30, 60, 120, 180].map((mins) => (
+                        <Button
+                          key={mins}
+                          variant={
+                            notifications.timerThresholdMinutes === mins
+                              ? 'tonal'
+                              : 'secondary'
+                          }
+                          size="sm"
+                          className="tabular-nums"
+                          disabled={
+                            !notifications.enabled ||
+                            !notifications.timerReminder
+                          }
+                          onClick={() =>
+                            setNotificationSettings({
+                              timerThresholdMinutes: mins,
+                            })
+                          }
+                        >
+                          {mins}m
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div
+                    className="flex items-center justify-end pt-2"
+                    style={{ borderTop: '1px solid var(--fb-divider-color, var(--fb-outline-variant))' }}
+                  >
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      disabled={testingNotif}
+                      onClick={() => void handleSendTestNotification()}
+                    >
+                      <Bell size={13} />
+                      {t('settings.sendTestNotification')}
+                    </Button>
+                  </div>
                 </div>
               </Card>
 

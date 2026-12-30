@@ -366,6 +366,30 @@ export interface LiquidGlassSettings {
   rimBrightness: number;
 }
 
+export interface TraySettings {
+  minimizeToTrayOnClose: boolean;
+}
+
+export interface QuickCaptureSettings {
+  enabled: boolean;
+  shortcut: string;
+}
+
+export interface NotificationSettings {
+  enabled: boolean;
+  dueDateReminder: boolean;
+  dueDateLeadHours: number;
+  timerReminder: boolean;
+  timerThresholdMinutes: number;
+}
+
+export interface ShortcutStatus {
+  enabled: boolean;
+  shortcut: string;
+  registered: boolean;
+  error: string | null;
+}
+
 export interface AppSettings {
   version: number;
   onboardingCompleted: boolean;
@@ -377,6 +401,9 @@ export interface AppSettings {
   accent: AccentSettings;
   wallpaper: WallpaperSettings;
   liquidGlass: LiquidGlassSettings;
+  tray: TraySettings;
+  quickCapture: QuickCaptureSettings;
+  notifications: NotificationSettings;
 }
 
 export interface LoadedSettings {

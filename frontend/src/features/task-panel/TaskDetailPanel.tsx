@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import {
   Archive,
@@ -53,7 +53,9 @@ import {
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
-import { MarkdownEditor } from './MarkdownEditor';
+const MarkdownEditor = lazy(() =>
+  import('./MarkdownEditor').then((m) => ({ default: m.MarkdownEditor })),
+);
 
 const PRIORITIES: Priority[] = ['none', 'low', 'medium', 'high', 'urgent'];
 const KINDS: TaskKind[] = ['task', 'feature', 'improvement', 'bug'];
@@ -618,16 +620,32 @@ export function TaskDetailPanel() {
                       </Button>
                     ) : null}
                   </div>
-                  <MarkdownEditor
-                    value={notes}
-                    livePreview={prefs.liveMarkdownPreview}
-                    onChange={setNotes}
-                    onFocusChange={(focused) =>
-                      focused
-                        ? beginMutation('text-edit')
-                        : endMutation('text-edit')
+                  <Suspense
+                    fallback={
+                      <div
+                        className="flex min-h-[180px] items-center justify-center text-xs"
+                        style={{
+                          background: 'var(--fb-input-bg)',
+                          border: '1px solid var(--fb-input-border)',
+                          borderRadius: 'var(--fb-radius-input)',
+                          color: 'var(--fb-on-surface-variant)',
+                        }}
+                      >
+                        {t('common.loading')}
+                      </div>
                     }
-                  />
+                  >
+                    <MarkdownEditor
+                      value={notes}
+                      livePreview={prefs.liveMarkdownPreview}
+                      onChange={setNotes}
+                      onFocusChange={(focused) =>
+                        focused
+                          ? beginMutation('text-edit')
+                          : endMutation('text-edit')
+                      }
+                    />
+                  </Suspense>
                 </div>
 
                 {/* Git Commit Link */}

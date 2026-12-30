@@ -39,10 +39,15 @@ function getSystemTheme(): 'light' | 'dark' {
 
 interface ThemeProviderProps {
   activeProject: Project | null;
+  applyWindowVibrancy?: boolean;
   children: ReactNode;
 }
 
-export function ThemeProvider({ activeProject, children }: ThemeProviderProps) {
+export function ThemeProvider({
+  activeProject,
+  applyWindowVibrancy = true,
+  children,
+}: ThemeProviderProps) {
   const designSystem = useSettingsStore((s) => s.designSystem);
   const colorMode = useSettingsStore((s) => s.colorMode);
   const accent = useSettingsStore((s) => s.accent);
@@ -120,10 +125,13 @@ export function ThemeProvider({ activeProject, children }: ThemeProviderProps) {
       root.style.setProperty(key, value);
     }
 
-    void setWindowEffect(designSystem, isDark);
+    if (applyWindowVibrancy) {
+      void setWindowEffect(designSystem, isDark);
+    }
   }, [
     activeProject,
     accent,
+    applyWindowVibrancy,
     designSystem,
     hasWallpaper,
     liquidGlass,

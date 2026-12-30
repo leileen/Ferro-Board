@@ -1,20 +1,23 @@
 import { Badge, Dialog } from '@/design-system/primitives';
 import { useT } from '@/i18n';
 import { usePresentationStore } from '@/stores/usePresentationStore';
-
-const SHORTCUTS = [
-  { keys: 'Ctrl K', desc: 'Open Command Palette' },
-  { keys: 'Ctrl ,', desc: 'Open Settings' },
-  { keys: '?', desc: 'Show Keyboard Shortcuts' },
-  { keys: 'Esc', desc: 'Close active dialog, sheet, or inline edit' },
-  { keys: 'Double-click', desc: 'Rename lane header inline' },
-  { keys: 'Drag card', desc: 'Move task between lanes or swimlanes' },
-];
+import { useSettingsStore } from '@/stores/useSettingsStore';
 
 export function ShortcutsDialog() {
   const t = useT();
   const activeOverlay = usePresentationStore((s) => s.activeOverlay);
   const closeOverlay = usePresentationStore((s) => s.closeOverlay);
+  const quickCaptureShortcut = useSettingsStore((s) => s.quickCapture.shortcut);
+
+  const shortcuts = [
+    { keys: quickCaptureShortcut || 'Ctrl+Shift+Space', desc: 'Global Quick Capture (from any app)' },
+    { keys: 'Ctrl K', desc: 'Open Command Palette' },
+    { keys: 'Ctrl ,', desc: 'Open Settings' },
+    { keys: '?', desc: 'Show Keyboard Shortcuts' },
+    { keys: 'Esc', desc: 'Close active dialog, sheet, or inline edit' },
+    { keys: 'Double-click', desc: 'Rename lane header inline' },
+    { keys: 'Drag card', desc: 'Move task between lanes or swimlanes' },
+  ];
 
   return (
     <Dialog
@@ -24,7 +27,7 @@ export function ShortcutsDialog() {
       maxWidth="28rem"
     >
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {SHORTCUTS.map((s) => (
+        {shortcuts.map((s) => (
           <li
             key={s.keys}
             className="flex items-center justify-between gap-3 px-3 py-2 text-xs"

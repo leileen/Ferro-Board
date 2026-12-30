@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import { languages } from '@codemirror/language-data';
 import { EditorState, RangeSetBuilder } from '@codemirror/state';
+import { CODE_LANGUAGES } from './codeLanguages';
 import {
   Decoration,
   type DecorationSet,
@@ -262,6 +262,11 @@ const ferroHighlight = HighlightStyle.define([
   { tag: tags.string, color: 'var(--fb-success)' },
   { tag: tags.comment, color: 'var(--fb-on-surface-variant)', fontStyle: 'italic' },
   { tag: tags.number, color: 'var(--fb-warning)' },
+  { tag: tags.bool, color: 'var(--fb-warning)' },
+  { tag: tags.typeName, color: 'var(--fb-primary)' },
+  { tag: tags.function(tags.variableName), color: 'var(--fb-on-surface)', fontWeight: '600' },
+  { tag: tags.macroName, color: 'var(--fb-warning)' },
+  { tag: tags.propertyName, color: 'var(--fb-on-surface)' },
   { tag: tags.heading, fontWeight: '700', color: 'var(--fb-on-surface)' },
   { tag: tags.link, color: 'var(--fb-primary)', textDecoration: 'underline' },
 ]);
@@ -341,7 +346,7 @@ export function MarkdownEditor({
     const extensions = [
       history(),
       keymap.of([...defaultKeymap, ...historyKeymap]),
-      markdown({ base: markdownLanguage, codeLanguages: languages }),
+      markdown({ base: markdownLanguage, codeLanguages: CODE_LANGUAGES }),
       syntaxHighlighting(ferroHighlight),
       EditorView.lineWrapping,
       editorTheme,

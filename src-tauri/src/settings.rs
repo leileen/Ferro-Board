@@ -54,6 +54,70 @@ fn default_glass_surface_opacity() -> u32 {
 fn default_glass_rim_brightness() -> u32 {
     65
 }
+fn default_true() -> bool {
+    true
+}
+fn default_quick_capture_shortcut() -> String {
+    "Ctrl+Shift+Space".to_string()
+}
+fn default_due_date_lead_hours() -> u32 {
+    24
+}
+fn default_timer_threshold_minutes() -> u32 {
+    120
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TraySettings {
+    pub minimize_to_tray_on_close: bool,
+}
+
+impl Default for TraySettings {
+    fn default() -> Self {
+        Self {
+            minimize_to_tray_on_close: default_true(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct QuickCaptureSettings {
+    pub enabled: bool,
+    pub shortcut: String,
+}
+
+impl Default for QuickCaptureSettings {
+    fn default() -> Self {
+        Self {
+            enabled: default_true(),
+            shortcut: default_quick_capture_shortcut(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct NotificationSettings {
+    pub enabled: bool,
+    pub due_date_reminder: bool,
+    pub due_date_lead_hours: u32,
+    pub timer_reminder: bool,
+    pub timer_threshold_minutes: u32,
+}
+
+impl Default for NotificationSettings {
+    fn default() -> Self {
+        Self {
+            enabled: default_true(),
+            due_date_reminder: default_true(),
+            due_date_lead_hours: default_due_date_lead_hours(),
+            timer_reminder: default_true(),
+            timer_threshold_minutes: default_timer_threshold_minutes(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
@@ -144,6 +208,9 @@ pub struct AppSettings {
     pub accent: AccentSettings,
     pub wallpaper: WallpaperSettings,
     pub liquid_glass: LiquidGlassSettings,
+    pub tray: TraySettings,
+    pub quick_capture: QuickCaptureSettings,
+    pub notifications: NotificationSettings,
 }
 
 impl Default for AppSettings {
@@ -159,6 +226,9 @@ impl Default for AppSettings {
             accent: AccentSettings::default(),
             wallpaper: WallpaperSettings::default(),
             liquid_glass: LiquidGlassSettings::default(),
+            tray: TraySettings::default(),
+            quick_capture: QuickCaptureSettings::default(),
+            notifications: NotificationSettings::default(),
         }
     }
 }
@@ -447,6 +517,36 @@ mod tests {
         assert_eq!(partial.settings.locale, "vi");
         assert_eq!(partial.settings.liquid_glass.preset, "standard");
         assert_eq!(partial.settings.wallpaper.opacity_percent, 85);
+        assert!(partial.settings.tray.minimize_to_tray_on_close);
+        assert!(partial.settings.quick_capture.enabled);
+        assert_eq!(partial.settings.quick_capture.shortcut, "Ctrl+Shift+Space");
+        assert!(partial.settings.notifications.enabled);
+        assert!(partial.settings.notifications.due_date_reminder);
+        assert_eq!(partial.settings.notifications.due_date_lead_hours, 24);
+        assert!(partial.settings.notifications.timer_reminder);
+        assert_eq!(partial.settings.notifications.timer_threshold_minutes, 120);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn v012_settings_round_trip() {
+        let dir = temp_dir("v012-roundtrip");
+        let path = dir.join("settings.json");
+
+        let mut s = AppSettings::default();
+        s.tray.minimize_to_tray_on_close = false;
+        s.quick_capture.enabled = false;
+        s.quick_capture.shortcut = "Alt+Shift+Space".into();
+        s.notifications.enabled = true;
+        s.notifications.due_date_reminder = false;
+        s.notifications.due_date_lead_hours = 48;
+        s.notifications.timer_reminder = true;
+        s.notifications.timer_threshold_minutes = 60;
+
+        save_settings(&path, &s).unwrap();
+        let loaded = load_settings(&path).unwrap();
+        assert_eq!(loaded.settings, s);
 
         let _ = fs::remove_dir_all(&dir);
     }

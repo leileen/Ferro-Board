@@ -15,12 +15,13 @@ import {
   Settings,
   Sparkles,
   Sun,
+  Zap,
 } from 'lucide-react';
 
 import { useTheme } from '@/design-system/ThemeProvider';
 import { Badge, Dialog } from '@/design-system/primitives';
 import { useT } from '@/i18n';
-import { searchItems } from '@/lib/tauri';
+import { openQuickCapture, searchItems } from '@/lib/tauri';
 import type { SearchResults } from '@/lib/types';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
@@ -179,6 +180,17 @@ export function CommandPalette() {
         label: t('board.newTask'),
         icon: Plus,
         action: () => openOverlay({ kind: 'create-task', laneId: lanes[0]?.id }),
+      },
+      {
+        id: 'action-quick-capture',
+        group: 'Actions',
+        label: t('quickCapture.title'),
+        hint: 'Ctrl+Shift+Space',
+        icon: Zap,
+        action: () => {
+          closeOverlay();
+          void openQuickCapture();
+        },
       },
       {
         id: 'action-import-sample',

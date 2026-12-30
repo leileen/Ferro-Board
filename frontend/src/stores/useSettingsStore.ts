@@ -11,6 +11,10 @@ import type {
   DesignSystem,
   GlassStylePreset,
   LiquidGlassSettings,
+  NotificationSettings,
+  QuickCaptureSettings,
+  ShortcutStatus,
+  TraySettings,
   UserProfileSettings,
   WallpaperPresetId,
   WallpaperSettings,
@@ -50,6 +54,20 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     opacityPercent: 85,
   },
   liquidGlass: { ...DEFAULT_LIQUID_GLASS },
+  tray: {
+    minimizeToTrayOnClose: true,
+  },
+  quickCapture: {
+    enabled: true,
+    shortcut: 'Ctrl+Shift+Space',
+  },
+  notifications: {
+    enabled: true,
+    dueDateReminder: true,
+    dueDateLeadHours: 24,
+    timerReminder: true,
+    timerThresholdMinutes: 120,
+  },
 };
 
 function mergeSettings(raw?: Partial<AppSettings> | null): AppSettings {
@@ -94,6 +112,39 @@ function mergeSettings(raw?: Partial<AppSettings> | null): AppSettings {
       surfaceOpacity: Math.min(85, Math.max(25, raw.liquidGlass?.surfaceOpacity ?? DEFAULT_LIQUID_GLASS.surfaceOpacity)),
       rimBrightness: Math.min(100, Math.max(0, raw.liquidGlass?.rimBrightness ?? DEFAULT_LIQUID_GLASS.rimBrightness)),
     },
+    tray: {
+      minimizeToTrayOnClose:
+        raw.tray?.minimizeToTrayOnClose ??
+        DEFAULT_APP_SETTINGS.tray.minimizeToTrayOnClose,
+    },
+    quickCapture: {
+      enabled:
+        raw.quickCapture?.enabled ?? DEFAULT_APP_SETTINGS.quickCapture.enabled,
+      shortcut:
+        typeof raw.quickCapture?.shortcut === 'string' &&
+        raw.quickCapture.shortcut.trim().length > 0
+          ? raw.quickCapture.shortcut.trim()
+          : DEFAULT_APP_SETTINGS.quickCapture.shortcut,
+    },
+    notifications: {
+      enabled:
+        raw.notifications?.enabled ??
+        DEFAULT_APP_SETTINGS.notifications.enabled,
+      dueDateReminder:
+        raw.notifications?.dueDateReminder ??
+        DEFAULT_APP_SETTINGS.notifications.dueDateReminder,
+      dueDateLeadHours:
+        typeof raw.notifications?.dueDateLeadHours === 'number'
+          ? Math.min(168, Math.max(0, Math.round(raw.notifications.dueDateLeadHours)))
+          : DEFAULT_APP_SETTINGS.notifications.dueDateLeadHours,
+      timerReminder:
+        raw.notifications?.timerReminder ??
+        DEFAULT_APP_SETTINGS.notifications.timerReminder,
+      timerThresholdMinutes:
+        typeof raw.notifications?.timerThresholdMinutes === 'number'
+          ? Math.min(720, Math.max(15, Math.round(raw.notifications.timerThresholdMinutes)))
+          : DEFAULT_APP_SETTINGS.notifications.timerThresholdMinutes,
+    },
   };
 }
 
@@ -122,6 +173,9 @@ function extractAppSettings(state: SettingsStore): AppSettings {
     accent: state.accent,
     wallpaper: state.wallpaper,
     liquidGlass: state.liquidGlass,
+    tray: state.tray,
+    quickCapture: state.quickCapture,
+    notifications: state.notifications,
   };
 }
 
@@ -158,9 +212,11 @@ interface SettingsStore extends AppSettings {
   hydrated: boolean;
   customWallpaperDataUrl: string | null;
   autostart: AutostartStatus | null;
+  shortcutStatus: ShortcutStatus | null;
   wallpaperError: string | null;
 
   hydrate: () => Promise<void>;
+  applyExternalSettings: (settings: AppSettings) => void;
   setLocale: (locale: Locale) => void;
   setDesignSystem: (ds: DesignSystem) => void;
   setColorMode: (mode: ColorMode) => void;
@@ -184,6 +240,10 @@ interface SettingsStore extends AppSettings {
   resetLiquidGlass: () => void;
 
   setAutostart: (enabled: boolean) => Promise<AutostartStatus>;
+  setTraySettings: (patch: Partial<TraySettings>) => void;
+  setQuickCaptureSettings: (patch: Partial<QuickCaptureSettings>) => Promise<void>;
+  setNotificationSettings: (patch: Partial<NotificationSettings>) => void;
+  refreshShortcutStatus: () => Promise<void>;
   saveNow: () => void;
 }
 
@@ -192,14 +252,16 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   hydrated: false,
   customWallpaperDataUrl: null,
   autostart: null,
+  shortcutStatus: null,
   wallpaperError: null,
 
   hydrate: async () => {
     if (api.isTauri()) {
       try {
-        const [loaded, autostart] = await Promise.all([
+        const [loaded, autostart, shortcutStatus] = await Promise.all([
           api.loadAppSettings(),
           api.getAutostartStatus(),
+          api.getQuickCaptureStatus(),
         ]);
         const next = mergeSettings(loaded?.settings);
         useLocaleStore.getState().syncLocale(next.locale);
@@ -222,6 +284,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
           ...next,
           customWallpaperDataUrl: customUrl,
           autostart,
+          shortcutStatus,
           hydrated: true,
         });
       } catch (err) {
@@ -236,8 +299,20 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     set({
       ...browser,
       autostart: { supported: false, enabled: false, exePath: '' },
+      shortcutStatus: {
+        enabled: browser.quickCapture.enabled,
+        shortcut: browser.quickCapture.shortcut,
+        registered: false,
+        error: null,
+      },
       hydrated: true,
     });
+  },
+
+  applyExternalSettings: (incoming) => {
+    const next = mergeSettings(incoming);
+    useLocaleStore.getState().syncLocale(next.locale);
+    set({ ...next });
   },
 
   setLocale: (locale) => {
@@ -418,6 +493,47 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     const status = await api.setAutostartEnabled(enabled);
     set({ autostart: status });
     return status;
+  },
+
+  setTraySettings: (patch) => {
+    set((state) => ({
+      tray: { ...state.tray, ...patch },
+    }));
+    schedulePersist(extractAppSettings(get()), true);
+  },
+
+  setQuickCaptureSettings: async (patch) => {
+    set((state) => ({
+      quickCapture: {
+        ...state.quickCapture,
+        ...patch,
+      },
+    }));
+    const payload = extractAppSettings(get());
+    if (api.isTauri()) {
+      try {
+        await api.saveAppSettings(payload);
+        const status = await api.getQuickCaptureStatus();
+        set({ shortcutStatus: status });
+      } catch (err) {
+        console.error('Failed to save quick capture settings:', err);
+      }
+    } else {
+      schedulePersist(payload, true);
+    }
+  },
+
+  setNotificationSettings: (patch) => {
+    set((state) => ({
+      notifications: { ...state.notifications, ...patch },
+    }));
+    schedulePersist(extractAppSettings(get()), true);
+  },
+
+  refreshShortcutStatus: async () => {
+    if (!api.isTauri()) return;
+    const status = await api.getQuickCaptureStatus();
+    set({ shortcutStatus: status });
   },
 
   saveNow: () => {

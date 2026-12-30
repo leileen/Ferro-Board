@@ -2,12 +2,16 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use tauri::Manager;
+use tauri_plugin_global_shortcut::ShortcutState;
 
 mod backup;
 mod commands;
+mod notifications;
 mod platform;
+mod quick_capture;
 mod settings;
 mod state;
+mod tray;
 mod watcher;
 
 use state::AppState;
@@ -15,6 +19,18 @@ use state::AppState;
 struct StopFlags {
     watcher: Arc<std::sync::atomic::AtomicBool>,
     backups: Arc<std::sync::atomic::AtomicBool>,
+    notifications: Arc<std::sync::atomic::AtomicBool>,
+}
+
+pub(crate) fn shutdown_background_services(app: &tauri::AppHandle) {
+    if let Some(flags) = app.try_state::<StopFlags>() {
+        flags.watcher.store(true, Ordering::Relaxed);
+        flags.backups.store(true, Ordering::Relaxed);
+        flags.notifications.store(true, Ordering::Relaxed);
+    }
+    if let Some(state) = app.try_state::<AppState>() {
+        state.connectors.stop();
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -22,34 +38,117 @@ pub fn run() {
     let app_state = AppState::open_default().expect("failed to open Ferro Board database");
     let watcher_store = Arc::clone(&app_state.store);
     let backup_store = Arc::clone(&app_state.store);
+    let notif_store = Arc::clone(&app_state.store);
+    let notif_settings = Arc::clone(&app_state.settings);
     let backups_dir = app_state.backups_dir();
     let connectors_setup = Arc::clone(&app_state.connectors);
-    let connectors_shutdown = Arc::clone(&app_state.connectors);
+    let initial_settings = app_state
+        .settings
+        .read()
+        .map(|g| g.clone())
+        .unwrap_or_default();
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        quick_capture::toggle_quick_capture(app);
+                    }
+                })
+                .build(),
+        )
         .manage(app_state)
         .setup(move |app| {
             let watcher_flag = watcher::spawn_db_watcher(app.handle().clone(), watcher_store);
             let backup_flag = backup::spawn_backup_scheduler(backup_store, backups_dir);
+            let notif_flag = notifications::spawn_notification_scheduler(
+                app.handle().clone(),
+                notif_store,
+                notif_settings,
+            );
             connectors_setup.start();
             app.manage(StopFlags {
                 watcher: watcher_flag,
                 backups: backup_flag,
+                notifications: notif_flag,
             });
 
+            tray::setup_tray(
+                app.handle(),
+                &initial_settings.locale,
+                &initial_settings.quick_capture.shortcut,
+            )?;
+
+            let _ = quick_capture::apply_shortcut(
+                app.handle(),
+                initial_settings.quick_capture.enabled,
+                &initial_settings.quick_capture.shortcut,
+            );
+
+            let _ = quick_capture::ensure_quick_capture_window(app.handle(), false);
+
             if let Some(window) = app.get_webview_window("main") {
-                let _ = platform::apply_window_effect(&window, "m3-expressive", false);
+                let is_dark = initial_settings.color_mode == "dark";
+                let _ = platform::apply_window_effect(
+                    &window,
+                    &initial_settings.design_system,
+                    is_dark,
+                );
             }
             Ok(())
         })
         .on_window_event(move |window, event| {
-            if let tauri::WindowEvent::Destroyed = event {
-                if let Some(flags) = window.app_handle().try_state::<StopFlags>() {
-                    flags.watcher.store(true, Ordering::Relaxed);
-                    flags.backups.store(true, Ordering::Relaxed);
+            let label = window.label();
+            let app_handle = window.app_handle();
+
+            if label == quick_capture::QUICK_CAPTURE_WINDOW_LABEL {
+                match event {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        let is_quitting = app_handle
+                            .try_state::<AppState>()
+                            .map(|s| s.is_quitting.load(Ordering::SeqCst))
+                            .unwrap_or(false);
+                        if !is_quitting {
+                            api.prevent_close();
+                            let _ = window.hide();
+                        }
+                    }
+                    tauri::WindowEvent::Focused(false) => {
+                        if let Some(state) = app_handle.try_state::<AppState>()
+                            && quick_capture::should_hide_on_blur(&state)
+                        {
+                            let _ = window.hide();
+                        }
+                    }
+                    _ => {}
                 }
-                connectors_shutdown.stop();
+                return;
+            }
+
+            if label == "main" {
+                match event {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        if let Some(state) = app_handle.try_state::<AppState>() {
+                            let is_quitting = state.is_quitting.load(Ordering::SeqCst);
+                            let minimize_to_tray = state
+                                .settings
+                                .read()
+                                .map(|g| g.tray.minimize_to_tray_on_close)
+                                .unwrap_or(true);
+                            if !is_quitting && minimize_to_tray {
+                                api.prevent_close();
+                                let _ = window.hide();
+                            }
+                        }
+                    }
+                    tauri::WindowEvent::Destroyed => {
+                        shutdown_background_services(app_handle);
+                    }
+                    _ => {}
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -64,6 +163,11 @@ pub fn run() {
             commands::system::delete_custom_wallpaper,
             commands::system::get_autostart_status,
             commands::system::set_autostart_enabled,
+            commands::system::get_quick_capture_status,
+            commands::system::open_quick_capture,
+            commands::system::show_main_window,
+            commands::system::hide_quick_capture,
+            commands::system::send_test_notification,
             // Projects, Lanes, Labels, Modules, Pins
             commands::projects::list_projects,
             commands::projects::create_project,
@@ -96,6 +200,7 @@ pub fn run() {
             commands::tasks::list_all_tasks,
             commands::tasks::archived_tasks,
             commands::tasks::create_task,
+            commands::tasks::quick_capture_create_task,
             commands::tasks::create_task_with_parent,
             commands::tasks::update_task,
             commands::tasks::move_task,
@@ -162,8 +267,33 @@ pub fn run() {
             commands::transfer::get_cli_path_status,
             commands::transfer::set_cli_path_installed,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Ferro Board");
+        .build(tauri::generate_context!())
+        .expect("error while building Ferro Board");
+
+    app.run(|app_handle, event| match event {
+        tauri::RunEvent::ExitRequested { api, code, .. } => {
+            let is_quitting = app_handle
+                .try_state::<AppState>()
+                .map(|s| s.is_quitting.load(Ordering::SeqCst))
+                .unwrap_or(false);
+            let minimize_to_tray = app_handle
+                .try_state::<AppState>()
+                .and_then(|s| {
+                    s.settings
+                        .read()
+                        .ok()
+                        .map(|g| g.tray.minimize_to_tray_on_close)
+                })
+                .unwrap_or(true);
+            if code.is_none() && !is_quitting && minimize_to_tray {
+                api.prevent_exit();
+            }
+        }
+        tauri::RunEvent::Exit => {
+            shutdown_background_services(app_handle);
+        }
+        _ => {}
+    });
 }
 
 #[cfg(test)]
