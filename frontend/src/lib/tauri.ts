@@ -17,6 +17,9 @@ import type {
   Cycle,
   DbChangedPayload,
   DesignSystem,
+  ExternalImportFormat,
+  ExternalImportPreview,
+  ExternalImportResult,
   GitCommit,
   HealthStatus,
   ImportMode,
@@ -38,6 +41,7 @@ import type {
   TaskLabel,
   TaskStatus,
   TimeEntry,
+  UpdaterConfigStatus,
   WallpaperImportResult,
 } from './types';
 
@@ -160,6 +164,30 @@ export async function hideQuickCapture(): Promise<void> {
 export async function sendTestNotification(): Promise<void> {
   if (!isTauri()) return;
   await invoke<void>('send_test_notification');
+}
+
+export async function sendDesktopNotification(
+  title: string,
+  body: string,
+): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    await invoke<void>('send_desktop_notification', { title, body });
+  } catch {
+    // Non-fatal outside desktop notification environments
+  }
+}
+
+export async function getUpdaterStatus(): Promise<UpdaterConfigStatus> {
+  if (!isTauri()) {
+    return {
+      currentVersion: '0.1.3',
+      configured: false,
+      endpoint:
+        'https://github.com/leileen/Ferro-Board/releases/latest/download/latest.json',
+    };
+  }
+  return invoke<UpdaterConfigStatus>('get_updater_status');
 }
 
 export async function quickCaptureCreateTask(
@@ -783,6 +811,34 @@ export async function importExternalFromFile(
   source: string,
 ): Promise<number> {
   return invoke<number>('import_external_from_file', { projectId, source });
+}
+
+export async function previewExternalImport(params: {
+  sourcePath?: string | null;
+  rawContent?: string | null;
+  format?: ExternalImportFormat;
+}): Promise<ExternalImportPreview> {
+  return invoke<ExternalImportPreview>('preview_external_import', {
+    sourcePath: params.sourcePath ?? null,
+    rawContent: params.rawContent ?? null,
+    format: params.format ?? 'auto',
+  });
+}
+
+export async function executeExternalImport(params: {
+  targetProjectId?: string | null;
+  newProjectName?: string | null;
+  sourcePath?: string | null;
+  rawContent?: string | null;
+  format?: ExternalImportFormat;
+}): Promise<ExternalImportResult> {
+  return invoke<ExternalImportResult>('execute_external_import', {
+    targetProjectId: params.targetProjectId ?? null,
+    newProjectName: params.newProjectName ?? null,
+    sourcePath: params.sourcePath ?? null,
+    rawContent: params.rawContent ?? null,
+    format: params.format ?? 'auto',
+  });
 }
 
 export async function getCliPathStatus(): Promise<CliPathStatus> {

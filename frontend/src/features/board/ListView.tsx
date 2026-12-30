@@ -1,4 +1,5 @@
-import { Play, Square } from 'lucide-react';
+import { useMemo } from 'react';
+import { Check, Play, Square } from 'lucide-react';
 
 import { Badge } from '@/design-system/primitives';
 import type { BadgeVariant } from '@/design-system/primitives';
@@ -12,6 +13,7 @@ import type {
   TaskLabel,
   TimeEntry,
 } from '@/lib/types';
+import { useBoardSelectionStore } from '@/stores/useBoardSelectionStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
@@ -44,6 +46,18 @@ export function ListView({
   const openOverlay = usePresentationStore((s) => s.openOverlay);
   const startTimer = useWorkspaceStore((s) => s.startTimer);
   const stopTimer = useWorkspaceStore((s) => s.stopTimer);
+
+  const selectedIds = useBoardSelectionStore((s) => s.selectedIds);
+  const focusedTaskId = useBoardSelectionStore((s) => s.focusedTaskId);
+  const toggleSelect = useBoardSelectionStore((s) => s.toggleSelect);
+  const selectRange = useBoardSelectionStore((s) => s.selectRange);
+  const setFocusedTask = useBoardSelectionStore((s) => s.setFocusedTask);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const orderedIds = useMemo(
+    () => lanes.flatMap((l) => tasks.filter((item) => item.lane_id === l.id).map((item) => item.id)),
+    [lanes, tasks],
+  );
 
   if (tasks.length === 0) {
     return (
@@ -90,23 +104,48 @@ export function ListView({
                   const totalSecs = entries
                     .filter((e) => e.ended_at !== null)
                     .reduce((sum, e) => sum + e.seconds, 0);
+                  const selected = selectedSet.has(task.id);
+                  const focused = focusedTaskId === task.id;
 
                   return (
                     <div
                       key={task.id}
+                      data-task-id={task.id}
+                      data-selected={selected ? 'true' : undefined}
                       role="button"
                       tabIndex={0}
-                      onClick={() =>
-                        openOverlay({ kind: 'task-sheet', taskId: task.id })
-                      }
+                      onClick={(e) => {
+                        if (e.ctrlKey || e.metaKey) {
+                          e.preventDefault();
+                          toggleSelect(task.id);
+                          return;
+                        }
+                        if (e.shiftKey) {
+                          e.preventDefault();
+                          selectRange(orderedIds, task.id);
+                          return;
+                        }
+                        setFocusedTask(task.id);
+                        openOverlay({ kind: 'task-sheet', taskId: task.id });
+                      }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           openOverlay({ kind: 'task-sheet', taskId: task.id });
                         }
                       }}
-                      className="flex cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:opacity-95"
+                      className="group flex cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:opacity-95"
                       style={{
+                        background: selected
+                          ? 'color-mix(in oklab, var(--fb-primary-container) 42%, transparent)'
+                          : focused
+                            ? 'var(--fb-state-hover)'
+                            : undefined,
+                        boxShadow: selected
+                          ? 'inset 3px 0 0 var(--fb-primary)'
+                          : focused
+                            ? 'inset 2px 0 0 var(--fb-focus-ring)'
+                            : undefined,
                         borderTop:
                           idx > 0
                             ? '1px solid var(--fb-divider-color, var(--fb-outline-variant))'
@@ -114,6 +153,27 @@ export function ListView({
                       }}
                     >
                       <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <button
+                          type="button"
+                          aria-label={t('bulk.selectTask', { title: task.title })}
+                          aria-pressed={selected}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleSelect(task.id);
+                          }}
+                          className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border p-0 transition-opacity ${
+                            selected
+                              ? 'opacity-100'
+                              : 'opacity-40 group-hover:opacity-100 focus:opacity-100'
+                          }`}
+                          style={{
+                            background: selected ? 'var(--fb-primary)' : 'transparent',
+                            borderColor: selected ? 'var(--fb-primary)' : 'var(--fb-outline)',
+                            color: 'var(--fb-on-primary)',
+                          }}
+                        >
+                          {selected ? <Check size={10} strokeWidth={3} /> : null}
+                        </button>
                         <span
                           className="tabular-nums w-14 shrink-0 text-xs font-medium"
                           style={{ color: 'var(--fb-on-surface-variant)' }}

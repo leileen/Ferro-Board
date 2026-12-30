@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button, Dialog, Input } from '@/design-system/primitives';
 import { useT } from '@/i18n';
@@ -7,12 +7,15 @@ import {
   useBoardPrefsStore,
   useProjectBoardPrefs,
 } from '@/stores/useBoardPrefsStore';
+import { useBoardSelectionStore } from '@/stores/useBoardSelectionStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { BoardToolbar, type BoardFilters } from './BoardToolbar';
+import { BulkActionBar } from './BulkActionBar';
 import { KanbanBoard } from './KanbanBoard';
 import { ListView } from './ListView';
+import { useBoardKeyboardNav } from './useBoardKeyboardNav';
 
 interface BoardViewProps {
   project: Project;
@@ -24,12 +27,16 @@ export function BoardView({ project }: BoardViewProps) {
   const tasks = useWorkspaceStore((s) => s.tasks);
   const labels = useWorkspaceStore((s) => s.labels);
   const modules = useWorkspaceStore((s) => s.modules);
+  const cycles = useWorkspaceStore((s) => s.cycles);
   const timeEntries = useWorkspaceStore((s) => s.timeEntries);
   const blockedTaskIds = useWorkspaceStore((s) => s.blockedTaskIds);
+  const activeView = useWorkspaceStore((s) => s.activeView);
   const createLane = useWorkspaceStore((s) => s.createLane);
   const openOverlay = usePresentationStore((s) => s.openOverlay);
   const activeOverlay = usePresentationStore((s) => s.activeOverlay);
   const closeOverlay = usePresentationStore((s) => s.closeOverlay);
+  const clearSelection = useBoardSelectionStore((s) => s.clearSelection);
+  const pruneMissing = useBoardSelectionStore((s) => s.pruneMissing);
 
   const prefs = useProjectBoardPrefs(project.id);
   const updateForProject = useBoardPrefsStore((s) => s.updateForProject);
@@ -79,6 +86,31 @@ export function BoardView({ project }: BoardViewProps) {
       return true;
     });
   }, [tasks, filters, project.key, blockedSet]);
+
+  const visibleLanes = useMemo(
+    () =>
+      prefs.showBacklogColumn
+        ? lanes
+        : lanes.filter((l) => l.status !== 'backlog'),
+    [lanes, prefs.showBacklogColumn],
+  );
+
+  // Clear selection when switching projects
+  useEffect(() => {
+    clearSelection();
+  }, [project.id, clearSelection]);
+
+  // Prune deleted/filtered tasks from selection
+  useEffect(() => {
+    pruneMissing(new Set(tasks.map((item) => item.id)));
+  }, [tasks, pruneMissing]);
+
+  useBoardKeyboardNav({
+    enabled: activeView === 'board',
+    layout: prefs.layout,
+    lanes: visibleLanes,
+    tasks: filteredTasks,
+  });
 
   const handleAddLaneSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,6 +167,13 @@ export function BoardView({ project }: BoardViewProps) {
           timeEntries={timeEntries}
         />
       )}
+
+      <BulkActionBar
+        lanes={lanes}
+        tasks={tasks}
+        labels={labels}
+        cycles={cycles}
+      />
 
       <Dialog
         open={laneDialogOpen}

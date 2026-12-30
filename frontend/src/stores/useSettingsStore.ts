@@ -15,6 +15,7 @@ import type {
   QuickCaptureSettings,
   ShortcutStatus,
   TraySettings,
+  UpdaterSettings,
   UserProfileSettings,
   WallpaperPresetId,
   WallpaperSettings,
@@ -67,6 +68,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     dueDateLeadHours: 24,
     timerReminder: true,
     timerThresholdMinutes: 120,
+  },
+  updater: {
+    autoCheckOnLaunch: true,
   },
 };
 
@@ -145,6 +149,11 @@ function mergeSettings(raw?: Partial<AppSettings> | null): AppSettings {
           ? Math.min(720, Math.max(15, Math.round(raw.notifications.timerThresholdMinutes)))
           : DEFAULT_APP_SETTINGS.notifications.timerThresholdMinutes,
     },
+    updater: {
+      autoCheckOnLaunch:
+        raw.updater?.autoCheckOnLaunch ??
+        DEFAULT_APP_SETTINGS.updater.autoCheckOnLaunch,
+    },
   };
 }
 
@@ -176,6 +185,7 @@ function extractAppSettings(state: SettingsStore): AppSettings {
     tray: state.tray,
     quickCapture: state.quickCapture,
     notifications: state.notifications,
+    updater: state.updater,
   };
 }
 
@@ -243,6 +253,7 @@ interface SettingsStore extends AppSettings {
   setTraySettings: (patch: Partial<TraySettings>) => void;
   setQuickCaptureSettings: (patch: Partial<QuickCaptureSettings>) => Promise<void>;
   setNotificationSettings: (patch: Partial<NotificationSettings>) => void;
+  setUpdaterSettings: (patch: Partial<UpdaterSettings>) => void;
   refreshShortcutStatus: () => Promise<void>;
   saveNow: () => void;
 }
@@ -526,6 +537,13 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   setNotificationSettings: (patch) => {
     set((state) => ({
       notifications: { ...state.notifications, ...patch },
+    }));
+    schedulePersist(extractAppSettings(get()), true);
+  },
+
+  setUpdaterSettings: (patch) => {
+    set((state) => ({
+      updater: { ...state.updater, ...patch },
     }));
     schedulePersist(extractAppSettings(get()), true);
   },

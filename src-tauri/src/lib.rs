@@ -51,6 +51,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_process::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -97,6 +98,24 @@ pub fn run() {
                     &initial_settings.design_system,
                     is_dark,
                 );
+            }
+
+            let updater_configured = app
+                .config()
+                .plugins
+                .0
+                .get("updater")
+                .and_then(|v| v.get("pubkey"))
+                .and_then(|v| v.as_str())
+                .map(|k| {
+                    let trimmed = k.trim();
+                    !trimmed.is_empty() && !trimmed.starts_with("REPLACE_WITH_")
+                })
+                .unwrap_or(false);
+            if updater_configured {
+                if let Err(err) = app.handle().plugin(tauri_plugin_updater::Builder::new().build()) {
+                    eprintln!("Updater plugin initialization skipped: {err}");
+                }
             }
             Ok(())
         })
@@ -168,6 +187,8 @@ pub fn run() {
             commands::system::show_main_window,
             commands::system::hide_quick_capture,
             commands::system::send_test_notification,
+            commands::system::send_desktop_notification,
+            commands::system::get_updater_status,
             // Projects, Lanes, Labels, Modules, Pins
             commands::projects::list_projects,
             commands::projects::create_project,
@@ -264,6 +285,8 @@ pub fn run() {
             commands::transfer::export_project_json_to_file,
             commands::transfer::import_json_from_file,
             commands::transfer::import_external_from_file,
+            commands::transfer::preview_external_import,
+            commands::transfer::execute_external_import,
             commands::transfer::get_cli_path_status,
             commands::transfer::set_cli_path_installed,
         ])

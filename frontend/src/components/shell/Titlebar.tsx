@@ -9,6 +9,7 @@ import {
   Sparkles,
   Square,
   Sun,
+  Timer,
   X,
 } from 'lucide-react';
 
@@ -24,6 +25,7 @@ import {
   toggleMaximizeWindow,
 } from '@/lib/tauri';
 import type { Project } from '@/lib/types';
+import { useFocusStore } from '@/stores/useFocusStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
@@ -44,6 +46,9 @@ export function Titlebar({
   const openOverlay = usePresentationStore((s) => s.openOverlay);
   const externalSyncCount = useWorkspaceStore((s) => s.externalSyncCount);
   const pendingReload = useWorkspaceStore((s) => s.pendingReload);
+  const focusStatus = useFocusStore((s) => s.status);
+  const focusRemaining = useFocusStore((s) => s.remainingSeconds);
+  const focusClock = `${String(Math.floor(focusRemaining / 60)).padStart(2, '0')}:${String(focusRemaining % 60).padStart(2, '0')}`;
   const [maximized, setMaximized] = useState(false);
   const inTauri = isTauri();
 
@@ -168,6 +173,23 @@ export function Titlebar({
             {t('titlebar.synced', { count: externalSyncCount })}
           </Badge>
         ) : null}
+
+        <Tooltip content={t('focus.title')}>
+          <Button
+            variant={focusStatus === 'running' ? 'primary' : 'ghost'}
+            size={focusStatus === 'running' ? 'sm' : 'icon'}
+            className={
+              focusStatus === 'running'
+                ? 'tabular-nums h-7 px-2.5 text-[11px]'
+                : 'h-7 w-7'
+            }
+            onClick={() => openOverlay({ kind: 'focus-mode' })}
+            aria-label={t('focus.title')}
+          >
+            <Timer size={14} />
+            {focusStatus === 'running' ? <span>{focusClock}</span> : null}
+          </Button>
+        </Tooltip>
 
         <Tooltip content={t('titlebar.switchDs')}>
           <Button

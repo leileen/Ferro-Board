@@ -181,6 +181,47 @@ pub fn delete_custom_wallpaper(
     settings::delete_wallpaper(&state.wallpapers_dir(), &filename)
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdaterConfigStatus {
+    pub current_version: String,
+    pub configured: bool,
+    pub endpoint: String,
+}
+
+#[tauri::command]
+pub fn get_updater_status(app: AppHandle) -> UpdaterConfigStatus {
+    let updater_cfg = app.config().plugins.0.get("updater");
+    let pubkey = updater_cfg
+        .and_then(|v| v.get("pubkey"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .unwrap_or("");
+    let endpoint = updater_cfg
+        .and_then(|v| v.get("endpoints"))
+        .and_then(|v| v.as_array())
+        .and_then(|arr| arr.first())
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let configured = !pubkey.is_empty() && !pubkey.starts_with("REPLACE_WITH_");
+
+    UpdaterConfigStatus {
+        current_version: env!("CARGO_PKG_VERSION").to_string(),
+        configured,
+        endpoint,
+    }
+}
+
+#[tauri::command]
+pub fn send_desktop_notification(
+    app: AppHandle,
+    title: String,
+    body: String,
+) -> Result<(), String> {
+    notifications::send_notification(&app, &title, &body)
+}
+
 #[tauri::command]
 pub fn get_autostart_status() -> AutostartStatus {
     platform::get_autostart_status()

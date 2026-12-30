@@ -197,6 +197,20 @@ impl Default for LiquidGlassSettings {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
+pub struct UpdaterSettings {
+    pub auto_check_on_launch: bool,
+}
+
+impl Default for UpdaterSettings {
+    fn default() -> Self {
+        Self {
+            auto_check_on_launch: default_true(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
 pub struct AppSettings {
     pub version: u32,
     pub onboarding_completed: bool,
@@ -211,6 +225,7 @@ pub struct AppSettings {
     pub tray: TraySettings,
     pub quick_capture: QuickCaptureSettings,
     pub notifications: NotificationSettings,
+    pub updater: UpdaterSettings,
 }
 
 impl Default for AppSettings {
@@ -229,6 +244,7 @@ impl Default for AppSettings {
             tray: TraySettings::default(),
             quick_capture: QuickCaptureSettings::default(),
             notifications: NotificationSettings::default(),
+            updater: UpdaterSettings::default(),
         }
     }
 }
@@ -257,7 +273,8 @@ pub fn load_settings(path: &Path) -> Result<LoadedSettings, String> {
     }
     let raw = fs::read_to_string(path)
         .map_err(|e| format!("Failed to read settings file {}: {e}", path.display()))?;
-    let settings: AppSettings = serde_json::from_str(&raw)
+    let raw = raw.trim_start_matches('\u{feff}');
+    let settings: AppSettings = serde_json::from_str(raw)
         .map_err(|e| format!("Failed to parse settings file {}: {e}", path.display()))?;
     Ok(LoadedSettings {
         exists: true,
@@ -525,6 +542,23 @@ mod tests {
         assert_eq!(partial.settings.notifications.due_date_lead_hours, 24);
         assert!(partial.settings.notifications.timer_reminder);
         assert_eq!(partial.settings.notifications.timer_threshold_minutes, 120);
+        assert!(partial.settings.updater.auto_check_on_launch);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn v013_updater_settings_round_trip() {
+        let dir = temp_dir("v013-updater");
+        let path = dir.join("settings.json");
+
+        let mut s = AppSettings::default();
+        s.updater.auto_check_on_launch = false;
+
+        save_settings(&path, &s).unwrap();
+        let loaded = load_settings(&path).unwrap();
+        assert_eq!(loaded.settings, s);
+        assert!(!loaded.settings.updater.auto_check_on_launch);
 
         let _ = fs::remove_dir_all(&dir);
     }

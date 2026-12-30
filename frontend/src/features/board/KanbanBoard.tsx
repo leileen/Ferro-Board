@@ -33,6 +33,7 @@ import type {
   TaskLabel,
   TimeEntry,
 } from '@/lib/types';
+import { useBoardSelectionStore } from '@/stores/useBoardSelectionStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
@@ -271,6 +272,33 @@ export function KanbanBoard({
   const endMutation = useWorkspaceStore((s) => s.endMutation);
   const openOverlay = usePresentationStore((s) => s.openOverlay);
 
+  const selectedIds = useBoardSelectionStore((s) => s.selectedIds);
+  const focusedTaskId = useBoardSelectionStore((s) => s.focusedTaskId);
+  const toggleSelect = useBoardSelectionStore((s) => s.toggleSelect);
+  const selectRange = useBoardSelectionStore((s) => s.selectRange);
+  const setFocusedTask = useBoardSelectionStore((s) => s.setFocusedTask);
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+
+  const handleCardOpen = (
+    event: React.MouseEvent | React.KeyboardEvent,
+    taskId: string,
+    groupIds: string[],
+  ) => {
+    if ('metaKey' in event && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      toggleSelect(taskId);
+      return;
+    }
+    if ('shiftKey' in event && event.shiftKey) {
+      event.preventDefault();
+      selectRange(groupIds, taskId);
+      return;
+    }
+    setFocusedTask(taskId);
+    openOverlay({ kind: 'task-sheet', taskId });
+  };
+
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [quickAddLaneId, setQuickAddLaneId] = useState<string | null>(null);
   const [quickAddTitle, setQuickAddTitle] = useState('');
@@ -504,8 +532,15 @@ export function KanbanBoard({
                             blocked={blockedSet.has(task.id)}
                             timeEntries={timeEntries.filter((e) => e.task_id === task.id)}
                             prefs={prefs}
-                            onOpen={() =>
-                              openOverlay({ kind: 'task-sheet', taskId: task.id })
+                            selected={selectedSet.has(task.id)}
+                            focused={focusedTaskId === task.id}
+                            onToggleSelect={() => toggleSelect(task.id)}
+                            onOpen={(e) =>
+                              handleCardOpen(
+                                e,
+                                task.id,
+                                laneTasks.map((item) => item.id),
+                              )
                             }
                             onToggleTimer={() => handleToggleTimer(task.id)}
                           />
@@ -627,11 +662,15 @@ export function KanbanBoard({
                                       (e) => e.task_id === task.id,
                                     )}
                                     prefs={prefs}
-                                    onOpen={() =>
-                                      openOverlay({
-                                        kind: 'task-sheet',
-                                        taskId: task.id,
-                                      })
+                                    selected={selectedSet.has(task.id)}
+                                    focused={focusedTaskId === task.id}
+                                    onToggleSelect={() => toggleSelect(task.id)}
+                                    onOpen={(e) =>
+                                      handleCardOpen(
+                                        e,
+                                        task.id,
+                                        cellTasks.map((item) => item.id),
+                                      )
                                     }
                                     onToggleTimer={() => handleToggleTimer(task.id)}
                                   />

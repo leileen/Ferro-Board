@@ -18,7 +18,7 @@ export type DesignSystem = 'm3-expressive' | 'liquid-glass';
 
 export type ColorMode = 'light' | 'dark' | 'system';
 
-export type WorkspaceView = 'home' | 'overview' | 'board' | 'cycles';
+export type WorkspaceView = 'home' | 'overview' | 'board' | 'calendar' | 'cycles';
 
 export type BoardLayout = 'kanban' | 'list';
 
@@ -390,6 +390,49 @@ export interface ShortcutStatus {
   error: string | null;
 }
 
+export interface UpdaterSettings {
+  autoCheckOnLaunch: boolean;
+}
+
+export interface UpdaterConfigStatus {
+  currentVersion: string;
+  configured: boolean;
+  endpoint: string;
+}
+
+export type ExternalImportFormat =
+  | 'auto'
+  | 'jira-csv'
+  | 'linear-csv'
+  | 'github-json';
+
+export interface ExternalImportPreviewRow {
+  title: string;
+  status: string;
+  priority: string;
+  kind: string;
+  dueDate: string | null;
+  labels: string[];
+}
+
+export interface ExternalImportPreview {
+  detectedFormat: string;
+  totalItems: number;
+  skippedRows: number;
+  uniqueLabels: string[];
+  statusCounts: Record<string, number>;
+  previewRows: ExternalImportPreviewRow[];
+}
+
+export interface ExternalImportResult {
+  projectId: string;
+  projectName: string;
+  importedCount: number;
+  skippedRows: number;
+  createdLabels: number;
+  detectedFormat: string;
+}
+
 export interface AppSettings {
   version: number;
   onboardingCompleted: boolean;
@@ -404,6 +447,7 @@ export interface AppSettings {
   tray: TraySettings;
   quickCapture: QuickCaptureSettings;
   notifications: NotificationSettings;
+  updater: UpdaterSettings;
 }
 
 export interface LoadedSettings {

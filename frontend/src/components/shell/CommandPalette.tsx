@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CalendarDays,
   CalendarRange,
   Compass,
   Database,
@@ -15,6 +16,8 @@ import {
   Settings,
   Sparkles,
   Sun,
+  Timer,
+  Upload,
   Zap,
 } from 'lucide-react';
 
@@ -67,7 +70,9 @@ export function CommandPalette() {
       const inInput =
         target?.tagName === 'INPUT' ||
         target?.tagName === 'TEXTAREA' ||
-        target?.isContentEditable;
+        target?.tagName === 'SELECT' ||
+        target?.isContentEditable ||
+        Boolean(target?.closest?.('[contenteditable="true"], .cm-editor, .cm-content'));
 
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -193,6 +198,21 @@ export function CommandPalette() {
         },
       },
       {
+        id: 'action-focus-mode',
+        group: 'Actions',
+        label: t('focus.title'),
+        hint: 'F',
+        icon: Timer,
+        action: () => openOverlay({ kind: 'focus-mode' }),
+      },
+      {
+        id: 'action-import-wizard',
+        group: 'Actions',
+        label: t('importWizard.title'),
+        icon: Upload,
+        action: () => openOverlay({ kind: 'import-wizard' }),
+      },
+      {
         id: 'action-import-sample',
         group: 'Actions',
         label: 'Import Sample Data (FerroBoard JSON v17)',
@@ -229,6 +249,16 @@ export function CommandPalette() {
         icon: Kanban,
         action: () => {
           setActiveView('board');
+          closeOverlay();
+        },
+      },
+      {
+        id: 'view-calendar',
+        group: 'Navigate',
+        label: t('nav.calendar'),
+        icon: CalendarDays,
+        action: () => {
+          setActiveView('calendar');
           closeOverlay();
         },
       },

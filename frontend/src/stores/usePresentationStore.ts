@@ -3,7 +3,7 @@ import { create } from 'zustand';
 export type OverlayState =
   | { kind: 'command-palette' }
   | { kind: 'create-project' }
-  | { kind: 'create-task'; laneId?: string }
+  | { kind: 'create-task'; laneId?: string; dueDate?: string }
   | { kind: 'add-lane' }
   | { kind: 'create-cycle' }
   | { kind: 'task-sheet'; taskId: string }
@@ -11,7 +11,10 @@ export type OverlayState =
   | { kind: 'project-settings'; projectId: string }
   | { kind: 'onboarding' }
   | { kind: 'quick-guide' }
-  | { kind: 'shortcuts' };
+  | { kind: 'shortcuts' }
+  | { kind: 'focus-mode'; taskId?: string }
+  | { kind: 'import-wizard' }
+  | { kind: 'update-dialog' };
 
 interface PresentationStore {
   /** Mutex: at most one modal, sheet, or command palette may be open at a time. */

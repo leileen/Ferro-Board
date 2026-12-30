@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from '@/design-system/primitives';
 import { BoardView } from '@/features/board/BoardView';
+import { CalendarView } from '@/features/calendar/CalendarView';
 import { CyclesView } from '@/features/cycles/CyclesView';
 import { HomeView } from '@/features/home/HomeView';
 import { OverviewView } from '@/features/overview/OverviewView';
@@ -104,6 +105,8 @@ export function WorkspaceStage({ activeProject }: WorkspaceStageProps) {
               </CardContent>
             </Card>
           </div>
+        ) : activeView === 'calendar' ? (
+          <CalendarView project={activeProject} />
         ) : activeView === 'cycles' ? (
           <CyclesView project={activeProject} />
         ) : (

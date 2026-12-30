@@ -1,6 +1,8 @@
 use std::fs;
 
-use ferro_core::{ImportMode, ImportSummary};
+use ferro_core::{
+    ExternalImportFormat, ExternalImportPreview, ExternalImportResult, ImportMode, ImportSummary,
+};
 use tauri::State;
 
 use crate::backup::{self, BackupEntry};
@@ -77,6 +79,66 @@ pub fn import_external_from_file(
         .store
         .import_external(project_id, content)
         .map_err(map_err)
+}
+
+fn resolve_import_content(
+    source_path: Option<String>,
+    raw_content: Option<String>,
+) -> Result<String, String> {
+    if let Some(content) = raw_content {
+        return Ok(content);
+    }
+    if let Some(path) = source_path {
+        return fs::read_to_string(&path)
+            .map_err(|e| format!("Failed to read import file: {e}"));
+    }
+    Err("No import source file or content provided.".to_string())
+}
+
+#[tauri::command]
+pub fn preview_external_import(
+    source_path: Option<String>,
+    raw_content: Option<String>,
+    format: Option<ExternalImportFormat>,
+) -> Result<ExternalImportPreview, String> {
+    let content = resolve_import_content(source_path, raw_content)?;
+    ferro_core::preview_external_import(&content, format.unwrap_or_default()).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn execute_external_import(
+    state: State<'_, AppState>,
+    target_project_id: Option<String>,
+    new_project_name: Option<String>,
+    source_path: Option<String>,
+    raw_content: Option<String>,
+    format: Option<ExternalImportFormat>,
+) -> Result<ExternalImportResult, String> {
+    let content = resolve_import_content(source_path, raw_content)?;
+    let resolved_project_id = match (
+        target_project_id.filter(|s| !s.trim().is_empty()),
+        new_project_name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
+    ) {
+        (Some(id), _) => id,
+        (None, Some(name)) => {
+            state
+                .store
+                .create_project(name)
+                .map_err(map_err)?
+                .id
+        }
+        (None, None) => {
+            return Err("Select an existing project or enter a name for a new project.".to_string());
+        }
+    };
+
+    ferro_core::execute_external_import(
+        &state.store,
+        &resolved_project_id,
+        &content,
+        format.unwrap_or_default(),
+    )
+    .map_err(map_err)
 }
 
 #[tauri::command]

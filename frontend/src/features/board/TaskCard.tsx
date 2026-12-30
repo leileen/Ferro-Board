@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertTriangle, Bot, Calendar, Play, Square } from 'lucide-react';
+import { AlertTriangle, Bot, Calendar, Check, Play, Square } from 'lucide-react';
 
 import { Badge } from '@/design-system/primitives';
 import type { BadgeVariant } from '@/design-system/primitives';
@@ -34,7 +34,10 @@ interface TaskCardProps {
   prefs: BoardPrefs;
   dragId: string;
   staggerIndex?: number;
-  onOpen: () => void;
+  selected?: boolean;
+  focused?: boolean;
+  onOpen: (event: React.MouseEvent | React.KeyboardEvent) => void;
+  onToggleSelect?: () => void;
   onToggleTimer: () => void;
   isOverlay?: boolean;
 }
@@ -49,7 +52,10 @@ export function TaskCard({
   prefs,
   dragId,
   staggerIndex = 0,
+  selected = false,
+  focused = false,
   onOpen,
+  onToggleSelect,
   onToggleTimer,
   isOverlay = false,
 }: TaskCardProps) {
@@ -89,23 +95,37 @@ export function TaskCard({
     cursor: isOverlay ? 'grabbing' : 'grab',
   };
 
-  const innerStyle: React.CSSProperties | undefined = isOverlay
-    ? undefined
-    : ({ '--stagger-i': staggerIndex } as React.CSSProperties);
+  const innerStyle: React.CSSProperties = {
+    ...(isOverlay ? {} : ({ '--stagger-i': staggerIndex } as React.CSSProperties)),
+    ...(selected
+      ? {
+          borderColor: 'var(--fb-primary)',
+          boxShadow: '0 0 0 2px var(--fb-primary), var(--fb-shadow-elevated)',
+          background: 'color-mix(in oklab, var(--fb-primary-container) 38%, var(--fb-card-bg))',
+        }
+      : focused
+        ? {
+            borderColor: 'var(--fb-primary)',
+            boxShadow: '0 0 0 2px var(--fb-focus-ring-soft), var(--fb-shadow-card)',
+          }
+        : {}),
+  };
 
   return (
     <div
       ref={setNodeRef}
+      data-task-id={isOverlay ? undefined : task.id}
+      data-selected={selected ? 'true' : undefined}
       style={outerStyle}
       {...attributes}
       {...listeners}
       role="button"
       tabIndex={0}
-      onClick={onOpen}
+      onClick={(e) => onOpen(e)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onOpen();
+          onOpen(e);
         }
       }}
       className="select-none rounded-[var(--fb-radius-card)] focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -114,9 +134,33 @@ export function TaskCard({
         style={innerStyle}
         className={`fb-card fb-card-interactive group ${isOverlay ? '' : 'fb-stagger-item'} ${compact ? 'p-2.5' : 'p-3.5'}`}
       >
-        {/* Header row: Task ID + Priority + Live Timer */}
+        {/* Header row: Select checkbox + Task ID + Priority + Live Timer */}
         <div className="mb-1.5 flex items-center justify-between gap-1.5">
           <div className="flex min-w-0 items-center gap-1.5">
+            {onToggleSelect && !isOverlay ? (
+              <button
+                type="button"
+                aria-label={t('bulk.selectTask', { title: task.title })}
+                aria-pressed={selected}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleSelect();
+                }}
+                className={`flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border p-0 transition-opacity ${
+                  selected
+                    ? 'opacity-100'
+                    : 'opacity-35 group-hover:opacity-100 focus:opacity-100'
+                }`}
+                style={{
+                  background: selected ? 'var(--fb-primary)' : 'transparent',
+                  borderColor: selected ? 'var(--fb-primary)' : 'var(--fb-outline)',
+                  color: 'var(--fb-on-primary)',
+                }}
+              >
+                {selected ? <Check size={10} strokeWidth={3} /> : null}
+              </button>
+            ) : null}
             {prefs.showTaskId ? (
               <span
                 className="tabular-nums shrink-0 text-[11px]"

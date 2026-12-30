@@ -3,16 +3,22 @@ import { useEffect, useRef, useState } from 'react';
 import { SpaceBackdrop } from '@/design-system/SpaceBackdrop';
 import { ThemeProvider } from '@/design-system/ThemeProvider';
 import { Button, Dialog, Input } from '@/design-system/primitives';
+import { FocusModeOverlay } from '@/features/focus/FocusModeOverlay';
+import { playSoftChime } from '@/features/focus/chime';
+import { ImportWizardDialog } from '@/features/import-wizard/ImportWizardDialog';
 import { OnboardingDialog } from '@/features/onboarding/OnboardingDialog';
 import { QuickGuideDialog } from '@/features/quick-guide/QuickGuideDialog';
 import { ProjectSettingsDialog } from '@/features/settings/ProjectSettingsDialog';
 import { SettingsDialog } from '@/features/settings/SettingsDialog';
 import { ShortcutsDialog } from '@/features/shortcuts/ShortcutsDialog';
 import { TaskDetailPanel } from '@/features/task-panel/TaskDetailPanel';
+import { UpdateDialog } from '@/features/updater/UpdateDialog';
 import { useT } from '@/i18n';
-import { onDbChanged } from '@/lib/tauri';
+import { onDbChanged, sendDesktopNotification } from '@/lib/tauri';
+import { useFocusStore } from '@/stores/useFocusStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
+import { useUpdaterStore } from '@/stores/useUpdaterStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { CommandPalette } from './components/shell/CommandPalette';
@@ -34,6 +40,8 @@ function AppShell() {
   );
   const createProject = useWorkspaceStore((s) => s.createProject);
   const createTask = useWorkspaceStore((s) => s.createTask);
+  const updateTask = useWorkspaceStore((s) => s.updateTask);
+  const logTime = useWorkspaceStore((s) => s.logTime);
 
   const activeOverlay = usePresentationStore((s) => s.activeOverlay);
   const openOverlay = usePresentationStore((s) => s.openOverlay);
@@ -41,8 +49,11 @@ function AppShell() {
 
   const settingsHydrated = useSettingsStore((s) => s.hydrated);
   const onboardingCompleted = useSettingsStore((s) => s.onboardingCompleted);
+  const autoCheckUpdates = useSettingsStore((s) => s.updater.autoCheckOnLaunch);
   const hydrateSettings = useSettingsStore((s) => s.hydrate);
+  const focusStatus = useFocusStore((s) => s.status);
   const onboardingCheckedRef = useRef(false);
+  const updaterCheckedRef = useRef(false);
 
   const [isCompact, setIsCompact] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < COMPACT_BREAKPOINT,
@@ -55,6 +66,7 @@ function AppShell() {
   const [newProjectName, setNewProjectName] = useState('');
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskLaneId, setNewTaskLaneId] = useState('');
+  const [newTaskDueDate, setNewTaskDueDate] = useState('');
 
   const activeProject =
     projects.find((p) => p.id === activeProjectId) ?? null;
@@ -72,6 +84,56 @@ function AppShell() {
       openOverlay({ kind: 'onboarding' });
     }
   }, [isLoading, settingsHydrated, onboardingCompleted, openOverlay]);
+
+  // Silent auto-check for updates on launch (never interrupts user with errors)
+  useEffect(() => {
+    if (isLoading || !settingsHydrated || !autoCheckUpdates || updaterCheckedRef.current) {
+      return;
+    }
+    updaterCheckedRef.current = true;
+    const timer = window.setTimeout(() => {
+      void useUpdaterStore
+        .getState()
+        .checkForUpdates(true)
+        .then((hasUpdate) => {
+          if (hasUpdate && usePresentationStore.getState().activeOverlay === null) {
+            usePresentationStore.getState().openOverlay({ kind: 'update-dialog' });
+          }
+        });
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [isLoading, settingsHydrated, autoCheckUpdates]);
+
+  // Global Pomodoro / Focus Mode ticker
+  useEffect(() => {
+    if (focusStatus !== 'running') return;
+    const interval = window.setInterval(() => {
+      const event = useFocusStore.getState().tick();
+      if (!event) return;
+      const focusState = useFocusStore.getState();
+      if (focusState.soundEnabled) playSoftChime();
+      if (event.phase === 'work') {
+        if (event.taskId && event.elapsedWorkSeconds > 0) {
+          void logTime(
+            event.taskId,
+            event.elapsedWorkSeconds,
+            'Pomodoro Focus Session',
+          );
+          focusState.recordLogged(event.taskId, event.elapsedWorkSeconds);
+        }
+        void sendDesktopNotification(
+          t('focus.notificationWorkDoneTitle'),
+          t('focus.notificationWorkDoneBody'),
+        );
+      } else {
+        void sendDesktopNotification(
+          t('focus.notificationBreakDoneTitle'),
+          t('focus.notificationBreakDoneBody'),
+        );
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [focusStatus, logTime, t]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -103,6 +165,7 @@ function AppShell() {
     if (activeOverlay?.kind === 'create-task') {
       setNewTaskTitle('');
       setNewTaskLaneId(activeOverlay.laneId ?? lanes[0]?.id ?? '');
+      setNewTaskDueDate(activeOverlay.dueDate ?? '');
     } else if (activeOverlay?.kind === 'create-project') {
       setNewProjectName('');
     }
@@ -120,6 +183,9 @@ function AppShell() {
     const laneId = newTaskLaneId || lanes[0]?.id;
     if (!laneId || !newTaskTitle.trim()) return;
     const created = await createTask(laneId, newTaskTitle.trim(), false);
+    if (created && newTaskDueDate.trim()) {
+      await updateTask({ ...created, due_date: newTaskDueDate.trim() });
+    }
     if (created) closeOverlay();
   };
 
@@ -152,6 +218,9 @@ function AppShell() {
       <OnboardingDialog />
       <QuickGuideDialog />
       <ShortcutsDialog />
+      <FocusModeOverlay />
+      <ImportWizardDialog />
+      <UpdateDialog />
 
       <Dialog
         open={activeOverlay?.kind === 'create-project'}
@@ -215,6 +284,12 @@ function AppShell() {
               ))}
             </select>
           </div>
+          <Input
+            label={t('task.dueDate')}
+            type="date"
+            value={newTaskDueDate}
+            onChange={(e) => setNewTaskDueDate(e.target.value)}
+          />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={closeOverlay}>
               {t('common.cancel')}

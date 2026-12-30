@@ -8,6 +8,7 @@ import {
   HardDrive,
   Image as ImageIcon,
   Keyboard,
+  RefreshCw,
   RotateCcw,
   Search,
   Sparkles,
@@ -48,6 +49,7 @@ import type {
 import { useBoardPrefsStore } from '@/stores/useBoardPrefsStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
+import { useUpdaterStore } from '@/stores/useUpdaterStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { ConnectorsPanel } from '../connectors/ConnectorsPanel';
@@ -102,6 +104,15 @@ export function SettingsDialog() {
   const setNotificationSettings = useSettingsStore(
     (s) => s.setNotificationSettings,
   );
+  const updaterSettings = useSettingsStore((s) => s.updater);
+  const setUpdaterSettings = useSettingsStore((s) => s.setUpdaterSettings);
+
+  const updaterVersion = useUpdaterStore((s) => s.currentVersion);
+  const updaterStatus = useUpdaterStore((s) => s.status);
+  const updaterAvailableVersion = useUpdaterStore((s) => s.availableVersion);
+  const updaterError = useUpdaterStore((s) => s.errorMessage);
+  const checkForUpdates = useUpdaterStore((s) => s.checkForUpdates);
+  const loadUpdaterStatus = useUpdaterStore((s) => s.loadStatus);
 
   const {
     designSystem,
@@ -115,7 +126,6 @@ export function SettingsDialog() {
   const openOverlay = usePresentationStore((s) => s.openOverlay);
   const closeOverlay = usePresentationStore((s) => s.closeOverlay);
 
-  const activeProjectId = useWorkspaceStore((s) => s.activeProjectId);
   const refreshActiveProject = useWorkspaceStore((s) => s.refreshActiveProject);
   const defaults = useBoardPrefsStore((s) => s.defaults);
   const updateDefault = useBoardPrefsStore((s) => s.updateDefault);
@@ -143,7 +153,8 @@ export function SettingsDialog() {
     void api.getCliPathStatus().then(setCliStatus);
     void api.listBackups().then(setBackups);
     void refreshShortcutStatus();
-  }, [isOpen, activeOverlay, refreshShortcutStatus]);
+    void loadUpdaterStatus();
+  }, [isOpen, activeOverlay, refreshShortcutStatus, loadUpdaterStatus]);
 
   const normalizedQuery = query.trim().toLowerCase();
   const isHighlighted = (keywords: string) =>
@@ -240,22 +251,8 @@ export function SettingsDialog() {
     }
   };
 
-  const handleImportExternal = async () => {
-    if (!activeProjectId) {
-      setStatusMsg('Select a project first to import CSV/JSON issues into it.');
-      return;
-    }
-    const source = await api.pickFile([
-      { name: 'CSV / JSON', extensions: ['csv', 'json'] },
-    ]);
-    if (!source) return;
-    try {
-      const count = await api.importExternalFromFile(activeProjectId, source);
-      await refreshActiveProject();
-      setStatusMsg(`Imported ${count} external items.`);
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : String(err));
-    }
+  const handleImportExternal = () => {
+    openOverlay({ kind: 'import-wizard' });
   };
 
   const highlightStyle = (match: boolean): React.CSSProperties =>
@@ -373,7 +370,7 @@ export function SettingsDialog() {
             <TabsTrigger value="backups">{t('settings.tab.backups')}</TabsTrigger>
           </TabsList>
 
-          <div className="max-h-[58vh] overflow-y-auto pt-3 pr-1">
+          <div className="max-h-[58vh] overflow-y-auto pt-3 pr-1 pb-4">
             {/* General */}
             <TabsContent value="general" className="mt-0 flex flex-col gap-3">
               <Card
@@ -751,6 +748,101 @@ export function SettingsDialog() {
                   >
                     {t('settings.runOnboardingAgain')}
                   </Button>
+                </div>
+              </Card>
+
+              <Card
+                style={highlightStyle(
+                  isHighlighted('update version about github release cập nhật phiên bản'),
+                )}
+              >
+                <CardHeader className="mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle className="flex items-center gap-2">
+                      <RefreshCw size={14} />
+                      {t('updater.aboutTitle')}
+                    </CardTitle>
+                    <Badge variant="accent" className="tabular-nums">
+                      Ferro Board v{updaterVersion}
+                    </Badge>
+                  </div>
+                  <CardDescription>{t('updater.autoCheckDesc')}</CardDescription>
+                </CardHeader>
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <span
+                      className="text-xs font-medium"
+                      style={{ color: 'var(--fb-on-surface)' }}
+                    >
+                      {t('updater.autoCheck')}
+                    </span>
+                    <Switch
+                      checked={updaterSettings.autoCheckOnLaunch}
+                      onCheckedChange={(v) =>
+                        setUpdaterSettings({ autoCheckOnLaunch: v })
+                      }
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      disabled={updaterStatus === 'checking'}
+                      onClick={() => void checkForUpdates(false)}
+                    >
+                      <RefreshCw
+                        size={13}
+                        className={updaterStatus === 'checking' ? 'animate-spin' : ''}
+                      />
+                      {updaterStatus === 'checking'
+                        ? t('updater.checking')
+                        : t('updater.checkNow')}
+                    </Button>
+
+                    {updaterStatus === 'available' && updaterAvailableVersion ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => openOverlay({ kind: 'update-dialog' })}
+                      >
+                        <Download size={13} />
+                        {t('updater.viewUpdate')}
+                      </Button>
+                    ) : null}
+                  </div>
+
+                  {updaterStatus === 'up-to-date' ? (
+                    <p
+                      className="m-0 text-xs"
+                      style={{ color: 'var(--fb-success)' }}
+                    >
+                      {t('updater.upToDate', { version: updaterVersion })}
+                    </p>
+                  ) : updaterStatus === 'available' && updaterAvailableVersion ? (
+                    <p
+                      className="m-0 text-xs font-medium"
+                      style={{ color: 'var(--fb-primary)' }}
+                    >
+                      {t('updater.availableShort', {
+                        version: updaterAvailableVersion,
+                      })}
+                    </p>
+                  ) : updaterStatus === 'unconfigured' ? (
+                    <p
+                      className="m-0 text-xs"
+                      style={{ color: 'var(--fb-on-surface-variant)' }}
+                    >
+                      {t('updater.unconfigured')}
+                    </p>
+                  ) : updaterStatus === 'error' && updaterError ? (
+                    <p
+                      className="m-0 text-xs"
+                      style={{ color: 'var(--fb-error)' }}
+                    >
+                      {t('updater.errorPrefix', { message: updaterError })}
+                    </p>
+                  ) : null}
                 </div>
               </Card>
             </TabsContent>
@@ -1421,7 +1513,7 @@ export function SettingsDialog() {
                   <Button
                     variant="tonal"
                     size="sm"
-                    onClick={() => void handleImportExternal()}
+                    onClick={handleImportExternal}
                   >
                     <Upload size={13} />
                     {t('settings.importExternal')}

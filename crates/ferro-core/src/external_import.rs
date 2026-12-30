@@ -1,13 +1,57 @@
 //! Offline import from Jira CSV, Linear CSV, and GitHub issues JSON (`gh issue list --json`).
 //! Zero network calls and zero extra dependencies.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::CoreError;
 use crate::model::{Priority, TaskKind, TaskStatus, validate_date};
 use crate::store::ProjectStore;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ExternalImportFormat {
+    #[default]
+    Auto,
+    JiraCsv,
+    LinearCsv,
+    GithubJson,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalImportPreviewRow {
+    pub title: String,
+    pub status: String,
+    pub priority: String,
+    pub kind: String,
+    pub due_date: Option<String>,
+    pub labels: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalImportPreview {
+    pub detected_format: String,
+    pub total_items: usize,
+    pub skipped_rows: usize,
+    pub unique_labels: Vec<String>,
+    pub status_counts: HashMap<String, usize>,
+    pub preview_rows: Vec<ExternalImportPreviewRow>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalImportResult {
+    pub project_id: String,
+    pub project_name: String,
+    pub imported_count: usize,
+    pub skipped_rows: usize,
+    pub created_labels: usize,
+    pub detected_format: String,
+}
 
 #[derive(Debug, Clone)]
 pub struct ImportedItem {
@@ -20,22 +64,149 @@ pub struct ImportedItem {
     pub labels: Vec<String>,
 }
 
-/// Detects Jira CSV, Linear CSV, or GitHub issues JSON and imports all items into `project_id`.
-pub fn import_external(store: &ProjectStore, project_id: &str, content: &str) -> Result<i64, CoreError> {
+fn status_key(status: TaskStatus) -> &'static str {
+    match status {
+        TaskStatus::Backlog => "backlog",
+        TaskStatus::Todo => "todo",
+        TaskStatus::Doing => "doing",
+        TaskStatus::Done => "done",
+    }
+}
+
+fn priority_key(priority: Priority) -> &'static str {
+    match priority {
+        Priority::NoPriority => "none",
+        Priority::Low => "low",
+        Priority::Medium => "medium",
+        Priority::High => "high",
+        Priority::Urgent => "urgent",
+    }
+}
+
+fn kind_key(kind: TaskKind) -> &'static str {
+    match kind {
+        TaskKind::Task => "task",
+        TaskKind::Bug => "bug",
+        TaskKind::Feature => "feature",
+        TaskKind::Improvement => "improvement",
+    }
+}
+
+fn parse_external_with_stats(
+    content: &str,
+    format: ExternalImportFormat,
+) -> Result<(String, Vec<ImportedItem>, usize), CoreError> {
     let trimmed = content.trim_start_matches('\u{feff}').trim();
     if trimmed.is_empty() {
         return Err(CoreError::invalid("Import file is empty."));
     }
-    let items = if trimmed.starts_with('[') { parse_github_json(trimmed)? } else { parse_csv_export(trimmed)? };
+
+    let (detected_format, items, skipped_rows) = match format {
+        ExternalImportFormat::GithubJson => {
+            if !trimmed.starts_with('[') {
+                return Err(CoreError::invalid("GitHub Issues JSON must be a JSON array starting with '['."));
+            }
+            let (items, skipped) = parse_github_json_with_stats(trimmed)?;
+            ("github-json".to_string(), items, skipped)
+        }
+        ExternalImportFormat::JiraCsv | ExternalImportFormat::LinearCsv => {
+            if trimmed.starts_with('[') {
+                return Err(CoreError::invalid("Selected CSV format, but file looks like JSON."));
+            }
+            let (detected, items, skipped) = parse_csv_export_with_stats(trimmed)?;
+            let label = match format {
+                ExternalImportFormat::JiraCsv => "jira-csv".to_string(),
+                ExternalImportFormat::LinearCsv => "linear-csv".to_string(),
+                _ => detected,
+            };
+            (label, items, skipped)
+        }
+        ExternalImportFormat::Auto => {
+            if trimmed.starts_with('[') {
+                let (items, skipped) = parse_github_json_with_stats(trimmed)?;
+                ("github-json".to_string(), items, skipped)
+            } else {
+                parse_csv_export_with_stats(trimmed)?
+            }
+        }
+    };
+
     if items.is_empty() {
         return Err(CoreError::invalid("No work items found in import file."));
     }
 
+    Ok((detected_format, items, skipped_rows))
+}
+
+/// Parses Jira CSV, Linear CSV, or GitHub issues JSON and returns a preview without mutating the DB.
+pub fn preview_external_import(
+    content: &str,
+    format: ExternalImportFormat,
+) -> Result<ExternalImportPreview, CoreError> {
+    let (detected_format, items, skipped_rows) = parse_external_with_stats(content, format)?;
+
+    let mut status_counts: HashMap<String, usize> = HashMap::new();
+    let mut seen_labels: HashSet<String> = HashSet::new();
+    let mut unique_labels: Vec<String> = Vec::new();
+
+    for item in &items {
+        *status_counts.entry(status_key(item.status).to_string()).or_insert(0) += 1;
+        for raw_label in &item.labels {
+            let clean = raw_label.trim();
+            if clean.is_empty() {
+                continue;
+            }
+            let key = clean.to_lowercase();
+            if seen_labels.insert(key) {
+                unique_labels.push(clean.to_string());
+            }
+        }
+    }
+
+    let preview_rows = items
+        .iter()
+        .take(10)
+        .map(|item| ExternalImportPreviewRow {
+            title: item.title.clone(),
+            status: status_key(item.status).to_string(),
+            priority: priority_key(item.priority).to_string(),
+            kind: kind_key(item.kind).to_string(),
+            due_date: item.due_date.as_deref().filter(|d| validate_date(d).is_ok()).map(str::to_string),
+            labels: item.labels.clone(),
+        })
+        .collect();
+
+    Ok(ExternalImportPreview {
+        detected_format,
+        total_items: items.len(),
+        skipped_rows,
+        unique_labels,
+        status_counts,
+        preview_rows,
+    })
+}
+
+/// Detects Jira CSV, Linear CSV, or GitHub issues JSON (or honors explicit `format`) and imports into `project_id`.
+pub fn execute_external_import(
+    store: &ProjectStore,
+    project_id: &str,
+    content: &str,
+    format: ExternalImportFormat,
+) -> Result<ExternalImportResult, CoreError> {
+    let (detected_format, items, skipped_rows) = parse_external_with_stats(content, format)?;
+
+    let project = store
+        .projects(true)?
+        .into_iter()
+        .find(|p| p.id == project_id)
+        .ok_or_else(|| CoreError::not_found("Target project not found."))?;
     let lanes = store.lanes(project_id.to_string())?;
     let mut existing_labels: HashMap<String, String> =
         store.labels(project_id.to_string())?.into_iter().map(|label| (label.name.to_lowercase(), label.id)).collect();
 
-    let mut count = 0_i64;
+    let mut imported_count = 0_usize;
+    let mut created_labels = 0_usize;
+
     for item in items {
         let lane = lanes
             .iter()
@@ -63,6 +234,7 @@ pub fn import_external(store: &ProjectStore, project_id: &str, content: &str) ->
                 } else {
                     let created = store.create_label(project_id.to_string(), clean.to_string(), "blue".to_string())?;
                     existing_labels.insert(key, created.id.clone());
+                    created_labels += 1;
                     created.id
                 };
                 if !ids.contains(&id) {
@@ -73,17 +245,33 @@ pub fn import_external(store: &ProjectStore, project_id: &str, content: &str) ->
                 store.set_task_labels(task.id, ids)?;
             }
         }
-        count += 1;
+        imported_count += 1;
     }
-    Ok(count)
+
+    Ok(ExternalImportResult {
+        project_id: project.id,
+        project_name: project.name,
+        imported_count,
+        skipped_rows,
+        created_labels,
+        detected_format,
+    })
 }
 
-fn parse_github_json(text: &str) -> Result<Vec<ImportedItem>, CoreError> {
+/// Detects Jira CSV, Linear CSV, or GitHub issues JSON and imports all items into `project_id`.
+pub fn import_external(store: &ProjectStore, project_id: &str, content: &str) -> Result<i64, CoreError> {
+    let result = execute_external_import(store, project_id, content, ExternalImportFormat::Auto)?;
+    Ok(result.imported_count as i64)
+}
+
+fn parse_github_json_with_stats(text: &str) -> Result<(Vec<ImportedItem>, usize), CoreError> {
     let list: Vec<Value> =
         serde_json::from_str(text).map_err(|err| CoreError::invalid(format!("Invalid GitHub JSON export: {err}")))?;
     let mut items = Vec::new();
+    let mut skipped = 0_usize;
     for entry in list {
         let Some(title) = entry.get("title").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()) else {
+            skipped += 1;
             continue;
         };
         let notes = entry.get("body").and_then(Value::as_str).unwrap_or("").trim().to_string();
@@ -121,10 +309,10 @@ fn parse_github_json(text: &str) -> Result<Vec<ImportedItem>, CoreError> {
             labels,
         });
     }
-    Ok(items)
+    Ok((items, skipped))
 }
 
-fn parse_csv_export(text: &str) -> Result<Vec<ImportedItem>, CoreError> {
+fn parse_csv_export_with_stats(text: &str) -> Result<(String, Vec<ImportedItem>, usize), CoreError> {
     let rows = parse_csv(text);
     let Some((header, data)) = rows.split_first() else {
         return Err(CoreError::invalid("CSV file has no header row."));
@@ -134,6 +322,9 @@ fn parse_csv_export(text: &str) -> Result<Vec<ImportedItem>, CoreError> {
         .iter()
         .position(|h| h == "summary" || h == "title")
         .ok_or_else(|| CoreError::invalid("CSV header must include a 'Summary' (Jira) or 'Title' (Linear) column."))?;
+    let is_jira = cols.iter().any(|h| h == "summary" || h == "issue type" || h == "issue key");
+    let detected = if is_jira { "jira-csv" } else { "linear-csv" }.to_string();
+
     let desc_col = cols.iter().position(|h| h == "description" || h == "notes");
     let status_col = cols.iter().position(|h| h == "status" || h == "state");
     let priority_col = cols.iter().position(|h| h == "priority");
@@ -143,9 +334,14 @@ fn parse_csv_export(text: &str) -> Result<Vec<ImportedItem>, CoreError> {
         cols.iter().enumerate().filter_map(|(i, h)| (h == "labels" || h == "label").then_some(i)).collect();
 
     let mut items = Vec::new();
+    let mut skipped = 0_usize;
     for row in data {
+        if row.iter().all(|c| c.trim().is_empty()) {
+            continue;
+        }
         let title = row.get(title_col).map(|s| s.trim()).unwrap_or("");
         if title.is_empty() {
+            skipped += 1;
             continue;
         }
         let notes = desc_col.and_then(|i| row.get(i)).map(|s| s.trim().to_string()).unwrap_or_default();
@@ -166,7 +362,7 @@ fn parse_csv_export(text: &str) -> Result<Vec<ImportedItem>, CoreError> {
         }
         items.push(ImportedItem { title: title.to_string(), notes, status, priority, kind, due_date, labels });
     }
-    Ok(items)
+    Ok((detected, items, skipped))
 }
 
 fn map_status(raw: &str) -> TaskStatus {
@@ -316,5 +512,50 @@ mod tests {
         assert_eq!(tasks.iter().find(|t| t.title == "Japanese date").unwrap().due_date, None);
         assert_eq!(tasks.iter().find(|t| t.title == "Impossible date").unwrap().due_date, None);
         assert_eq!(tasks.iter().find(|t| t.title == "Valid date").unwrap().due_date.as_deref(), Some("2026-08-15"));
+    }
+
+    #[test]
+    fn previews_and_executes_external_import_with_stats() {
+        let csv = "Summary,Description,Status,Priority,Issue Type,Labels,Due date\n\
+                   First task,Notes A,In Progress,High,Bug,\"auth, api\",2026-12-30\n\
+                   ,Should be skipped,To Do,Low,Task,,\n\
+                   Second task,Notes B,Done,Medium,Story,api,2026-12-31\n";
+
+        let preview = preview_external_import(csv, ExternalImportFormat::Auto).unwrap();
+        assert_eq!(preview.detected_format, "jira-csv");
+        assert_eq!(preview.total_items, 2);
+        assert_eq!(preview.skipped_rows, 1);
+        assert_eq!(preview.unique_labels, vec!["auth", "api"]);
+        assert_eq!(preview.status_counts.get("doing"), Some(&1));
+        assert_eq!(preview.status_counts.get("done"), Some(&1));
+        assert_eq!(preview.preview_rows.len(), 2);
+        assert_eq!(preview.preview_rows[0].priority, "high");
+        assert_eq!(preview.preview_rows[0].kind, "bug");
+
+        let store = ProjectStore::open(":memory:".into()).unwrap();
+        let project = store.create_project("Imported".into()).unwrap();
+        let result = execute_external_import(&store, &project.id, csv, ExternalImportFormat::JiraCsv).unwrap();
+        assert_eq!(result.project_id, project.id);
+        assert_eq!(result.project_name, "Imported");
+        assert_eq!(result.imported_count, 2);
+        assert_eq!(result.skipped_rows, 1);
+        assert_eq!(result.created_labels, 2);
+        assert_eq!(result.detected_format, "jira-csv");
+    }
+
+    #[test]
+    fn previews_github_json_and_rejects_mismatched_format() {
+        let json = r#"[
+            {"title":"Issue one","body":"Body","state":"OPEN","labels":[{"name":"bug"}]},
+            {"title":"   ","body":"No title","state":"OPEN"}
+        ]"#;
+        let preview = preview_external_import(json, ExternalImportFormat::GithubJson).unwrap();
+        assert_eq!(preview.detected_format, "github-json");
+        assert_eq!(preview.total_items, 1);
+        assert_eq!(preview.skipped_rows, 1);
+        assert_eq!(preview.preview_rows[0].kind, "bug");
+
+        assert!(preview_external_import(json, ExternalImportFormat::JiraCsv).is_err());
+        assert!(preview_external_import("Title\nOnly CSV", ExternalImportFormat::GithubJson).is_err());
     }
 }

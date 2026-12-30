@@ -14,6 +14,7 @@ import {
   Plus,
   RotateCcw,
   Square,
+  Timer,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -355,6 +356,16 @@ export function TaskDetailPanel() {
                       ),
                     )
                   : t('task.startTimer')}
+              </Button>
+              <Button
+                variant="tonal"
+                size="sm"
+                onClick={() =>
+                  openOverlay({ kind: 'focus-mode', taskId: task.id })
+                }
+              >
+                <Timer size={13} />
+                {t('focus.open')}
               </Button>
               <Button
                 variant="ghost"

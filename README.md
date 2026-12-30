@@ -137,6 +137,12 @@ cargo run -p ferro-core --bin ferroboard -- --help
 cargo run -p ferro-core --bin ferroboard -- mcp
 ```
 
+### Signed Releases & Auto-Updater
+
+Ferro Board `v0.1.3` includes **Calendar View**, **Pomodoro / Focus Mode** (offline Web Audio chime + automatic time tracking), **Jira / Linear / GitHub Import Wizard**, **Multi-Select Bulk Action Bar & Keyboard-First Navigation**, and **In-App Auto-Updater** (`tauri-plugin-updater`).
+
+See [docs/RELEASE.md](docs/RELEASE.md) for the 3-step signing setup with `tauri signer generate` and `TAURI_SIGNING_PRIVATE_KEY`.
+
 ---
 
 ## Credits & License

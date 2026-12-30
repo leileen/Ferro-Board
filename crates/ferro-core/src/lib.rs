@@ -22,6 +22,10 @@ mod transfer;
 
 pub use attachments::AttachmentCopies;
 pub use error::CoreError;
+pub use external_import::{
+    ExternalImportFormat, ExternalImportPreview, ExternalImportPreviewRow, ExternalImportResult,
+    execute_external_import, preview_external_import,
+};
 pub use git::{CommitDetails, GitCommit};
 pub use model::{
     AgentSession, Attachment, Cycle, ItemLink, Lane, LinkKind, Module, NewProject, OutsideLink, Pin, PinKind, Priority,
