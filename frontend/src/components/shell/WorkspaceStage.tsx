@@ -1,0 +1,115 @@
+import { AlertCircle, Database, FolderPlus } from 'lucide-react';
+
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/design-system/primitives';
+import { BoardView } from '@/features/board/BoardView';
+import { CyclesView } from '@/features/cycles/CyclesView';
+import { HomeView } from '@/features/home/HomeView';
+import { OverviewView } from '@/features/overview/OverviewView';
+import { useT } from '@/i18n';
+import type { Project } from '@/lib/types';
+import { usePresentationStore } from '@/stores/usePresentationStore';
+import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
+
+interface WorkspaceStageProps {
+  activeProject: Project | null;
+}
+
+export function WorkspaceStage({ activeProject }: WorkspaceStageProps) {
+  const t = useT();
+  const activeView = useWorkspaceStore((s) => s.activeView);
+  const isLoading = useWorkspaceStore((s) => s.isLoading);
+  const error = useWorkspaceStore((s) => s.error);
+  const clearError = useWorkspaceStore((s) => s.clearError);
+  const importSampleData = useWorkspaceStore((s) => s.importSampleData);
+  const openOverlay = usePresentationStore((s) => s.openOverlay);
+
+  if (isLoading) {
+    return (
+      <main className="fb-surface-content flex flex-1 items-center justify-center p-8">
+        <p className="text-sm" style={{ color: 'var(--fb-on-surface-variant)' }}>
+          {t('common.loading')}
+        </p>
+      </main>
+    );
+  }
+
+  return (
+    <main
+      className="fb-surface-content relative flex flex-1 flex-col overflow-hidden"
+      style={{ zIndex: 'var(--fb-z-content)' }}
+    >
+      {error ? (
+        <div
+          role="alert"
+          className="mx-6 mt-4 flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
+          style={{
+            background: 'var(--fb-error-container)',
+            color: 'var(--fb-on-error-container)',
+            borderRadius: 'var(--fb-radius-control)',
+          }}
+        >
+          <span className="flex items-center gap-2">
+            <AlertCircle size={14} />
+            <span>{error}</span>
+          </span>
+          <Button variant="ghost" size="sm" onClick={clearError}>
+            {t('common.dismiss')}
+          </Button>
+        </div>
+      ) : null}
+
+      <div
+        key={`${activeView}::${activeProject?.id ?? 'none'}`}
+        className="fb-view-enter flex min-h-0 flex-1 flex-col overflow-hidden"
+      >
+        {activeView === 'home' ? (
+          <HomeView />
+        ) : activeView === 'overview' ? (
+          <OverviewView />
+        ) : !activeProject ? (
+          <div className="flex flex-1 items-center justify-center p-6">
+            <Card variant="elevated" className="w-full max-w-lg p-6">
+              <CardHeader>
+                <Badge variant="accent" dot className="mb-2 w-fit">
+                  Ferro Board
+                </Badge>
+                <CardTitle
+                  className="text-xl"
+                  style={{ letterSpacing: 'var(--fb-tracking-display)' }}
+                >
+                  {t('onboarding.title')}
+                </CardTitle>
+                <CardDescription>{t('onboarding.subtitle')}</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center gap-2.5 pt-2">
+                <Button
+                  variant="primary"
+                  onClick={() => openOverlay({ kind: 'create-project' })}
+                >
+                  <FolderPlus size={15} />
+                  {t('nav.newProject')}
+                </Button>
+                <Button variant="tonal" onClick={() => void importSampleData()}>
+                  <Database size={15} />
+                  {t('onboarding.loadSample')}
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        ) : activeView === 'cycles' ? (
+          <CyclesView project={activeProject} />
+        ) : (
+          <BoardView project={activeProject} />
+        )}
+      </div>
+    </main>
+  );
+}

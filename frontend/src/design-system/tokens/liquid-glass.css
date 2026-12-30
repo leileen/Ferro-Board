@@ -1,0 +1,397 @@
+/*
+ * Liquid Glass Design System Tokens
+ *
+ * Informed by apple-design (references/hig/liquid-glass.md & macOS 26 / iOS 26 craft):
+ * - Floating Glass Islands: Sidebar, Topbar, and Lanes detach from window edges with concentric radii
+ * - Ambient Mesh Canvas / Wallpaper: Refracted live beneath every glass layer
+ * - Dynamic 60fps CSS vars pre-computed cleanly in spaceTheme.ts (valid in all Chromium/WebView2 engines)
+ * - Elevated Modal/Drawer Surface (--glass-modal-bg, --glass-modal-blur) + Scrim Blur for crisp readability
+ * - Synchronized Accent Color glow & specular tint tokens
+ * - Full accessibility fallbacks for prefers-reduced-transparency and prefers-contrast: more
+ */
+
+[data-design-system="liquid-glass"] {
+  color-scheme: light;
+
+  /* Apple system font stack — refined, airy hierarchy */
+  --fb-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable", "Inter", system-ui, sans-serif;
+  --fb-weight-display: 600;
+  --fb-weight-heading: 600;
+  --fb-weight-label: 500;
+  --fb-size-page-title: 1.25rem;
+  --fb-tracking-display: -0.018em;
+  --fb-tracking-title: -0.01em;
+
+  /* Dynamic Accent tokens (synchronized with Project SpaceTheme or Custom Accent) */
+  --fb-primary: var(--glass-accent-primary, #0071ec);
+  --fb-on-primary: var(--glass-accent-on-primary, #ffffff);
+  --fb-primary-container: var(--glass-accent-container, rgba(0, 122, 255, 0.14));
+  --fb-on-primary-container: var(--glass-accent-on-container, #005ec4);
+
+  --fb-secondary-container: rgba(120, 120, 128, 0.16);
+  --fb-on-secondary-container: #0d1018;
+  --fb-tertiary: var(--space-stop-2, #5856d6);
+  --fb-on-tertiary: #ffffff;
+
+  /* Base & Ambient Mesh Canvas */
+  --fb-bg: color-mix(in oklab, var(--space-seed, #5b6af0) 11%, #e7ecf7);
+  --fb-surface: #ffffff;
+  --fb-surface-container-lowest: #ffffff;
+  --fb-surface-container-low: #f4f6fc;
+  --fb-surface-container: #ebeff8;
+  --fb-surface-container-high: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-bg-alpha, 0.56));
+  --fb-surface-container-highest: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-card-alpha, 0.72));
+
+  /* Rich Ambient Mesh behind glass */
+  --fb-backdrop-wash-opacity: 0;
+  --fb-backdrop-mesh-opacity: 0.62;
+  --fb-backdrop-saturate: 1.28;
+  --fb-backdrop-grain-opacity: 0.055;
+
+  /* Semantic Labels & Separators */
+  --fb-on-surface: #0d1018;
+  --fb-on-surface-variant: rgba(18, 22, 36, 0.74);
+  --fb-placeholder: rgba(18, 22, 36, 0.55);
+  --fb-outline: rgba(18, 22, 36, 0.28);
+  --fb-outline-variant: rgba(18, 22, 36, 0.14);
+  --fb-divider-color: rgba(18, 22, 36, 0.09);
+
+  /* Status Roles */
+  --fb-error: #de332a;
+  --fb-on-error: #ffffff;
+  --fb-error-container: rgba(255, 59, 48, 0.15);
+  --fb-on-error-container: #a61b14;
+  --fb-success: #1b7f37;
+  --fb-success-container: rgba(52, 199, 89, 0.18);
+  --fb-on-success-container: #0c5220;
+  --fb-warning: #9c5300;
+  --fb-warning-container: rgba(255, 149, 0, 0.2);
+  --fb-on-warning-container: #633300;
+
+  /* Floating Glass Islands Geometry */
+  --fb-shell-padding: 10px;
+  --fb-shell-gap: 10px;
+  --fb-titlebar-height: 46px;
+  --fb-titlebar-radius: 20px;
+  --fb-sidebar-radius: 22px;
+  --fb-sidebar-width: 244px;
+
+  /* Specular Optical Glass Material (pre-computed valid CSS vars) */
+  --fb-glass-blur: blur(var(--glass-blur, 26px)) saturate(var(--glass-saturate, 190%));
+  --fb-glass-blur-elevated: var(--glass-modal-blur, blur(36px) saturate(180%));
+  --fb-lane-blur: blur(var(--glass-blur, 26px)) saturate(var(--glass-saturate, 190%));
+  --fb-card-blur: blur(var(--glass-card-blur, 17px)) saturate(var(--glass-card-saturate, 171%));
+
+  --fb-specular-border: color-mix(in srgb, rgba(255, 255, 255, var(--glass-rim-border-alpha, 0.6)) 82%, var(--glass-specular-tint, transparent));
+  --fb-specular-border-hover: rgba(255, 255, 255, var(--glass-rim-hover-alpha, 0.85));
+  --fb-glass-rim: inset 0 1px 0.5px rgba(255, 255, 255, var(--glass-rim-top-alpha, 0.82)), inset 0 -0.5px 0 rgba(255, 255, 255, var(--glass-rim-bottom-alpha, 0.3));
+
+  --fb-titlebar-bg: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-bg-alpha, 0.56));
+  --fb-titlebar-border: var(--fb-specular-border);
+  --fb-titlebar-highlight: var(--fb-glass-rim), 0 8px 24px rgba(18, 24, 48, 0.08), 0 1px 2px rgba(18, 24, 48, 0.04);
+
+  --fb-sidebar-bg: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-sidebar-alpha, 0.54));
+  --fb-sidebar-border: var(--fb-specular-border);
+  --fb-sidebar-highlight: var(--fb-glass-rim), 0 10px 30px rgba(18, 24, 48, 0.08), 0 1px 2px rgba(18, 24, 48, 0.04);
+
+  --fb-content-surface: transparent;
+  --fb-lane-bg: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-lane-alpha, 0.51));
+  --fb-lane-border: var(--fb-specular-border);
+  --fb-lane-shadow: var(--fb-glass-rim), 0 10px 28px rgba(18, 24, 48, 0.07), 0 1px 3px rgba(18, 24, 48, 0.04);
+
+  --fb-card-bg: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-card-alpha, 0.70));
+  --fb-card-bg-hover: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-card-hover-alpha, 0.80));
+  --fb-card-bg-elevated: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-card-hover-alpha, 0.80));
+  --fb-card-border: rgba(255, 255, 255, var(--glass-rim-border-alpha, 0.64));
+
+  --fb-input-bg: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-sidebar-alpha, 0.54));
+  --fb-input-border: rgba(255, 255, 255, var(--glass-rim-border-alpha, 0.6));
+
+  /* Elevated Modal / Dialog / Drawer Surface (decoupled from lane/sidebar translucency) */
+  --fb-overlay-bg: var(--glass-modal-bg, rgba(255, 255, 255, 0.84));
+  --fb-overlay-blur: var(--glass-modal-blur, blur(36px) saturate(180%));
+  --fb-overlay-border: rgba(255, 255, 255, 0.78);
+  --fb-tooltip-bg: rgba(252, 253, 255, 0.94);
+  --fb-tooltip-fg: #0d1018;
+  --fb-tooltip-border: rgba(255, 255, 255, 0.86);
+  --fb-scrim: rgba(15, 23, 42, 0.28);
+  --fb-scrim-blur: blur(10px);
+
+  /* Buttons & Floating Glass Capsules */
+  --fb-btn-secondary-bg: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-btn-alpha, 0.64));
+  --fb-btn-secondary-fg: #0d1018;
+  --fb-btn-secondary-border: rgba(255, 255, 255, var(--glass-rim-border-alpha, 0.68));
+  --fb-toolbar-group-bg: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-bg-alpha, 0.56));
+  --fb-toolbar-group-border: var(--fb-specular-border);
+  --fb-toolbar-group-shadow: var(--fb-glass-rim), 0 4px 16px rgba(18, 24, 48, 0.06);
+  --fb-toolbar-group-blur: var(--fb-glass-blur);
+
+  /* Sliding Glass Lens */
+  --fb-nav-active-bg: var(--glass-accent-container, rgba(255, 255, 255, 0.78));
+  --fb-nav-active-fg: var(--glass-accent-on-container, #005ec4);
+  --fb-nav-hover-bg: rgba(255, 255, 255, 0.36);
+  --fb-lens-bg: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-lens-alpha, 0.78));
+  --fb-lens-border: var(--fb-specular-border-hover);
+  --fb-lens-shadow: inset 0 1px 0.5px rgba(255, 255, 255, var(--glass-rim-top-alpha, 0.96)), 0 3px 10px var(--glass-accent-glow, rgba(18, 24, 48, 0.08));
+  --fb-tab-track: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-tab-track-alpha, 0.44));
+  --fb-tab-lens-bg: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-tab-active-alpha, 0.86));
+  --fb-tab-lens-border: rgba(255, 255, 255, var(--glass-rim-hover-alpha, 0.92));
+  --fb-tab-lens-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.98), 0 2px 8px rgba(18, 24, 48, 0.1);
+  --fb-tab-active-bg: rgba(var(--glass-surface-rgb, 255, 255, 255), var(--glass-tab-active-alpha, 0.86));
+  --fb-tab-active-fg: #0b0e17;
+  --fb-tab-active-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.98), 0 2px 8px rgba(18, 24, 48, 0.1);
+
+  --fb-switch-off-bg: rgba(120, 120, 128, 0.24);
+  --fb-switch-off-border: rgba(18, 22, 36, 0.18);
+  --fb-switch-thumb-off: #ffffff;
+  --fb-switch-thumb-on: #ffffff;
+
+  /* State Layers & Focus */
+  --fb-state-hover: rgba(15, 23, 42, 0.06);
+  --fb-state-pressed: rgba(15, 23, 42, 0.12);
+  --fb-focus-ring: var(--glass-accent-primary, #007aff);
+  --fb-focus-ring-soft: var(--glass-accent-glow, rgba(0, 122, 255, 0.24));
+
+  /* Concentric Optical Glass Radii */
+  --fb-radius-control: 9999px;
+  --fb-radius-control-hover: 9999px;
+  --fb-radius-control-active: 9999px;
+  --fb-radius-pill: 9999px;
+  --fb-radius-group: 9999px;
+  --fb-radius-badge: 8px;
+  --fb-radius-input: 12px;
+  --fb-radius-card: 16px;
+  --fb-radius-lane: 22px;
+  --fb-radius-stage: 0px;
+  --fb-radius-dialog: 24px;
+  --fb-radius-sheet: 24px;
+  --fb-radius-tooltip: 10px;
+  --fb-radius-nav: 12px;
+
+  /* Specular Multi-layer Shadows */
+  --fb-shadow-card: inset 0 1px 0.5px rgba(255, 255, 255, var(--glass-rim-top-alpha, 0.88)), 0 4px 14px rgba(18, 24, 48, 0.06), 0 1px 2px rgba(18, 24, 48, 0.04);
+  --fb-shadow-elevated: inset 0 1px 0.5px rgba(255, 255, 255, var(--glass-rim-hover-alpha, 0.94)), 0 12px 30px rgba(18, 24, 48, 0.12), 0 2px 6px rgba(18, 24, 48, 0.06);
+  --fb-shadow-dialog: inset 0 1px 0.5px rgba(255, 255, 255, 0.92), 0 28px 72px rgba(14, 18, 42, 0.24), 0 4px 14px rgba(14, 18, 42, 0.09);
+  --fb-shadow-sheet: inset 1px 0 0 rgba(255, 255, 255, 0.72), inset 0 1px 0.5px rgba(255, 255, 255, 0.88), -14px 0 44px rgba(14, 18, 42, 0.18);
+
+  /* Fluid Damped Spring (stiffness: 320, damping: 32, mass: 1.0) */
+  --fb-ease-spatial: linear(0, 0.008, 0.032, 0.07, 0.119, 0.178, 0.243, 0.312, 0.382, 0.452, 0.519, 0.583, 0.643, 0.698, 0.748, 0.793, 0.832, 0.866, 0.895, 0.919, 0.939, 0.955, 0.968, 0.978, 0.985, 0.991, 0.995, 0.997, 0.999, 1);
+  --fb-ease-effects: cubic-bezier(0.32, 0.72, 0, 1);
+  --fb-duration-fast: 170ms;
+  --fb-duration-normal: 340ms;
+  --fb-duration-lens: 320ms;
+  --fb-press-scale: 0.975;
+}
+
+[data-design-system="liquid-glass"][data-theme="dark"] {
+  color-scheme: dark;
+
+  --fb-primary: var(--glass-accent-primary, #1a8cff);
+  --fb-on-primary: var(--glass-accent-on-primary, #ffffff);
+  --fb-primary-container: var(--glass-accent-container, rgba(26, 140, 255, 0.24));
+  --fb-on-primary-container: var(--glass-accent-on-container, #7ec2ff);
+
+  --fb-secondary-container: rgba(255, 255, 255, 0.14);
+  --fb-on-secondary-container: #f5f7ff;
+  --fb-tertiary: var(--space-stop-2, #7d8aff);
+  --fb-on-tertiary: #ffffff;
+
+  /* Deep Luminous Canvas */
+  --fb-bg: color-mix(in oklab, var(--space-seed, #5b6af0) 12%, #0a0c14);
+  --fb-surface: #141722;
+  --fb-surface-container-lowest: #10131c;
+  --fb-surface-container-low: #171a26;
+  --fb-surface-container: #1c202e;
+  --fb-surface-container-high: rgba(255, 255, 255, 0.12);
+  --fb-surface-container-highest: rgba(255, 255, 255, 0.18);
+
+  --fb-backdrop-mesh-opacity: 0.56;
+  --fb-backdrop-saturate: 1.32;
+  --fb-backdrop-grain-opacity: 0.075;
+
+  --fb-on-surface: #f5f7ff;
+  --fb-on-surface-variant: rgba(226, 232, 248, 0.76);
+  --fb-placeholder: rgba(226, 232, 248, 0.52);
+  --fb-outline: rgba(226, 232, 248, 0.28);
+  --fb-outline-variant: rgba(255, 255, 255, 0.14);
+  --fb-divider-color: rgba(255, 255, 255, 0.12);
+
+  --fb-error: #ff5b52;
+  --fb-on-error: #ffffff;
+  --fb-error-container: rgba(255, 69, 58, 0.22);
+  --fb-on-error-container: #ffb0aa;
+  --fb-success: #30d158;
+  --fb-success-container: rgba(48, 209, 88, 0.2);
+  --fb-on-success-container: #91f2ab;
+  --fb-warning: #ff9f0a;
+  --fb-warning-container: rgba(255, 159, 10, 0.22);
+  --fb-on-warning-container: #ffdc9e;
+
+  /* Dark Specular Optical Glass (pre-computed valid CSS vars) */
+  --fb-specular-border: color-mix(in srgb, rgba(255, 255, 255, var(--glass-rim-border-alpha, 0.22)) 80%, var(--glass-specular-tint, transparent));
+  --fb-specular-border-hover: rgba(255, 255, 255, var(--glass-rim-hover-alpha, 0.36));
+  --fb-glass-rim: inset 0 1px 0.5px rgba(255, 255, 255, var(--glass-rim-top-alpha, 0.27)), inset 0 -0.5px 0 rgba(255, 255, 255, var(--glass-rim-bottom-alpha, 0.08));
+
+  --fb-titlebar-bg: rgba(var(--glass-surface-rgb, 26, 29, 40), var(--glass-sidebar-alpha, 0.50));
+  --fb-titlebar-border: var(--fb-specular-border);
+  --fb-titlebar-highlight: var(--fb-glass-rim), 0 12px 32px rgba(0, 0, 0, 0.38);
+
+  --fb-sidebar-bg: rgba(var(--glass-surface-rgb, 26, 29, 40), var(--glass-sidebar-alpha, 0.48));
+  --fb-sidebar-border: var(--fb-specular-border);
+  --fb-sidebar-highlight: var(--fb-glass-rim), 0 14px 36px rgba(0, 0, 0, 0.38);
+
+  --fb-lane-bg: rgba(var(--glass-surface-rgb, 26, 29, 40), var(--glass-lane-alpha, 0.44));
+  --fb-lane-border: var(--fb-specular-border);
+  --fb-lane-shadow: var(--fb-glass-rim), 0 12px 34px rgba(0, 0, 0, 0.36);
+
+  --fb-card-bg: rgba(var(--glass-surface-rgb, 26, 29, 40), var(--glass-card-alpha, 0.64));
+  --fb-card-bg-hover: rgba(var(--glass-surface-rgb, 26, 29, 40), var(--glass-card-hover-alpha, 0.74));
+  --fb-card-bg-elevated: rgba(var(--glass-surface-rgb, 26, 29, 40), var(--glass-card-hover-alpha, 0.76));
+  --fb-card-border: rgba(255, 255, 255, var(--glass-rim-border-alpha, 0.18));
+
+  --fb-input-bg: rgba(var(--glass-surface-rgb, 26, 29, 40), var(--glass-sidebar-alpha, 0.48));
+  --fb-input-border: rgba(255, 255, 255, var(--glass-rim-border-alpha, 0.18));
+
+  /* Elevated Modal / Dialog / Drawer Surface (dark mode) */
+  --fb-overlay-bg: var(--glass-modal-bg, rgba(24, 26, 34, 0.82));
+  --fb-overlay-blur: var(--glass-modal-blur, blur(36px) saturate(180%));
+  --fb-overlay-border: rgba(255, 255, 255, 0.22);
+  --fb-tooltip-bg: rgba(38, 42, 54, 0.94);
+  --fb-tooltip-fg: #f5f7ff;
+  --fb-tooltip-border: rgba(255, 255, 255, 0.2);
+  --fb-scrim: rgba(0, 0, 0, 0.48);
+  --fb-scrim-blur: blur(10px);
+
+  --fb-btn-secondary-bg: rgba(255, 255, 255, 0.1);
+  --fb-btn-secondary-fg: #f5f7ff;
+  --fb-btn-secondary-border: rgba(255, 255, 255, var(--glass-rim-border-alpha, 0.2));
+  --fb-toolbar-group-bg: rgba(var(--glass-surface-rgb, 26, 29, 40), var(--glass-sidebar-alpha, 0.50));
+  --fb-toolbar-group-border: var(--fb-specular-border);
+  --fb-toolbar-group-shadow: var(--fb-glass-rim), 0 6px 20px rgba(0, 0, 0, 0.32);
+
+  --fb-nav-active-bg: var(--glass-accent-container, rgba(255, 255, 255, 0.14));
+  --fb-nav-active-fg: var(--glass-accent-on-container, #7ec2ff);
+  --fb-nav-hover-bg: rgba(255, 255, 255, 0.08);
+  --fb-lens-bg: rgba(255, 255, 255, 0.15);
+  --fb-lens-border: var(--fb-specular-border-hover);
+  --fb-lens-shadow: inset 0 1px 0.5px rgba(255, 255, 255, var(--glass-rim-top-alpha, 0.3)), 0 4px 12px var(--glass-accent-glow, rgba(0, 0, 0, 0.28));
+  --fb-tab-track: rgba(255, 255, 255, 0.08);
+  --fb-tab-lens-bg: rgba(255, 255, 255, 0.19);
+  --fb-tab-lens-border: rgba(255, 255, 255, var(--glass-rim-hover-alpha, 0.26));
+  --fb-tab-lens-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.34), 0 3px 10px rgba(0, 0, 0, 0.32);
+  --fb-tab-active-bg: rgba(255, 255, 255, 0.19);
+  --fb-tab-active-fg: #ffffff;
+  --fb-tab-active-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.34), 0 3px 10px rgba(0, 0, 0, 0.32);
+
+  --fb-switch-off-bg: rgba(255, 255, 255, 0.16);
+  --fb-switch-off-border: rgba(255, 255, 255, 0.14);
+
+  --fb-state-hover: rgba(255, 255, 255, 0.09);
+  --fb-state-pressed: rgba(255, 255, 255, 0.16);
+  --fb-focus-ring: var(--glass-accent-primary, #0a84ff);
+  --fb-focus-ring-soft: var(--glass-accent-glow, rgba(10, 132, 255, 0.32));
+
+  --fb-shadow-card: inset 0 1px 0.5px rgba(255, 255, 255, var(--glass-rim-top-alpha, 0.24)), 0 6px 18px rgba(0, 0, 0, 0.32);
+  --fb-shadow-elevated: inset 0 1px 0.5px rgba(255, 255, 255, var(--glass-rim-hover-alpha, 0.34)), 0 16px 36px rgba(0, 0, 0, 0.48);
+  --fb-shadow-dialog: inset 0 1px 0.5px rgba(255, 255, 255, 0.28), 0 28px 76px rgba(0, 0, 0, 0.68);
+  --fb-shadow-sheet: inset 1px 0 0 rgba(255, 255, 255, 0.18), inset 0 1px 0.5px rgba(255, 255, 255, 0.24), -14px 0 48px rgba(0, 0, 0, 0.58);
+}
+
+/* Scoped inner surfaces for ALL Modals, Dialogs & Drawers in Liquid Glass
+   (Settings, Command Palette, Onboarding, Add Lane/Cycle, Task Detail Drawer) */
+[data-design-system="liquid-glass"] .fb-dialog-surface,
+[data-design-system="liquid-glass"] .fb-sheet-surface {
+  --fb-card-bg: var(--glass-modal-card-bg, rgba(255, 255, 255, 0.72));
+  --fb-card-bg-hover: var(--glass-modal-card-hover-bg, rgba(255, 255, 255, 0.86));
+  --fb-card-border: var(--glass-modal-card-border, rgba(18, 22, 36, 0.1));
+  --fb-card-blur: none;
+  --fb-input-bg: var(--glass-modal-input-bg, rgba(255, 255, 255, 0.78));
+  --fb-input-border: var(--glass-modal-card-border, rgba(18, 22, 36, 0.12));
+  --fb-btn-secondary-bg: var(--glass-modal-btn-bg, rgba(255, 255, 255, 0.76));
+  --fb-btn-secondary-border: var(--glass-modal-card-border, rgba(18, 22, 36, 0.12));
+  --fb-tab-track: var(--glass-modal-tab-track, rgba(15, 23, 42, 0.06));
+  --fb-tab-lens-bg: var(--glass-modal-tab-active-bg, rgba(255, 255, 255, 0.94));
+  --fb-tab-active-bg: var(--glass-modal-tab-active-bg, rgba(255, 255, 255, 0.94));
+}
+
+/* When a wallpaper is active behind Liquid Glass, gently lower mesh overlay so wallpaper refracts cleanly */
+[data-design-system="liquid-glass"][data-has-wallpaper="true"] {
+  --fb-backdrop-mesh-opacity: 0.18;
+  --fb-backdrop-grain-opacity: 0.035;
+}
+
+/* Accessibility fallbacks required by apple-design liquid-glass.md */
+@media (prefers-reduced-transparency: reduce) {
+  [data-design-system="liquid-glass"] {
+    --fb-glass-blur: none;
+    --fb-glass-blur-elevated: none;
+    --fb-overlay-blur: none;
+    --fb-scrim-blur: none;
+    --fb-lane-blur: none;
+    --fb-card-blur: none;
+    --fb-toolbar-group-blur: none;
+    --fb-titlebar-bg: #f2f2f7;
+    --fb-sidebar-bg: #f2f2f7;
+    --fb-lane-bg: #e5e5ea;
+    --fb-card-bg: #ffffff;
+    --fb-card-bg-hover: #ffffff;
+    --fb-toolbar-group-bg: #e5e5ea;
+    --fb-overlay-bg: #ffffff;
+    --fb-tooltip-bg: #ffffff;
+    --fb-lens-bg: #ffffff;
+    --fb-tab-lens-bg: #ffffff;
+    --fb-backdrop-mesh-opacity: 0.08;
+  }
+
+  [data-design-system="liquid-glass"][data-theme="dark"] {
+    --fb-titlebar-bg: #1c1c1e;
+    --fb-sidebar-bg: #1c1c1e;
+    --fb-lane-bg: #242426;
+    --fb-card-bg: #2c2c2e;
+    --fb-card-bg-hover: #363638;
+    --fb-toolbar-group-bg: #242426;
+    --fb-overlay-bg: #242426;
+    --fb-tooltip-bg: #2c2c2e;
+    --fb-lens-bg: #3a3a3c;
+    --fb-tab-lens-bg: #3a3a3c;
+  }
+}
+
+@media (prefers-contrast: more) {
+  [data-design-system="liquid-glass"] {
+    --fb-glass-blur: none;
+    --fb-glass-blur-elevated: none;
+    --fb-overlay-blur: none;
+    --fb-scrim-blur: none;
+    --fb-lane-blur: none;
+    --fb-card-blur: none;
+    --fb-toolbar-group-blur: none;
+    --fb-titlebar-bg: #ffffff;
+    --fb-sidebar-bg: #f2f2f7;
+    --fb-lane-bg: #e5e5ea;
+    --fb-card-bg: #ffffff;
+    --fb-overlay-bg: #ffffff;
+    --fb-toolbar-group-bg: #e5e5ea;
+    --fb-card-border: rgba(18, 22, 36, 0.45);
+    --fb-lane-border: rgba(18, 22, 36, 0.45);
+    --fb-titlebar-border: rgba(18, 22, 36, 0.45);
+    --fb-sidebar-border: rgba(18, 22, 36, 0.45);
+    --fb-overlay-border: rgba(18, 22, 36, 0.55);
+    --fb-toolbar-group-border: rgba(18, 22, 36, 0.45);
+  }
+
+  [data-design-system="liquid-glass"][data-theme="dark"] {
+    --fb-titlebar-bg: #1c1c1e;
+    --fb-sidebar-bg: #1c1c1e;
+    --fb-lane-bg: #242426;
+    --fb-card-bg: #2c2c2e;
+    --fb-overlay-bg: #242426;
+    --fb-toolbar-group-bg: #242426;
+    --fb-card-border: rgba(235, 235, 245, 0.48);
+    --fb-lane-border: rgba(235, 235, 245, 0.48);
+    --fb-titlebar-border: rgba(235, 235, 245, 0.48);
+    --fb-sidebar-border: rgba(235, 235, 245, 0.48);
+    --fb-overlay-border: rgba(235, 235, 245, 0.58);
+    --fb-toolbar-group-border: rgba(235, 235, 245, 0.48);
+  }
+}

@@ -1,0 +1,397 @@
+export type TaskStatus = 'backlog' | 'todo' | 'doing' | 'done';
+
+export type Priority = 'none' | 'low' | 'medium' | 'high' | 'urgent';
+
+export type TaskKind = 'task' | 'bug' | 'feature' | 'improvement';
+
+export type ThemeMode = 'auto' | 'light' | 'dark';
+
+export type PinKind = 'task' | 'cycle' | 'module';
+
+export type LinkKind = 'blocks' | 'relates' | 'evidence';
+
+export type ImportMode = 'replace' | 'merge';
+
+export type AgentSession = '' | 'working' | 'blocked' | 'idle';
+
+export type DesignSystem = 'm3-expressive' | 'liquid-glass';
+
+export type ColorMode = 'light' | 'dark' | 'system';
+
+export type WorkspaceView = 'home' | 'overview' | 'board' | 'cycles';
+
+export type BoardLayout = 'kanban' | 'list';
+
+export type SwimlaneMode = 'none' | 'priority' | 'module' | 'label';
+
+export type BoardDensity = 'comfortable' | 'compact';
+
+export type SwimlaneMoveDto =
+  | { kind: 'module'; moduleId: string | null }
+  | { kind: 'priority'; priority: Priority }
+  | { kind: 'label'; fromLabelId: string | null; toLabelId: string | null };
+
+export interface Project {
+  id: string;
+  name: string;
+  notes: string;
+  archived: boolean;
+  sort_order: number;
+  created_at: number;
+  key: string;
+  icon: string;
+  color: string;
+  theme_colors: string[];
+  theme_mode: ThemeMode;
+  theme_intensity: number;
+  theme_grain: number;
+}
+
+export interface Lane {
+  id: string;
+  project_id: string;
+  name: string;
+  status: TaskStatus;
+  sort_order: number;
+}
+
+export interface TaskLabel {
+  id: string;
+  project_id: string;
+  name: string;
+  color: string;
+  sort_order: number;
+}
+
+export interface Module {
+  id: string;
+  project_id: string;
+  name: string;
+  description: string;
+  sort_order: number;
+  archived: boolean;
+}
+
+export interface TaskItem {
+  id: string;
+  project_id: string;
+  lane_id: string;
+  number: number;
+  title: string;
+  notes: string;
+  status: TaskStatus;
+  priority: Priority;
+  due_date: string | null;
+  sort_order: number;
+  created_at: number;
+  completed_at: number | null;
+  commit_id: string | null;
+  commit_date: string | null;
+  label_ids: string[];
+  kind: TaskKind;
+  cycle_id: string | null;
+  module_id: string | null;
+  archived_at: number | null;
+  agent: string;
+  agent_session: AgentSession;
+  parent_id: string | null;
+}
+
+export interface TaskChange {
+  task_id: string;
+  at: number;
+  field: string;
+  old_value: string;
+  new_value: string;
+  actor: string;
+  outcome: string;
+  seq: number;
+}
+
+export interface ItemLink {
+  id: string;
+  source_item: string;
+  kind: LinkKind;
+  target_item: string | null;
+  target_ref: string | null;
+  created_at: number;
+}
+
+export interface Attachment {
+  id: string;
+  task_id: string;
+  filename: string;
+  storage_key: string;
+  mime_type: string;
+  size_bytes: number;
+  created_at: number;
+}
+
+export interface TimeEntry {
+  id: string;
+  task_id: string;
+  started_at: number;
+  ended_at: number | null;
+  seconds: number;
+  note: string;
+}
+
+export interface GitCommit {
+  id: string;
+  timestamp: string;
+}
+
+export interface CommitDetails {
+  id: string;
+  repository: string;
+  text: string;
+  github_url: string | null;
+}
+
+export interface Pin {
+  id: string;
+  project_id: string;
+  kind: PinKind;
+  item_id: string;
+  sort_order: number;
+}
+
+export interface Cycle {
+  id: string;
+  project_id: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  sort_order: number;
+}
+
+export interface SearchResults {
+  tasks: TaskItem[];
+  projects: Project[];
+  cycles: Cycle[];
+}
+
+export interface ImportSummary {
+  projects: number;
+  tasks: number;
+}
+
+export interface HealthStatus {
+  ok: boolean;
+  dbPath: string;
+  dataVersion: number;
+  projectCount: number;
+  platform: 'windows' | 'macos' | 'linux' | string;
+}
+
+export interface DbChangedPayload {
+  dataVersion: number;
+  timestamp: number;
+}
+
+export interface BackupEntry {
+  filename: string;
+  path: string;
+  sizeBytes: number;
+  modifiedAt: number;
+}
+
+export interface CliPathStatus {
+  supported: boolean;
+  installed: boolean;
+  binDir: string;
+  exePath: string;
+  mcpCommand: string;
+}
+
+export interface ConnectorField {
+  key: string;
+  label: string;
+  kind: string;
+  help: string;
+  link: string;
+  placeholder: string;
+  default_json: string | null;
+  required: boolean;
+  pattern: string;
+  min: number | null;
+  max: number | null;
+  options: string[];
+  options_from: string;
+}
+
+export interface ConnectorValue {
+  key: string;
+  value_json: string | null;
+  secret_saved: boolean;
+}
+
+export interface ConnectorActionInfo {
+  id: string;
+  label: string;
+  input: string;
+}
+
+export interface ConnectorPermission {
+  name: string;
+  means: string;
+  is_new: boolean;
+}
+
+export interface ConnectorRun {
+  call: string;
+  started_at: number;
+  ended_at: number;
+  exit_code: number | null;
+  status: string;
+  error: string;
+  setting: string;
+}
+
+export interface ConnectorQuestion {
+  title: string;
+  message: string;
+  choices: { action: string; label: string; destructive: boolean }[];
+}
+
+export interface ConnectorInfo {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  homepage: string;
+  mode: string;
+  every: string;
+  fastest: string;
+  fastest_seconds: number;
+  next_run: number | null;
+  enabled: boolean;
+  permissions: ConnectorPermission[];
+  check: boolean;
+  on_remove: boolean;
+  settings: ConnectorField[];
+  project_settings: ConnectorField[];
+  values: ConnectorValue[];
+  actions: ConnectorActionInfo[];
+  missing: string[];
+  projects: string[];
+  last_run: ConnectorRun | null;
+  running: boolean;
+  live_status: string;
+  progress: number | null;
+  attention: string;
+  question: ConnectorQuestion | null;
+  folder: string;
+}
+
+export interface ConnectorProjectInfo {
+  enabled: boolean;
+  values: ConnectorValue[];
+}
+
+export interface ConnectorProposal {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  homepage: string;
+  installed_version: string | null;
+  permissions: ConnectorPermission[];
+}
+
+export interface ConnectorAnswer {
+  ok: boolean;
+  message: string;
+  setting: string;
+}
+
+export interface BoardPrefs {
+  layout: BoardLayout;
+  swimlane: SwimlaneMode;
+  density: BoardDensity;
+  showTaskId: boolean;
+  showPriority: boolean;
+  showDueDate: boolean;
+  showLabels: boolean;
+  showModule: boolean;
+  showBacklogColumn: boolean;
+  liveMarkdownPreview: boolean;
+}
+
+export type AccentMode = 'project' | 'custom';
+
+export type WallpaperSource = 'none' | 'preset' | 'custom';
+
+export type WallpaperPresetId =
+  | 'aurora-silk'
+  | 'midnight-dune'
+  | 'ocean-prism'
+  | 'sunset-bloom'
+  | 'forest-mist'
+  | 'monochrome-studio';
+
+export type GlassStylePreset = 'clear' | 'standard' | 'tinted';
+
+export type WorkFieldId =
+  | 'dev'
+  | 'design'
+  | 'business'
+  | 'content'
+  | 'pm'
+  | 'personal';
+
+export interface UserProfileSettings {
+  displayName: string;
+  workField: WorkFieldId;
+}
+
+export interface AccentSettings {
+  mode: AccentMode;
+  customHex: string;
+}
+
+export interface WallpaperSettings {
+  source: WallpaperSource;
+  presetId: WallpaperPresetId;
+  customFile: string | null;
+  blurPx: number;
+  dimPercent: number;
+  opacityPercent: number;
+}
+
+export interface LiquidGlassSettings {
+  preset: GlassStylePreset;
+  blurPx: number;
+  surfaceOpacity: number;
+  rimBrightness: number;
+}
+
+export interface AppSettings {
+  version: number;
+  onboardingCompleted: boolean;
+  hasSeenQuickGuide: boolean;
+  locale: 'en' | 'vi';
+  designSystem: DesignSystem;
+  colorMode: ColorMode;
+  profile: UserProfileSettings;
+  accent: AccentSettings;
+  wallpaper: WallpaperSettings;
+  liquidGlass: LiquidGlassSettings;
+}
+
+export interface LoadedSettings {
+  exists: boolean;
+  settings: AppSettings;
+}
+
+export interface WallpaperImportResult {
+  filename: string;
+  path: string;
+  dataUrl: string;
+}
+
+export interface AutostartStatus {
+  supported: boolean;
+  enabled: boolean;
+  exePath: string;
+}

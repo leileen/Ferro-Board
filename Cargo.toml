@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/ferro-core",
+    "src-tauri",
+]
+
+[profile.release]
+codegen-units = 1
+opt-level = "s"
+lto = true
+strip = "symbols"
+
+# Proc-macro dylibs are built during a release build and loaded by rustc. Stripped, they have a
+# mis-aligned LINKEDIT that macOS 27 refuses to load, so only the final binary is stripped.
+[profile.release.build-override]
+strip = false

@@ -1,0 +1,568 @@
+@import "tailwindcss";
+
+:root {
+  /* Spacing rhythm */
+  --fb-space-1: 0.25rem;
+  --fb-space-2: 0.5rem;
+  --fb-space-3: 0.75rem;
+  --fb-space-4: 1rem;
+  --fb-space-5: 1.25rem;
+  --fb-space-6: 1.5rem;
+  --fb-space-8: 2rem;
+
+  /* Shell geometry defaults (overridden per design system) */
+  --fb-shell-padding: 0px;
+  --fb-shell-gap: 0px;
+  --fb-titlebar-height: 46px;
+  --fb-titlebar-radius: 0px;
+  --fb-sidebar-width: 248px;
+  --fb-sidebar-radius: 0px;
+
+  /* Z-index layers */
+  --fb-z-backdrop: 0;
+  --fb-z-content: 10;
+  --fb-z-sidebar: 30;
+  --fb-z-titlebar: 40;
+  --fb-z-sheet: 60;
+  --fb-z-dialog: 70;
+  --fb-z-tooltip: 90;
+
+  /* Default SpaceTheme tokens (overridden dynamically by ThemeProvider) */
+  --space-stop-1: #5b6af0;
+  --space-stop-2: #8b6ce8;
+  --space-stop-3: #4ba8e6;
+  --space-stop-4: #7c8df6;
+  --space-seed: #5b6af0;
+  --space-accent-primary: #3f51b5;
+  --space-accent-on-primary: #ffffff;
+  --space-gradient-opacity: 0.16;
+  --space-wash-color: #808080;
+  --space-wash-opacity: 0;
+  --space-grain-opacity: 0.04;
+
+  /* Dynamic M3 & Liquid Glass accent tokens */
+  --m3-primary: #3f51b5;
+  --m3-on-primary: #ffffff;
+  --m3-primary-container: #dfe5ff;
+  --m3-on-primary-container: #0b1128;
+  --m3-secondary-container: #d8dff8;
+  --m3-on-secondary-container: #12172e;
+  --m3-surface-tint: #5b6af0;
+
+  --glass-accent-primary: #0071ec;
+  --glass-accent-on-primary: #ffffff;
+  --glass-accent-container: rgba(0, 122, 255, 0.14);
+  --glass-accent-on-container: #005ec4;
+  --glass-accent-glow: rgba(0, 122, 255, 0.24);
+  --glass-specular-tint: rgba(0, 122, 255, 0.14);
+
+  /* Live Liquid Glass & Wallpaper parameters (60fps slider control) */
+  --glass-blur: 26px;
+  --glass-card-blur: 17px;
+  --glass-bg-alpha: 0.56;
+  --glass-rim-alpha: 0.65;
+  --glass-saturate: 190%;
+  --glass-card-saturate: 171%;
+  --glass-surface-rgb: 255, 255, 255;
+  --glass-tint-strength: 0.05;
+  --glass-modal-bg: rgba(255, 255, 255, 0.84);
+  --glass-modal-blur: blur(36px) saturate(180%);
+  --fb-scrim-blur: none;
+
+  --fb-wallpaper-blur: 12px;
+  --fb-wallpaper-dim: 0.2;
+  --fb-wallpaper-opacity: 0.85;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--fb-font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--fb-on-surface);
+  background: var(--fb-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 280ms ease;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+select option {
+  background-color: var(--fb-surface-container-lowest);
+  color: var(--fb-on-surface);
+}
+
+:focus-visible {
+  outline: 2px solid var(--fb-focus-ring);
+  outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle custom scrollbars */
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--fb-outline-variant);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--fb-outline);
+  background-clip: content-box;
+}
+
+/* Ambient Mesh Backdrop transitions */
+.fb-backdrop-wash,
+.fb-backdrop-mesh,
+.fb-backdrop-grain {
+  transition:
+    opacity 420ms var(--fb-ease-effects),
+    filter 420ms var(--fb-ease-effects);
+}
+
+.fb-backdrop-grain {
+  mix-blend-mode: overlay;
+}
+
+/* Shell Layout (Edge-to-edge in M3 Expressive, Floating Glass Islands in Liquid Glass) */
+.fb-shell {
+  z-index: var(--fb-z-content);
+  padding: var(--fb-shell-padding);
+  gap: var(--fb-shell-gap);
+  transition:
+    padding var(--fb-duration-normal) var(--fb-ease-spatial),
+    gap var(--fb-duration-normal) var(--fb-ease-spatial);
+}
+
+.fb-main-row {
+  gap: var(--fb-shell-gap);
+  transition: gap var(--fb-duration-normal) var(--fb-ease-spatial);
+}
+
+.fb-titlebar {
+  height: var(--fb-titlebar-height);
+  background: var(--fb-titlebar-bg);
+  border: 1px solid var(--fb-titlebar-border);
+  border-radius: var(--fb-titlebar-radius);
+  -webkit-backdrop-filter: var(--fb-glass-blur);
+  backdrop-filter: var(--fb-glass-blur);
+  box-shadow: var(--fb-titlebar-highlight);
+  transition:
+    background-color var(--fb-duration-normal) var(--fb-ease-effects),
+    border-color var(--fb-duration-normal) var(--fb-ease-effects),
+    border-radius var(--fb-duration-normal) var(--fb-ease-spatial),
+    box-shadow var(--fb-duration-normal) var(--fb-ease-effects),
+    height var(--fb-duration-normal) var(--fb-ease-spatial);
+}
+
+.fb-sidebar {
+  width: var(--fb-sidebar-width);
+  background: var(--fb-sidebar-bg);
+  border: 1px solid var(--fb-sidebar-border);
+  border-radius: var(--fb-sidebar-radius);
+  -webkit-backdrop-filter: var(--fb-glass-blur);
+  backdrop-filter: var(--fb-glass-blur);
+  box-shadow: var(--fb-sidebar-highlight);
+  transition:
+    background-color var(--fb-duration-normal) var(--fb-ease-effects),
+    border-color var(--fb-duration-normal) var(--fb-ease-effects),
+    border-radius var(--fb-duration-normal) var(--fb-ease-spatial),
+    box-shadow var(--fb-duration-normal) var(--fb-ease-effects);
+}
+
+.fb-surface-content {
+  background: var(--fb-content-surface);
+  border-radius: var(--fb-radius-stage);
+}
+
+/* Typography Hierarchy */
+.fb-page-title {
+  font-size: var(--fb-size-page-title, 1.375rem);
+  font-weight: var(--fb-weight-display, 700);
+  letter-spacing: var(--fb-tracking-display, -0.025em);
+  line-height: 1.2;
+}
+
+.fb-section-heading {
+  font-weight: var(--fb-weight-heading, 600);
+  letter-spacing: var(--fb-tracking-title, -0.015em);
+}
+
+/* Lanes (Tonal Blocks in M3, Floating Glass Islands in Liquid Glass) */
+.fb-lane {
+  background: var(--fb-lane-bg);
+  border: 1px solid var(--fb-lane-border);
+  border-radius: var(--fb-radius-lane);
+  box-shadow: var(--fb-lane-shadow, none);
+  -webkit-backdrop-filter: var(--fb-lane-blur);
+  backdrop-filter: var(--fb-lane-blur);
+  transition:
+    background-color var(--fb-duration-normal) var(--fb-ease-effects),
+    border-color var(--fb-duration-normal) var(--fb-ease-effects),
+    border-radius var(--fb-duration-normal) var(--fb-ease-spatial),
+    box-shadow var(--fb-duration-normal) var(--fb-ease-effects);
+}
+
+/* Toolbar Segmented Groups / Floating Glass Capsules */
+.fb-toolbar-group {
+  background: var(--fb-toolbar-group-bg);
+  border: 1px solid var(--fb-toolbar-group-border);
+  border-radius: var(--fb-radius-group, 9999px);
+  box-shadow: var(--fb-toolbar-group-shadow, none);
+  -webkit-backdrop-filter: var(--fb-toolbar-group-blur);
+  backdrop-filter: var(--fb-toolbar-group-blur);
+  transition:
+    background-color var(--fb-duration-fast) var(--fb-ease-effects),
+    border-color var(--fb-duration-fast) var(--fb-ease-effects),
+    box-shadow var(--fb-duration-fast) var(--fb-ease-effects);
+}
+
+.fb-segment-select {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  color: var(--fb-on-surface-variant);
+  cursor: pointer;
+  transition:
+    background-color var(--fb-duration-fast) var(--fb-ease-effects),
+    color var(--fb-duration-fast) var(--fb-ease-effects),
+    border-radius var(--fb-duration-fast) var(--fb-ease-spatial);
+}
+
+.fb-segment-select:hover {
+  background: var(--fb-state-hover);
+  color: var(--fb-on-surface);
+}
+
+.fb-segment-select[data-active="true"] {
+  background: var(--fb-primary-container);
+  color: var(--fb-on-primary-container);
+  font-weight: var(--fb-weight-label, 600);
+}
+
+.fb-segment-select:focus-visible {
+  outline: 2px solid var(--fb-focus-ring);
+  outline-offset: -1px;
+}
+
+/* Buttons & Shape Morphing */
+.fb-btn {
+  border-radius: var(--fb-radius-control);
+  transition:
+    transform var(--fb-duration-fast) var(--fb-ease-spatial),
+    background-color var(--fb-duration-fast) var(--fb-ease-effects),
+    border-color var(--fb-duration-fast) var(--fb-ease-effects),
+    border-radius var(--fb-duration-fast) var(--fb-ease-spatial),
+    box-shadow var(--fb-duration-fast) var(--fb-ease-effects),
+    color var(--fb-duration-fast) var(--fb-ease-effects);
+}
+
+.fb-btn:active:not(:disabled) {
+  border-radius: var(--fb-radius-control-active);
+  transform: scale(var(--fb-press-scale, 0.97));
+}
+
+[data-design-system="m3-expressive"] .fb-btn-expressive:hover:not(:disabled) {
+  border-radius: var(--fb-radius-control-hover);
+}
+
+[data-design-system="liquid-glass"] .fb-btn-expressive:hover:not(:disabled) {
+  box-shadow: var(--fb-shadow-elevated);
+  border-color: var(--fb-specular-border-hover);
+}
+
+/* Sliding Lens Indicator (Bold Tonal Pill in M3, Sliding Optical Glass Lens in Liquid Glass) */
+.fb-sliding-lens {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, width, height;
+  transition:
+    transform var(--fb-duration-lens, 320ms) var(--fb-ease-spatial),
+    width var(--fb-duration-lens, 320ms) var(--fb-ease-spatial),
+    height var(--fb-duration-lens, 320ms) var(--fb-ease-spatial),
+    opacity 160ms ease,
+    background-color var(--fb-duration-fast) var(--fb-ease-effects),
+    border-color var(--fb-duration-fast) var(--fb-ease-effects),
+    box-shadow var(--fb-duration-fast) var(--fb-ease-effects),
+    border-radius var(--fb-duration-normal) var(--fb-ease-spatial);
+}
+
+/* Cards */
+.fb-card {
+  position: relative;
+  background: var(--fb-card-bg);
+  border: 1px solid var(--fb-card-border);
+  border-radius: var(--fb-radius-card);
+  box-shadow: var(--fb-shadow-card);
+  -webkit-backdrop-filter: var(--fb-card-blur);
+  backdrop-filter: var(--fb-card-blur);
+  transition:
+    transform var(--fb-duration-normal) var(--fb-ease-spatial),
+    box-shadow var(--fb-duration-normal) var(--fb-ease-effects),
+    border-color var(--fb-duration-fast) var(--fb-ease-effects),
+    border-radius var(--fb-duration-normal) var(--fb-ease-spatial),
+    background-color var(--fb-duration-fast) var(--fb-ease-effects);
+}
+
+.fb-card-elevated {
+  position: relative;
+  background: var(--fb-card-bg-elevated);
+  border: 1px solid var(--fb-card-border);
+  border-radius: var(--fb-radius-card);
+  box-shadow: var(--fb-shadow-elevated);
+  -webkit-backdrop-filter: var(--fb-card-blur);
+  backdrop-filter: var(--fb-card-blur);
+}
+
+.fb-card-interactive:hover {
+  background: var(--fb-card-bg-hover, var(--fb-card-bg));
+  border-color: var(--fb-specular-border-hover, var(--fb-outline));
+  box-shadow: var(--fb-shadow-elevated);
+  transform: translateY(-2px);
+}
+
+.fb-card-interactive:active {
+  transform: translateY(0) scale(0.985);
+}
+
+/* Specular hover glint sweep on Liquid Glass cards */
+[data-design-system="liquid-glass"] .fb-card-interactive::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.06) 36%,
+    transparent 62%
+  );
+  transition: opacity 220ms var(--fb-ease-effects);
+}
+
+[data-design-system="liquid-glass"][data-theme="dark"] .fb-card-interactive::before {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(255, 255, 255, 0.03) 36%,
+    transparent 62%
+  );
+}
+
+[data-design-system="liquid-glass"] .fb-card-interactive:hover::before {
+  opacity: 1;
+}
+
+.fb-input {
+  background: var(--fb-input-bg);
+  border: 1px solid var(--fb-input-border);
+  border-radius: var(--fb-radius-input);
+  transition:
+    border-color var(--fb-duration-fast) var(--fb-ease-effects),
+    box-shadow var(--fb-duration-fast) var(--fb-ease-effects),
+    background-color var(--fb-duration-fast) var(--fb-ease-effects);
+}
+
+.fb-input::placeholder {
+  color: var(--fb-placeholder);
+}
+
+.fb-input:focus {
+  outline: none;
+  border-color: var(--fb-primary);
+  box-shadow: 0 0 0 3px var(--fb-focus-ring-soft);
+}
+
+/* Custom Range Sliders (Wallpaper & Liquid Glass 60fps controls) */
+.fb-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--fb-surface-container-highest);
+  outline: none;
+  cursor: pointer;
+}
+
+.fb-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--fb-primary);
+  border: 2px solid var(--fb-on-primary);
+  box-shadow: 0 2px 6px rgba(10, 14, 28, 0.24);
+  cursor: grab;
+  transition: transform 140ms var(--fb-ease-spatial);
+}
+
+.fb-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+
+.fb-slider::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.04);
+}
+
+.fb-slider:focus-visible {
+  outline: 2px solid var(--fb-focus-ring);
+  outline-offset: 4px;
+}
+
+.fb-slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fb-dialog-surface {
+  background: var(--fb-overlay-bg);
+  border: 1px solid var(--fb-overlay-border);
+  border-radius: var(--fb-radius-dialog);
+  box-shadow: var(--fb-shadow-dialog);
+  -webkit-backdrop-filter: var(--fb-overlay-blur, var(--fb-glass-blur-elevated));
+  backdrop-filter: var(--fb-overlay-blur, var(--fb-glass-blur-elevated));
+  animation: fb-dialog-in var(--fb-duration-normal) var(--fb-ease-spatial) both;
+}
+
+.fb-sheet-surface {
+  background: var(--fb-overlay-bg);
+  border-radius: var(--fb-radius-sheet);
+  box-shadow: var(--fb-shadow-sheet);
+  -webkit-backdrop-filter: var(--fb-overlay-blur, var(--fb-glass-blur-elevated));
+  backdrop-filter: var(--fb-overlay-blur, var(--fb-glass-blur-elevated));
+  animation: fb-sheet-in-right var(--fb-duration-normal) var(--fb-ease-spatial) both;
+}
+
+.fb-sheet-surface[data-side="left"] {
+  animation: fb-sheet-in-left var(--fb-duration-normal) var(--fb-ease-spatial) both;
+}
+
+.fb-scrim {
+  background: var(--fb-scrim);
+  -webkit-backdrop-filter: var(--fb-scrim-blur, none);
+  backdrop-filter: var(--fb-scrim-blur, none);
+  animation: fb-fade-in var(--fb-duration-fast) var(--fb-ease-effects) both;
+}
+
+.fb-tooltip-surface {
+  background: var(--fb-tooltip-bg);
+  color: var(--fb-tooltip-fg);
+  border: 1px solid var(--fb-tooltip-border);
+  border-radius: var(--fb-radius-tooltip);
+  box-shadow: var(--fb-shadow-elevated);
+  -webkit-backdrop-filter: var(--fb-glass-blur);
+  backdrop-filter: var(--fb-glass-blur);
+}
+
+/* Staggered Entrance (GPU-composited transform + opacity only) */
+.fb-view-enter {
+  animation: fb-stagger-in var(--fb-duration-normal) var(--fb-ease-spatial) both;
+}
+
+.fb-stagger-item {
+  animation: fb-stagger-in var(--fb-duration-normal) var(--fb-ease-spatial) both;
+  animation-delay: calc(min(var(--stagger-i, 0), 8) * 24ms);
+}
+
+@keyframes fb-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fb-stagger-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes fb-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes fb-sheet-in-right {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes fb-sheet-in-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

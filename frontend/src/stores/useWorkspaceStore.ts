@@ -1,0 +1,777 @@
+import { create } from 'zustand';
+
+import * as api from '@/lib/tauri';
+import type {
+  Cycle,
+  HealthStatus,
+  Lane,
+  Module,
+  Pin,
+  PinKind,
+  Project,
+  SwimlaneMoveDto,
+  TaskItem,
+  TaskLabel,
+  TaskStatus,
+  TimeEntry,
+  WorkspaceView,
+} from '@/lib/types';
+
+export interface UndoAction {
+  id: string;
+  label: string;
+  undo: () => Promise<void>;
+}
+
+interface WorkspaceStore {
+  projects: Project[];
+  activeProjectId: string | null;
+  lanes: Lane[];
+  tasks: TaskItem[];
+  labels: TaskLabel[];
+  modules: Module[];
+  pins: Pin[];
+  cycles: Cycle[];
+  timeEntries: TimeEntry[];
+  blockedTaskIds: string[];
+  allTasks: TaskItem[];
+  activeView: WorkspaceView;
+  health: HealthStatus | null;
+  isLoading: boolean;
+  error: string | null;
+  lastSyncAt: number | null;
+  externalSyncCount: number;
+  lastUndo: UndoAction | null;
+
+  // ReloadGuard state (prevents external db:changed from interrupting drag/edit)
+  mutationLocks: Record<string, number>;
+  pendingReload: boolean;
+  pendingDataVersion: number | null;
+  isMutatingUI: () => boolean;
+  beginMutation: (key: string) => void;
+  endMutation: (key: string) => void;
+
+  // Lifecycle & navigation
+  bootstrap: () => Promise<void>;
+  selectProject: (id: string) => Promise<void>;
+  refreshActiveProject: () => Promise<void>;
+  refreshAllTasks: () => Promise<void>;
+  handleExternalDbChange: (dataVersion: number) => Promise<void>;
+  setActiveView: (view: WorkspaceView) => void;
+  clearError: () => void;
+  clearUndo: () => void;
+  runUndo: () => Promise<void>;
+
+  // Projects
+  createProject: (name: string) => Promise<Project | null>;
+  updateProject: (project: Project) => Promise<Project | null>;
+  deleteProject: (id: string) => Promise<void>;
+
+  // Lanes
+  createLane: (name: string, status: TaskStatus) => Promise<Lane | null>;
+  renameLane: (id: string, name: string) => Promise<void>;
+  moveLane: (id: string, index: number) => Promise<void>;
+  deleteLane: (id: string, moveTasksTo: string) => Promise<void>;
+
+  // Labels & Modules
+  createLabel: (name: string, color: string) => Promise<TaskLabel | null>;
+  updateLabel: (label: TaskLabel) => Promise<void>;
+  deleteLabel: (id: string) => Promise<void>;
+  createModule: (name: string, description?: string) => Promise<Module | null>;
+  updateModule: (mod: Module) => Promise<void>;
+  deleteModule: (id: string) => Promise<void>;
+
+  // Pins & Cycles
+  pinItem: (kind: PinKind, itemId: string) => Promise<void>;
+  unpinItem: (kind: PinKind, itemId: string) => Promise<void>;
+  createCycle: (name: string, startDate: string, endDate: string) => Promise<Cycle | null>;
+  updateCycle: (cycle: Cycle) => Promise<void>;
+  deleteCycle: (id: string) => Promise<void>;
+
+  // Tasks
+  createTask: (laneId: string, title: string, atTop?: boolean, recordUndo?: boolean) => Promise<TaskItem | null>;
+  updateTask: (task: TaskItem) => Promise<TaskItem | null>;
+  moveTask: (id: string, laneId: string, index: number) => Promise<TaskItem | null>;
+  moveTaskToSwimlane: (
+    id: string,
+    laneId: string,
+    index: number,
+    swimlane: SwimlaneMoveDto | null,
+  ) => Promise<TaskItem | null>;
+  setTaskStatus: (id: string, status: TaskStatus, recordUndo?: boolean) => Promise<TaskItem | null>;
+  setTaskLabels: (taskId: string, labelIds: string[]) => Promise<TaskItem | null>;
+  archiveTask: (id: string, recordUndo?: boolean) => Promise<void>;
+  restoreTask: (id: string) => Promise<void>;
+  deleteTask: (id: string) => Promise<void>;
+
+  // Time Tracking
+  startTimer: (taskId: string, note?: string) => Promise<void>;
+  stopTimer: (taskId: string) => Promise<void>;
+  logTime: (taskId: string, seconds: number, note?: string) => Promise<void>;
+  deleteTimeEntry: (id: string) => Promise<void>;
+
+  // Data transfer
+  importSampleData: () => Promise<void>;
+}
+
+const EMPTY_DETAILS = {
+  lanes: [] as Lane[],
+  tasks: [] as TaskItem[],
+  labels: [] as TaskLabel[],
+  modules: [] as Module[],
+  pins: [] as Pin[],
+  cycles: [] as Cycle[],
+  timeEntries: [] as TimeEntry[],
+  blockedTaskIds: [] as string[],
+};
+
+async function loadProjectDetails(projectId: string) {
+  const [lanes, tasks, labels, modules, pins, cycles, timeEntries, blockedTaskIds] =
+    await Promise.all([
+      api.listLanes(projectId),
+      api.listTasks(projectId),
+      api.listLabels(projectId),
+      api.listModules(projectId),
+      api.listPins(projectId),
+      api.listCycles(projectId),
+      api.listProjectTimeEntries(projectId),
+      api.blockedTaskIds(projectId),
+    ]);
+  return {
+    lanes,
+    tasks,
+    labels,
+    modules,
+    pins,
+    cycles,
+    timeEntries,
+    blockedTaskIds,
+  };
+}
+
+export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
+  projects: [],
+  activeProjectId: null,
+  ...EMPTY_DETAILS,
+  allTasks: [],
+  activeView: 'board',
+  health: null,
+  isLoading: true,
+  error: null,
+  lastSyncAt: null,
+  externalSyncCount: 0,
+  lastUndo: null,
+
+  mutationLocks: {},
+  pendingReload: false,
+  pendingDataVersion: null,
+
+  isMutatingUI: () => {
+    const locks = get().mutationLocks;
+    return Object.values(locks).some((count) => count > 0);
+  },
+
+  beginMutation: (key) =>
+    set((state) => ({
+      mutationLocks: {
+        ...state.mutationLocks,
+        [key]: (state.mutationLocks[key] ?? 0) + 1,
+      },
+    })),
+
+  endMutation: (key) => {
+    let shouldFlush = false;
+    let queuedVersion: number | null = null;
+    set((state) => {
+      const current = state.mutationLocks[key] ?? 0;
+      const nextCount = Math.max(0, current - 1);
+      const nextLocks = { ...state.mutationLocks };
+      if (nextCount === 0) delete nextLocks[key];
+      else nextLocks[key] = nextCount;
+      const stillMutating = Object.values(nextLocks).some((c) => c > 0);
+      if (!stillMutating && state.pendingReload) {
+        shouldFlush = true;
+        queuedVersion = state.pendingDataVersion;
+        return {
+          mutationLocks: nextLocks,
+          pendingReload: false,
+          pendingDataVersion: null,
+        };
+      }
+      return { mutationLocks: nextLocks };
+    });
+    if (shouldFlush) {
+      void get().handleExternalDbChange(queuedVersion ?? get().health?.dataVersion ?? 0);
+    }
+  },
+
+  bootstrap: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const [health, projects, allTasks] = await Promise.all([
+        api.healthCheck(),
+        api.listProjects(false),
+        api.listAllTasks(),
+      ]);
+      const activeProjectId = projects[0]?.id ?? null;
+      const details = activeProjectId
+        ? await loadProjectDetails(activeProjectId)
+        : EMPTY_DETAILS;
+
+      set({
+        health,
+        projects,
+        allTasks,
+        activeProjectId,
+        ...details,
+        isLoading: false,
+        lastSyncAt: Date.now(),
+      });
+    } catch (err) {
+      set({
+        isLoading: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  },
+
+  selectProject: async (id) => {
+    set({ activeProjectId: id, error: null });
+    try {
+      const details = await loadProjectDetails(id);
+      set({ ...details, lastSyncAt: Date.now() });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  refreshActiveProject: async () => {
+    try {
+      const [health, projects, allTasks] = await Promise.all([
+        api.healthCheck(),
+        api.listProjects(false),
+        api.listAllTasks(),
+      ]);
+      const currentId = get().activeProjectId;
+      const nextId =
+        currentId && projects.some((p) => p.id === currentId)
+          ? currentId
+          : (projects[0]?.id ?? null);
+      const details = nextId ? await loadProjectDetails(nextId) : EMPTY_DETAILS;
+
+      set({
+        health,
+        projects,
+        allTasks,
+        activeProjectId: nextId,
+        ...details,
+        lastSyncAt: Date.now(),
+      });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  refreshAllTasks: async () => {
+    try {
+      const allTasks = await api.listAllTasks();
+      set({ allTasks });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  handleExternalDbChange: async (dataVersion) => {
+    if (get().isMutatingUI()) {
+      set({ pendingReload: true, pendingDataVersion: dataVersion });
+      return;
+    }
+    await get().refreshActiveProject();
+    set((state) => ({
+      externalSyncCount: state.externalSyncCount + 1,
+      health: state.health ? { ...state.health, dataVersion } : state.health,
+    }));
+  },
+
+  setActiveView: (view) => set({ activeView: view }),
+  clearError: () => set({ error: null }),
+  clearUndo: () => set({ lastUndo: null }),
+  runUndo: async () => {
+    const action = get().lastUndo;
+    if (!action) return;
+    set({ lastUndo: null });
+    await action.undo();
+  },
+
+  createProject: async (name) => {
+    set({ error: null });
+    try {
+      const created = await api.createProject(name);
+      const [projects, details, allTasks] = await Promise.all([
+        api.listProjects(false),
+        loadProjectDetails(created.id),
+        api.listAllTasks(),
+      ]);
+      set({
+        projects,
+        allTasks,
+        activeProjectId: created.id,
+        ...details,
+        activeView: 'board',
+        lastSyncAt: Date.now(),
+      });
+      return created;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  updateProject: async (project) => {
+    set({ error: null });
+    try {
+      const saved = await api.updateProject(project);
+      set((state) => ({
+        projects: state.projects.map((p) => (p.id === saved.id ? saved : p)),
+        lastSyncAt: Date.now(),
+      }));
+      return saved;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  deleteProject: async (id) => {
+    set({ error: null });
+    try {
+      await api.deleteProject(id);
+      await get().refreshActiveProject();
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  createLane: async (name, status) => {
+    const projectId = get().activeProjectId;
+    if (!projectId) return null;
+    try {
+      const lane = await api.createLane(projectId, name, status);
+      const lanes = await api.listLanes(projectId);
+      set({ lanes });
+      return lane;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  renameLane: async (id, name) => {
+    try {
+      const updated = await api.renameLane(id, name);
+      set((state) => ({
+        lanes: state.lanes.map((l) => (l.id === updated.id ? updated : l)),
+      }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  moveLane: async (id, index) => {
+    try {
+      const lanes = await api.moveLane(id, index);
+      set({ lanes });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  deleteLane: async (id, moveTasksTo) => {
+    const projectId = get().activeProjectId;
+    if (!projectId) return;
+    try {
+      await api.deleteLane(id, moveTasksTo);
+      const [lanes, tasks] = await Promise.all([
+        api.listLanes(projectId),
+        api.listTasks(projectId),
+      ]);
+      set({ lanes, tasks });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  createLabel: async (name, color) => {
+    const projectId = get().activeProjectId;
+    if (!projectId) return null;
+    try {
+      const label = await api.createLabel(projectId, name, color);
+      set((state) => ({ labels: [...state.labels, label] }));
+      return label;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  updateLabel: async (label) => {
+    try {
+      const updated = await api.updateLabel(label);
+      set((state) => ({
+        labels: state.labels.map((l) => (l.id === updated.id ? updated : l)),
+      }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  deleteLabel: async (id) => {
+    try {
+      await api.deleteLabel(id);
+      set((state) => ({
+        labels: state.labels.filter((l) => l.id !== id),
+        tasks: state.tasks.map((t) => ({
+          ...t,
+          label_ids: t.label_ids.filter((lid) => lid !== id),
+        })),
+      }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  createModule: async (name, description = '') => {
+    const projectId = get().activeProjectId;
+    if (!projectId) return null;
+    try {
+      const mod = await api.createModule(projectId, name, description);
+      set((state) => ({ modules: [...state.modules, mod] }));
+      return mod;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  updateModule: async (mod) => {
+    try {
+      const updated = await api.updateModule(mod);
+      set((state) => ({
+        modules: state.modules.map((m) => (m.id === updated.id ? updated : m)),
+      }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  deleteModule: async (id) => {
+    try {
+      await api.deleteModule(id);
+      set((state) => ({
+        modules: state.modules.filter((m) => m.id !== id),
+        tasks: state.tasks.map((t) =>
+          t.module_id === id ? { ...t, module_id: null } : t,
+        ),
+      }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  pinItem: async (kind, itemId) => {
+    const projectId = get().activeProjectId;
+    if (!projectId) return;
+    try {
+      await api.pinItem(kind, itemId);
+      const pins = await api.listPins(projectId);
+      set({ pins });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  unpinItem: async (kind, itemId) => {
+    const projectId = get().activeProjectId;
+    if (!projectId) return;
+    try {
+      await api.unpinItem(kind, itemId);
+      const pins = await api.listPins(projectId);
+      set({ pins });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  createCycle: async (name, startDate, endDate) => {
+    const projectId = get().activeProjectId;
+    if (!projectId) return null;
+    try {
+      const cycle = await api.createCycle(projectId, name, startDate, endDate);
+      set((state) => ({ cycles: [...state.cycles, cycle] }));
+      return cycle;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  updateCycle: async (cycle) => {
+    try {
+      const updated = await api.updateCycle(cycle);
+      set((state) => ({
+        cycles: state.cycles.map((c) => (c.id === updated.id ? updated : c)),
+      }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  deleteCycle: async (id) => {
+    try {
+      await api.deleteCycle(id);
+      set((state) => ({
+        cycles: state.cycles.filter((c) => c.id !== id),
+        tasks: state.tasks.map((t) =>
+          t.cycle_id === id ? { ...t, cycle_id: null } : t,
+        ),
+      }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  createTask: async (laneId, title, atTop = false, recordUndo = false) => {
+    set({ error: null });
+    try {
+      const created = await api.createTask(laneId, title, atTop);
+      set((state) => ({
+        tasks:
+          created.project_id === state.activeProjectId
+            ? atTop
+              ? [created, ...state.tasks]
+              : [...state.tasks, created]
+            : state.tasks,
+        allTasks: atTop ? [created, ...state.allTasks] : [...state.allTasks, created],
+        lastSyncAt: Date.now(),
+        lastUndo: recordUndo
+          ? {
+              id: created.id,
+              label: `Added "${created.title}"`,
+              undo: async () => {
+                await get().deleteTask(created.id);
+              },
+            }
+          : state.lastUndo,
+      }));
+      return created;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  updateTask: async (task) => {
+    set({ error: null });
+    try {
+      const updated = await api.updateTask(task);
+      set((state) => ({
+        tasks: state.tasks.map((t) => (t.id === updated.id ? updated : t)),
+        allTasks: state.allTasks.map((t) => (t.id === updated.id ? updated : t)),
+        lastSyncAt: Date.now(),
+      }));
+      return updated;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  moveTask: async (id, laneId, index) => {
+    const projectId = get().activeProjectId;
+    try {
+      const moved = await api.moveTask(id, laneId, index);
+      if (projectId) {
+        const [tasks, allTasks, blockedTaskIds] = await Promise.all([
+          api.listTasks(projectId),
+          api.listAllTasks(),
+          api.blockedTaskIds(projectId),
+        ]);
+        set({ tasks, allTasks, blockedTaskIds, lastSyncAt: Date.now() });
+      }
+      return moved;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  moveTaskToSwimlane: async (id, laneId, index, swimlane) => {
+    const projectId = get().activeProjectId;
+    try {
+      const moved = await api.moveTaskToSwimlane(id, laneId, index, swimlane);
+      if (projectId) {
+        const [tasks, allTasks, blockedTaskIds] = await Promise.all([
+          api.listTasks(projectId),
+          api.listAllTasks(),
+          api.blockedTaskIds(projectId),
+        ]);
+        set({ tasks, allTasks, blockedTaskIds, lastSyncAt: Date.now() });
+      }
+      return moved;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  setTaskStatus: async (id, status, recordUndo = false) => {
+    const prev = get().allTasks.find((t) => t.id === id);
+    try {
+      const updated = await api.setTaskStatus(id, status);
+      const projectId = get().activeProjectId;
+      const [allTasks, blockedTaskIds] = await Promise.all([
+        api.listAllTasks(),
+        projectId ? api.blockedTaskIds(projectId) : Promise.resolve([]),
+      ]);
+      set((state) => ({
+        tasks: state.tasks.map((t) => (t.id === updated.id ? updated : t)),
+        allTasks,
+        blockedTaskIds,
+        lastSyncAt: Date.now(),
+        lastUndo:
+          recordUndo && prev
+            ? {
+                id: `${id}-${Date.now()}`,
+                label: `Marked "${updated.title}" ${status}`,
+                undo: async () => {
+                  await get().moveTask(prev.id, prev.lane_id, 0);
+                },
+              }
+            : state.lastUndo,
+      }));
+      return updated;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  setTaskLabels: async (taskId, labelIds) => {
+    try {
+      const updated = await api.setTaskLabels(taskId, labelIds);
+      set((state) => ({
+        tasks: state.tasks.map((t) => (t.id === updated.id ? updated : t)),
+        allTasks: state.allTasks.map((t) => (t.id === updated.id ? updated : t)),
+      }));
+      return updated;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  archiveTask: async (id, recordUndo = false) => {
+    const prev = get().allTasks.find((t) => t.id === id);
+    try {
+      await api.archiveTask(id);
+      set((state) => ({
+        tasks: state.tasks.filter((t) => t.id !== id),
+        allTasks: state.allTasks.filter((t) => t.id !== id),
+        lastUndo:
+          recordUndo && prev
+            ? {
+                id: `archive-${id}`,
+                label: `Archived "${prev.title}"`,
+                undo: async () => {
+                  await get().restoreTask(id);
+                },
+              }
+            : state.lastUndo,
+      }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  restoreTask: async (id) => {
+    try {
+      await api.restoreTask(id);
+      await get().refreshActiveProject();
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  deleteTask: async (id) => {
+    try {
+      await api.deleteTask(id);
+      set((state) => ({
+        tasks: state.tasks.filter((t) => t.id !== id),
+        allTasks: state.allTasks.filter((t) => t.id !== id),
+        timeEntries: state.timeEntries.filter((e) => e.task_id !== id),
+      }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  startTimer: async (taskId, note = '') => {
+    try {
+      await api.startTimer(taskId, note);
+      const projectId = get().activeProjectId;
+      if (projectId) {
+        const timeEntries = await api.listProjectTimeEntries(projectId);
+        set({ timeEntries });
+      }
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  stopTimer: async (taskId) => {
+    try {
+      await api.stopTimer(taskId);
+      const projectId = get().activeProjectId;
+      if (projectId) {
+        const timeEntries = await api.listProjectTimeEntries(projectId);
+        set({ timeEntries });
+      }
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  logTime: async (taskId, seconds, note = '') => {
+    try {
+      const entry = await api.logTime(taskId, seconds, note);
+      set((state) => ({ timeEntries: [...state.timeEntries, entry] }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  deleteTimeEntry: async (id) => {
+    try {
+      await api.deleteTimeEntry(id);
+      set((state) => ({
+        timeEntries: state.timeEntries.filter((e) => e.id !== id),
+      }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  importSampleData: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      await api.importSampleData();
+      await get().refreshActiveProject();
+      set({ isLoading: false, activeView: 'board' });
+    } catch (err) {
+      set({
+        isLoading: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  },
+}));

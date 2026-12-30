@@ -1,0 +1,253 @@
+import { useEffect, useState } from 'react';
+import {
+  Copy,
+  Layers,
+  Minus,
+  Moon,
+  PanelLeft,
+  Search,
+  Sparkles,
+  Square,
+  Sun,
+  X,
+} from 'lucide-react';
+
+import { useTheme } from '@/design-system/ThemeProvider';
+import { Badge, Button, Tooltip } from '@/design-system/primitives';
+import { useT } from '@/i18n';
+import {
+  closeWindow,
+  isTauri,
+  isWindowMaximized,
+  minimizeWindow,
+  toggleMaximizeWindow,
+} from '@/lib/tauri';
+import type { Project } from '@/lib/types';
+import { usePresentationStore } from '@/stores/usePresentationStore';
+import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
+
+interface TitlebarProps {
+  activeProject: Project | null;
+  onToggleSidebar: () => void;
+  sidebarOpen: boolean;
+}
+
+export function Titlebar({
+  activeProject,
+  onToggleSidebar,
+  sidebarOpen,
+}: TitlebarProps) {
+  const t = useT();
+  const { designSystem, resolvedTheme, toggleDesignSystem, cycleColorMode } =
+    useTheme();
+  const openOverlay = usePresentationStore((s) => s.openOverlay);
+  const externalSyncCount = useWorkspaceStore((s) => s.externalSyncCount);
+  const pendingReload = useWorkspaceStore((s) => s.pendingReload);
+  const [maximized, setMaximized] = useState(false);
+  const inTauri = isTauri();
+
+  useEffect(() => {
+    if (!inTauri) return;
+    let active = true;
+    const sync = async () => {
+      try {
+        const next = await isWindowMaximized();
+        if (active) setMaximized(next);
+      } catch {
+        // ignore
+      }
+    };
+    void sync();
+    window.addEventListener('resize', sync);
+    return () => {
+      active = false;
+      window.removeEventListener('resize', sync);
+    };
+  }, [inTauri]);
+
+  const handleToggleMaximize = async () => {
+    await toggleMaximizeWindow();
+    if (inTauri) {
+      setMaximized(await isWindowMaximized());
+    }
+  };
+
+  return (
+    <header
+      className="fb-titlebar relative flex shrink-0 select-none items-center justify-between gap-2 px-2.5"
+      style={{ zIndex: 'var(--fb-z-titlebar)' }}
+      data-tauri-drag-region
+    >
+      {/* Left: Sidebar toggle + brand + active project */}
+      <div className="flex min-w-0 items-center gap-2" data-tauri-drag-region>
+        <Tooltip content={sidebarOpen ? t('titlebar.hideSidebar') : t('titlebar.showSidebar')}>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onToggleSidebar}
+            aria-label={sidebarOpen ? t('titlebar.hideSidebar') : t('titlebar.showSidebar')}
+            aria-pressed={sidebarOpen}
+          >
+            <PanelLeft size={16} />
+          </Button>
+        </Tooltip>
+
+        <div className="flex min-w-0 items-center gap-2" data-tauri-drag-region>
+          <span
+            className="flex h-6 w-6 shrink-0 items-center justify-center text-xs font-bold"
+            style={{
+              background: 'var(--fb-primary)',
+              color: 'var(--fb-on-primary)',
+              borderRadius: 'var(--fb-radius-badge)',
+            }}
+            data-tauri-drag-region
+          >
+            F
+          </span>
+          <span
+            className="truncate text-xs font-semibold"
+            style={{
+              color: 'var(--fb-on-surface)',
+              letterSpacing: 'var(--fb-tracking-title)',
+            }}
+            data-tauri-drag-region
+          >
+            Ferro Board
+          </span>
+          {activeProject ? (
+            <>
+              <span
+                aria-hidden="true"
+                className="text-xs"
+                style={{ color: 'var(--fb-outline)' }}
+                data-tauri-drag-region
+              >
+                /
+              </span>
+              <span
+                className="truncate text-xs font-medium"
+                style={{ color: 'var(--fb-on-surface-variant)' }}
+                data-tauri-drag-region
+              >
+                {activeProject.name}
+              </span>
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Center: Command Palette trigger */}
+      <div className="flex flex-1 justify-center px-2" data-tauri-drag-region>
+        <button
+          type="button"
+          onClick={() => openOverlay({ kind: 'command-palette' })}
+          className="fb-btn fb-btn-expressive flex h-8 w-full max-w-xs cursor-pointer items-center justify-between gap-2 px-3 text-xs"
+          style={{
+            background: 'var(--fb-input-bg)',
+            border: '1px solid var(--fb-input-border)',
+            color: 'var(--fb-on-surface-variant)',
+          }}
+          aria-label="Open Command Palette"
+        >
+          <span className="flex items-center gap-2 truncate">
+            <Search size={13} />
+            <span className="truncate">{t('titlebar.searchPlaceholder')}</span>
+          </span>
+          <kbd
+            className="tabular-nums hidden shrink-0 px-1.5 py-0.5 text-[10px] font-medium sm:inline-block"
+            style={{
+              background: 'var(--fb-surface-container-highest)',
+              color: 'var(--fb-on-surface-variant)',
+              borderRadius: 'var(--fb-radius-badge)',
+            }}
+          >
+            Ctrl K
+          </kbd>
+        </button>
+      </div>
+
+      {/* Right: Sync/ReloadGuard indicator, DS switcher, Theme toggle, Window controls */}
+      <div className="flex shrink-0 items-center gap-1.5">
+        {pendingReload ? (
+          <Badge variant="warning" dot className="hidden md:inline-flex">
+            {t('titlebar.reloadQueued')}
+          </Badge>
+        ) : externalSyncCount > 0 ? (
+          <Badge variant="success" dot className="tabular-nums hidden md:inline-flex">
+            {t('titlebar.synced', { count: externalSyncCount })}
+          </Badge>
+        ) : null}
+
+        <Tooltip content={t('titlebar.switchDs')}>
+          <Button
+            variant="tonal"
+            size="sm"
+            onClick={toggleDesignSystem}
+            className="h-7 px-2.5 text-[11px]"
+            aria-label={t('titlebar.switchDs')}
+          >
+            {designSystem === 'm3-expressive' ? (
+              <>
+                <Sparkles size={13} />
+                <span className="hidden sm:inline">{t('titlebar.m3')}</span>
+              </>
+            ) : (
+              <>
+                <Layers size={13} />
+                <span className="hidden sm:inline">{t('titlebar.glass')}</span>
+              </>
+            )}
+          </Button>
+        </Tooltip>
+
+        <Tooltip content={t('titlebar.toggleMode')}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={cycleColorMode}
+            aria-label={t('titlebar.toggleMode')}
+          >
+            {resolvedTheme === 'light' ? <Moon size={15} /> : <Sun size={15} />}
+          </Button>
+        </Tooltip>
+
+        <div
+          aria-hidden="true"
+          className="mx-0.5 h-4 w-px"
+          style={{ background: 'var(--fb-divider-color, transparent)' }}
+        />
+
+        <div className="flex items-center gap-0.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-8"
+            onClick={() => void minimizeWindow()}
+            aria-label="Minimize window"
+          >
+            <Minus size={14} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-8"
+            onClick={() => void handleToggleMaximize()}
+            aria-label={maximized ? 'Restore window' : 'Maximize window'}
+          >
+            {maximized ? <Copy size={12} /> : <Square size={12} />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-8"
+            onClick={() => void closeWindow()}
+            aria-label="Close window"
+          >
+            <X size={14} />
+          </Button>
+        </div>
+      </div>
+    </header>
+  );
+}

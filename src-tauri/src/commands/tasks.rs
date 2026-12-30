@@ -1,0 +1,273 @@
+use ferro_core::{
+    Attachment, ItemLink, LinkKind, Priority, SearchResults, SwimlaneMove, TaskChange, TaskItem,
+    TaskStatus,
+};
+use serde::Deserialize;
+use tauri::State;
+
+use crate::commands::map_err;
+use crate::platform;
+use crate::state::AppState;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum SwimlaneMoveDto {
+    Module {
+        #[serde(rename = "moduleId")]
+        module_id: Option<String>,
+    },
+    Priority {
+        priority: Priority,
+    },
+    Label {
+        #[serde(rename = "fromLabelId")]
+        from_label_id: Option<String>,
+        #[serde(rename = "toLabelId")]
+        to_label_id: Option<String>,
+    },
+}
+
+impl From<SwimlaneMoveDto> for SwimlaneMove {
+    fn from(dto: SwimlaneMoveDto) -> Self {
+        match dto {
+            SwimlaneMoveDto::Module { module_id } => SwimlaneMove::Module { module_id },
+            SwimlaneMoveDto::Priority { priority } => SwimlaneMove::Priority { priority },
+            SwimlaneMoveDto::Label {
+                from_label_id,
+                to_label_id,
+            } => SwimlaneMove::Label {
+                from_label_id,
+                to_label_id,
+            },
+        }
+    }
+}
+
+#[tauri::command]
+pub fn list_tasks(state: State<'_, AppState>, project_id: String) -> Result<Vec<TaskItem>, String> {
+    state.store.tasks(project_id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn list_all_tasks(state: State<'_, AppState>) -> Result<Vec<TaskItem>, String> {
+    let projects = state.store.projects(false).map_err(map_err)?;
+    let mut all = Vec::new();
+    for project in projects {
+        if let Ok(mut items) = state.store.tasks(project.id) {
+            all.append(&mut items);
+        }
+    }
+    Ok(all)
+}
+
+#[tauri::command]
+pub fn archived_tasks(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Vec<TaskItem>, String> {
+    state.store.archived_tasks(project_id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn create_task(
+    state: State<'_, AppState>,
+    lane_id: String,
+    title: String,
+    at_top: Option<bool>,
+) -> Result<TaskItem, String> {
+    state
+        .store
+        .create_task(lane_id, title, at_top.unwrap_or(false))
+        .map_err(map_err)
+}
+
+#[tauri::command]
+pub fn create_task_with_parent(
+    state: State<'_, AppState>,
+    lane_id: String,
+    title: String,
+    at_top: Option<bool>,
+    parent_id: Option<String>,
+) -> Result<TaskItem, String> {
+    state
+        .store
+        .create_task_with_parent(lane_id, title, at_top.unwrap_or(false), parent_id)
+        .map_err(map_err)
+}
+
+#[tauri::command]
+pub fn update_task(state: State<'_, AppState>, task: TaskItem) -> Result<TaskItem, String> {
+    state.store.update_task(task).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn move_task(
+    state: State<'_, AppState>,
+    id: String,
+    lane_id: String,
+    index: u32,
+) -> Result<TaskItem, String> {
+    state.store.move_task(id, lane_id, index).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn move_task_to_swimlane(
+    state: State<'_, AppState>,
+    id: String,
+    lane_id: String,
+    index: u32,
+    swimlane: Option<SwimlaneMoveDto>,
+) -> Result<TaskItem, String> {
+    state
+        .store
+        .move_task_to_swimlane(id, lane_id, index, swimlane.map(Into::into))
+        .map_err(map_err)
+}
+
+#[tauri::command]
+pub fn set_task_status(
+    state: State<'_, AppState>,
+    id: String,
+    status: TaskStatus,
+) -> Result<TaskItem, String> {
+    state.store.set_task_status(id, status).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn set_task_labels(
+    state: State<'_, AppState>,
+    task_id: String,
+    label_ids: Vec<String>,
+) -> Result<TaskItem, String> {
+    state
+        .store
+        .set_task_labels(task_id, label_ids)
+        .map_err(map_err)
+}
+
+#[tauri::command]
+pub fn archive_task(state: State<'_, AppState>, id: String) -> Result<TaskItem, String> {
+    state.store.archive_task(id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn restore_task(state: State<'_, AppState>, id: String) -> Result<TaskItem, String> {
+    state.store.restore_task(id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn delete_task(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.store.delete_task(id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn release_task(state: State<'_, AppState>, id: String) -> Result<TaskItem, String> {
+    state.store.release_task(id, None, None).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn subtasks(state: State<'_, AppState>, task_id: String) -> Result<Vec<TaskItem>, String> {
+    state.store.subtasks(task_id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn task_history(
+    state: State<'_, AppState>,
+    task_id: String,
+) -> Result<Vec<TaskChange>, String> {
+    state.store.task_history(task_id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn restore_change(state: State<'_, AppState>, change: String) -> Result<(), String> {
+    state.store.restore_change(change).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn list_item_links(
+    state: State<'_, AppState>,
+    task_id: Option<String>,
+) -> Result<Vec<ItemLink>, String> {
+    state.store.item_links(task_id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn create_item_link(
+    state: State<'_, AppState>,
+    source_item: String,
+    kind: LinkKind,
+    target_item: Option<String>,
+    target_ref: Option<String>,
+) -> Result<ItemLink, String> {
+    state
+        .store
+        .create_item_link(source_item, kind, target_item, target_ref)
+        .map_err(map_err)
+}
+
+#[tauri::command]
+pub fn delete_item_link(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.store.delete_item_link(id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn blocked_task_ids(
+    state: State<'_, AppState>,
+    project_id: Option<String>,
+) -> Result<Vec<String>, String> {
+    state.store.blocked_task_ids(project_id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn list_attachments(
+    state: State<'_, AppState>,
+    task_id: String,
+) -> Result<Vec<Attachment>, String> {
+    state.store.attachments(task_id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn add_attachment(
+    state: State<'_, AppState>,
+    task_id: String,
+    source_path: String,
+    filename: Option<String>,
+) -> Result<Attachment, String> {
+    state
+        .store
+        .add_attachment(task_id, source_path, filename)
+        .map_err(map_err)
+}
+
+#[tauri::command]
+pub fn remove_attachment(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    state.store.remove_attachment(id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn attachment_path(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    state.store.attachment_path(id).map_err(map_err)
+}
+
+#[tauri::command]
+pub fn open_attachment(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let path = state.store.attachment_path(id).map_err(map_err)?;
+    platform::open_path(&path)
+}
+
+#[tauri::command]
+pub fn reveal_path(path: String) -> Result<(), String> {
+    platform::reveal_in_file_manager(&path)
+}
+
+#[tauri::command]
+pub fn search_items(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<u32>,
+) -> Result<SearchResults, String> {
+    state
+        .store
+        .search(query, limit.unwrap_or(20))
+        .map_err(map_err)
+}

@@ -1,0 +1,282 @@
+/*
+ * Material 3 Expressive Design System Tokens
+ *
+ * Informed by material-expressive-skill:
+ * - Zero 1px SaaS borders: hierarchy is driven by Tonal Surface Elevation tinted by --space-seed
+ * - Bold expressive shapes: 26px lanes, 20px cards, 28px dialogs/sheets, morphing pill controls
+ * - High-contrast expressive display typography (700–800 weight)
+ * - Spatial Spring curve (stiffness 380, damping 26, mass 0.9) via CSS linear()
+ * - Opaque tonal surfaces (no backdrop blur)
+ */
+
+[data-design-system="m3-expressive"] {
+  color-scheme: light;
+
+  /* Typography */
+  --fb-font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --fb-weight-display: 800;
+  --fb-weight-heading: 700;
+  --fb-weight-label: 600;
+  --fb-size-page-title: 1.5rem;
+  --fb-tracking-display: -0.028em;
+  --fb-tracking-title: -0.018em;
+
+  /* Semantic Primary (dynamically follows Project SpaceTheme or Custom Accent) */
+  --fb-primary: var(--m3-primary, var(--space-accent-primary, #405aa9));
+  --fb-on-primary: var(--m3-on-primary, var(--space-accent-on-primary, #ffffff));
+  --fb-primary-container: var(--m3-primary-container, color-mix(in oklab, var(--space-seed, #5b6af0) 22%, #dfe5ff));
+  --fb-on-primary-container: var(--m3-on-primary-container, color-mix(in oklab, var(--space-seed, #5b6af0) 72%, #0b1128));
+
+  /* Secondary & Tertiary */
+  --fb-secondary-container: var(--m3-secondary-container, color-mix(in oklab, var(--space-seed, #5b6af0) 24%, #d8dff8));
+  --fb-on-secondary-container: var(--m3-on-secondary-container, #12172e);
+  --fb-tertiary: #75546f;
+  --fb-on-tertiary: #ffffff;
+
+  /* M3 Tonal Surface Hierarchy */
+  --m3-surface: color-mix(in oklab, var(--m3-surface-tint, var(--space-seed, #5b6af0)) 4%, #f7f7fc);
+  --m3-surface-container-lowest: #ffffff;
+  --m3-surface-container-low: color-mix(in oklab, var(--m3-surface-tint, var(--space-seed, #5b6af0)) 8%, #eef0fa);
+  --m3-surface-container: color-mix(in oklab, var(--m3-surface-tint, var(--space-seed, #5b6af0)) 12%, #e5e8f6);
+  --m3-surface-container-high: color-mix(in oklab, var(--m3-surface-tint, var(--space-seed, #5b6af0)) 15%, #dde1f2);
+  --m3-surface-container-highest: color-mix(in oklab, var(--m3-surface-tint, var(--space-seed, #5b6af0)) 19%, #d2d7ec);
+
+  --fb-bg: var(--m3-surface);
+  --fb-surface: var(--m3-surface);
+  --fb-surface-container-lowest: var(--m3-surface-container-lowest);
+  --fb-surface-container-low: var(--m3-surface-container-low);
+  --fb-surface-container: var(--m3-surface-container);
+  --fb-surface-container-high: var(--m3-surface-container-high);
+  --fb-surface-container-highest: var(--m3-surface-container-highest);
+
+  /* Backdrop (restrained so opaque tonal blocks shine) */
+  --fb-backdrop-wash-opacity: 0;
+  --fb-backdrop-mesh-opacity: 0.06;
+  --fb-backdrop-saturate: 1;
+  --fb-backdrop-grain-opacity: 0.015;
+
+  /* Content & Outline */
+  --fb-on-surface: #141724;
+  --fb-on-surface-variant: #3e4259;
+  --fb-placeholder: #565a73;
+  --fb-outline: #6c7089;
+  --fb-outline-variant: color-mix(in oklab, var(--space-seed, #5b6af0) 18%, #bfc3da);
+  --fb-divider-color: transparent;
+
+  /* Status Roles */
+  --fb-error: #b3261e;
+  --fb-on-error: #ffffff;
+  --fb-error-container: #f9dedc;
+  --fb-on-error-container: #410e0b;
+  --fb-success: #146c2e;
+  --fb-success-container: #d2f0d9;
+  --fb-on-success-container: #0a3818;
+  --fb-warning: #8f4e00;
+  --fb-warning-container: #ffe4be;
+  --fb-on-warning-container: #3d2100;
+
+  /* Edge-to-Edge Shell Geometry */
+  --fb-shell-padding: 0px;
+  --fb-shell-gap: 0px;
+  --fb-titlebar-height: 48px;
+  --fb-titlebar-radius: 0px;
+  --fb-sidebar-radius: 0px;
+  --fb-sidebar-width: 248px;
+
+  /* Layer Mapping — Borderless Opaque Tonal Elevation */
+  --fb-titlebar-bg: var(--m3-surface-container-low);
+  --fb-titlebar-border: transparent;
+  --fb-titlebar-highlight: none;
+  --fb-sidebar-bg: var(--m3-surface-container-low);
+  --fb-sidebar-border: transparent;
+  --fb-sidebar-highlight: none;
+  --fb-content-surface: transparent;
+  --fb-card-bg: var(--m3-surface-container-lowest);
+  --fb-card-bg-hover: var(--m3-surface-container-lowest);
+  --fb-card-bg-elevated: var(--m3-surface-container-high);
+  --fb-card-border: transparent;
+  --fb-lane-bg: var(--m3-surface-container);
+  --fb-lane-border: transparent;
+  --fb-lane-shadow: none;
+  --fb-input-bg: var(--m3-surface-container-high);
+  --fb-input-border: transparent;
+  --fb-overlay-bg: var(--m3-surface-container-lowest);
+  --fb-overlay-border: transparent;
+  --fb-tooltip-bg: #232635;
+  --fb-tooltip-fg: #f4f5fc;
+  --fb-tooltip-border: transparent;
+  --fb-scrim: rgba(16, 18, 28, 0.34);
+
+  /* Buttons & Toolbar Groups */
+  --fb-btn-secondary-bg: var(--m3-surface-container-high);
+  --fb-btn-secondary-fg: var(--fb-on-surface);
+  --fb-btn-secondary-border: transparent;
+  --fb-toolbar-group-bg: var(--m3-surface-container-high);
+  --fb-toolbar-group-border: transparent;
+  --fb-toolbar-group-shadow: none;
+  --fb-toolbar-group-blur: none;
+
+  /* Navigation & Sliding Pill Indicator */
+  --fb-nav-active-bg: var(--fb-secondary-container);
+  --fb-nav-active-fg: var(--fb-on-secondary-container);
+  --fb-nav-hover-bg: color-mix(in oklab, var(--fb-on-surface) 7%, transparent);
+  --fb-lens-bg: var(--fb-secondary-container);
+  --fb-lens-border: transparent;
+  --fb-lens-shadow: none;
+  --fb-tab-track: var(--m3-surface-container-high);
+  --fb-tab-lens-bg: var(--fb-primary-container);
+  --fb-tab-lens-border: transparent;
+  --fb-tab-lens-shadow: none;
+  --fb-tab-active-bg: var(--fb-primary-container);
+  --fb-tab-active-fg: var(--fb-on-primary-container);
+  --fb-tab-active-shadow: none;
+  --fb-switch-off-bg: var(--m3-surface-container-highest);
+  --fb-switch-off-border: var(--fb-outline);
+  --fb-switch-thumb-off: var(--fb-outline);
+  --fb-switch-thumb-on: var(--fb-on-primary);
+
+  /* State Layers & Focus */
+  --fb-state-hover: rgba(20, 23, 36, 0.06);
+  --fb-state-pressed: rgba(20, 23, 36, 0.12);
+  --fb-specular-border-hover: transparent;
+  --fb-focus-ring: var(--fb-primary);
+  --fb-focus-ring-soft: color-mix(in oklab, var(--fb-primary) 26%, transparent);
+
+  /* Expressive Bold Shapes */
+  --fb-radius-control: 9999px;
+  --fb-radius-control-hover: 18px;
+  --fb-radius-control-active: 12px;
+  --fb-radius-pill: 9999px;
+  --fb-radius-group: 9999px;
+  --fb-radius-badge: 9999px;
+  --fb-radius-input: 16px;
+  --fb-radius-card: 20px;
+  --fb-radius-lane: 26px;
+  --fb-radius-stage: 0px;
+  --fb-radius-dialog: 28px;
+  --fb-radius-sheet: 28px;
+  --fb-radius-tooltip: 12px;
+  --fb-radius-nav: 9999px;
+
+  /* Restrained Tonal Shadows */
+  --fb-shadow-card: 0 1px 3px rgba(18, 22, 42, 0.045);
+  --fb-shadow-elevated: 0 6px 18px rgba(18, 22, 42, 0.1), 0 2px 4px rgba(18, 22, 42, 0.05);
+  --fb-shadow-dialog: 0 20px 52px rgba(14, 17, 32, 0.2), 0 4px 12px rgba(14, 17, 32, 0.08);
+  --fb-shadow-sheet: -12px 0 40px rgba(14, 17, 32, 0.15);
+
+  /* No glass blur in M3 Expressive */
+  --fb-glass-blur: none;
+  --fb-glass-blur-elevated: none;
+  --fb-lane-blur: none;
+  --fb-card-blur: none;
+
+  /* M3 Expressive Spatial Spring (stiffness: 380, damping: 26, mass: 0.9) */
+  --fb-ease-spatial: linear(0, 0.011, 0.043, 0.094, 0.161, 0.241, 0.33, 0.424, 0.52, 0.614, 0.703, 0.784, 0.856, 0.916, 0.965, 1.003, 1.029, 1.045, 1.052, 1.052, 1.046, 1.036, 1.025, 1.014, 1.005, 0.999, 0.996, 0.996, 0.997, 0.999, 1);
+  --fb-ease-effects: cubic-bezier(0.2, 0, 0, 1);
+  --fb-duration-fast: 200ms;
+  --fb-duration-normal: 380ms;
+  --fb-duration-lens: 360ms;
+  --fb-press-scale: 0.96;
+}
+
+[data-design-system="m3-expressive"][data-theme="dark"] {
+  color-scheme: dark;
+
+  --fb-primary: var(--m3-primary, var(--space-accent-primary, #b8c7ff));
+  --fb-on-primary: var(--m3-on-primary, var(--space-accent-on-primary, #101d4a));
+  --fb-primary-container: var(--m3-primary-container, color-mix(in oklab, var(--space-seed, #5b6af0) 38%, #202642));
+  --fb-on-primary-container: var(--m3-on-primary-container, #edf0ff);
+
+  --fb-secondary-container: var(--m3-secondary-container, color-mix(in oklab, var(--space-seed, #5b6af0) 40%, #2b304a));
+  --fb-on-secondary-container: var(--m3-on-secondary-container, #f4f5ff);
+  --fb-tertiary: #e3b8d9;
+  --fb-on-tertiary: #42273e;
+
+  /* M3 Dark Tonal Surface Hierarchy */
+  --m3-surface: color-mix(in oklab, var(--m3-surface-tint, var(--space-seed, #5b6af0)) 5%, #111218);
+  --m3-surface-container-lowest: #0d0e14;
+  --m3-surface-container-low: color-mix(in oklab, var(--m3-surface-tint, var(--space-seed, #5b6af0)) 8%, #181a24);
+  --m3-surface-container: color-mix(in oklab, var(--m3-surface-tint, var(--space-seed, #5b6af0)) 11%, #202332);
+  --m3-surface-container-high: color-mix(in oklab, var(--m3-surface-tint, var(--space-seed, #5b6af0)) 14%, #2b2f42);
+  --m3-surface-container-highest: color-mix(in oklab, var(--m3-surface-tint, var(--space-seed, #5b6af0)) 18%, #34394f);
+
+  --fb-bg: var(--m3-surface);
+  --fb-surface: var(--m3-surface);
+  --fb-surface-container-lowest: var(--m3-surface-container-lowest);
+  --fb-surface-container-low: var(--m3-surface-container-low);
+  --fb-surface-container: var(--m3-surface-container);
+  --fb-surface-container-high: var(--m3-surface-container-high);
+  --fb-surface-container-highest: var(--m3-surface-container-highest);
+
+  --fb-backdrop-mesh-opacity: 0.09;
+  --fb-backdrop-grain-opacity: 0.02;
+
+  --fb-on-surface: #f0f1f8;
+  --fb-on-surface-variant: #bec2d8;
+  --fb-placeholder: #9ca1ba;
+  --fb-outline: #8d92ac;
+  --fb-outline-variant: color-mix(in oklab, var(--space-seed, #5b6af0) 20%, #3d4259);
+  --fb-divider-color: transparent;
+
+  --fb-error: #ffb4ab;
+  --fb-on-error: #690005;
+  --fb-error-container: #5c1916;
+  --fb-on-error-container: #ffdad6;
+  --fb-success: #8ed99d;
+  --fb-success-container: #133e1f;
+  --fb-on-success-container: #c7f0ce;
+  --fb-warning: #ffba69;
+  --fb-warning-container: #4a2a00;
+  --fb-on-warning-container: #ffe0ba;
+
+  /* Dark Task Cards use surface-container-high for clear tonal lift */
+  --fb-card-bg: var(--m3-surface-container-high);
+  --fb-card-bg-hover: var(--m3-surface-container-highest);
+  --fb-card-bg-elevated: var(--m3-surface-container-highest);
+  --fb-card-border: transparent;
+  --fb-lane-bg: var(--m3-surface-container);
+  --fb-lane-border: transparent;
+  --fb-input-bg: var(--m3-surface-container-high);
+  --fb-input-border: transparent;
+  --fb-overlay-bg: var(--m3-surface-container-high);
+  --fb-overlay-border: transparent;
+  --fb-tooltip-bg: #eef0fa;
+  --fb-tooltip-fg: #141724;
+  --fb-scrim: rgba(0, 0, 0, 0.56);
+
+  --fb-btn-secondary-bg: var(--m3-surface-container-high);
+  --fb-btn-secondary-fg: var(--fb-on-surface);
+  --fb-btn-secondary-border: transparent;
+  --fb-toolbar-group-bg: var(--m3-surface-container-high);
+  --fb-toolbar-group-border: transparent;
+
+  --fb-nav-active-bg: var(--fb-secondary-container);
+  --fb-nav-active-fg: var(--fb-on-secondary-container);
+  --fb-nav-hover-bg: rgba(240, 241, 248, 0.08);
+  --fb-lens-bg: var(--fb-secondary-container);
+  --fb-tab-track: var(--m3-surface-container-high);
+  --fb-tab-lens-bg: var(--fb-primary-container);
+  --fb-tab-active-bg: var(--fb-primary-container);
+  --fb-tab-active-fg: var(--fb-on-primary-container);
+  --fb-tab-active-shadow: none;
+  --fb-switch-off-bg: var(--m3-surface-container-highest);
+  --fb-switch-thumb-off: var(--fb-outline);
+
+  --fb-state-hover: rgba(240, 241, 248, 0.08);
+  --fb-state-pressed: rgba(240, 241, 248, 0.14);
+
+  --fb-shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28);
+  --fb-shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.42);
+  --fb-shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.62);
+  --fb-shadow-sheet: -14px 0 46px rgba(0, 0, 0, 0.58);
+}
+
+/* M3 Expressive subtle wallpaper peek: preserves borderless tonal clarity while letting wallpaper breathe */
+[data-design-system="m3-expressive"][data-has-wallpaper="true"] {
+  --fb-titlebar-bg: color-mix(in oklab, var(--m3-surface-container-low) 90%, transparent);
+  --fb-sidebar-bg: color-mix(in oklab, var(--m3-surface-container-low) 88%, transparent);
+  --fb-lane-bg: color-mix(in oklab, var(--m3-surface-container) 84%, transparent);
+  --fb-toolbar-group-bg: color-mix(in oklab, var(--m3-surface-container-high) 90%, transparent);
+  --fb-backdrop-mesh-opacity: 0;
+  --fb-backdrop-grain-opacity: 0.01;
+}

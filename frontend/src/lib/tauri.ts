@@ -1,0 +1,739 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { open, save } from '@tauri-apps/plugin-dialog';
+
+import type {
+  AppSettings,
+  Attachment,
+  AutostartStatus,
+  BackupEntry,
+  CliPathStatus,
+  CommitDetails,
+  ConnectorAnswer,
+  ConnectorInfo,
+  ConnectorProjectInfo,
+  ConnectorProposal,
+  Cycle,
+  DbChangedPayload,
+  DesignSystem,
+  GitCommit,
+  HealthStatus,
+  ImportMode,
+  ImportSummary,
+  ItemLink,
+  Lane,
+  LinkKind,
+  LoadedSettings,
+  Module,
+  Pin,
+  PinKind,
+  Project,
+  SearchResults,
+  SwimlaneMoveDto,
+  TaskChange,
+  TaskItem,
+  TaskLabel,
+  TaskStatus,
+  TimeEntry,
+  WallpaperImportResult,
+} from './types';
+
+export function isTauri(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+// ── System & Window ─────────────────────────────────────────────────────────
+
+export async function healthCheck(): Promise<HealthStatus> {
+  if (!isTauri()) {
+    return {
+      ok: true,
+      dbPath: 'browser-preview (no Tauri runtime)',
+      dataVersion: 0,
+      projectCount: 0,
+      platform: 'web',
+    };
+  }
+  return invoke<HealthStatus>('health_check');
+}
+
+export async function importSampleData(): Promise<ImportSummary> {
+  return invoke<ImportSummary>('import_sample_data');
+}
+
+export async function setWindowEffect(
+  designSystem: DesignSystem,
+  isDark: boolean,
+): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    await invoke<void>('set_window_effect', { designSystem, isDark });
+  } catch {
+    // Non-fatal on unsupported OS/compositors
+  }
+}
+
+export async function loadAppSettings(): Promise<LoadedSettings | null> {
+  if (!isTauri()) return null;
+  return invoke<LoadedSettings>('load_app_settings');
+}
+
+export async function saveAppSettings(settings: AppSettings): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>('save_app_settings', { settings });
+}
+
+export async function importCustomWallpaper(
+  sourcePath: string,
+  previousFile?: string | null,
+): Promise<WallpaperImportResult> {
+  return invoke<WallpaperImportResult>('import_custom_wallpaper', {
+    sourcePath,
+    previousFile: previousFile ?? null,
+  });
+}
+
+export async function readCustomWallpaper(filename: string): Promise<string> {
+  return invoke<string>('read_custom_wallpaper', { filename });
+}
+
+export async function deleteCustomWallpaper(filename: string): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>('delete_custom_wallpaper', { filename });
+}
+
+export async function getAutostartStatus(): Promise<AutostartStatus> {
+  if (!isTauri()) {
+    return { supported: false, enabled: false, exePath: '' };
+  }
+  return invoke<AutostartStatus>('get_autostart_status');
+}
+
+export async function setAutostartEnabled(
+  enabled: boolean,
+): Promise<AutostartStatus> {
+  if (!isTauri()) {
+    return { supported: false, enabled: false, exePath: '' };
+  }
+  return invoke<AutostartStatus>('set_autostart_enabled', { enabled });
+}
+
+export async function onDbChanged(
+  callback: (payload: DbChangedPayload) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<DbChangedPayload>('db:changed', (event) => {
+    callback(event.payload);
+  });
+}
+
+export async function minimizeWindow(): Promise<void> {
+  if (!isTauri()) return;
+  await getCurrentWindow().minimize();
+}
+
+export async function toggleMaximizeWindow(): Promise<void> {
+  if (!isTauri()) return;
+  await getCurrentWindow().toggleMaximize();
+}
+
+export async function closeWindow(): Promise<void> {
+  if (!isTauri()) return;
+  await getCurrentWindow().close();
+}
+
+export async function isWindowMaximized(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return getCurrentWindow().isMaximized();
+}
+
+// ── Native File Dialogs ─────────────────────────────────────────────────────
+
+export async function pickFile(
+  filters?: { name: string; extensions: string[] }[],
+): Promise<string | null> {
+  if (!isTauri()) return null;
+  const selected = await open({ multiple: false, directory: false, filters });
+  return typeof selected === 'string' ? selected : null;
+}
+
+export async function pickFolder(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const selected = await open({ multiple: false, directory: true });
+  return typeof selected === 'string' ? selected : null;
+}
+
+export async function saveJsonFile(defaultPath: string): Promise<string | null> {
+  if (!isTauri()) return null;
+  const selected = await save({
+    defaultPath,
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+  });
+  return selected ?? null;
+}
+
+// ── Projects, Lanes, Labels, Modules, Pins ──────────────────────────────────
+
+export async function listProjects(includeArchived = false): Promise<Project[]> {
+  if (!isTauri()) return [];
+  return invoke<Project[]>('list_projects', { includeArchived });
+}
+
+export async function createProject(name: string): Promise<Project> {
+  return invoke<Project>('create_project', { name });
+}
+
+export async function updateProject(project: Project): Promise<Project> {
+  return invoke<Project>('update_project', { project });
+}
+
+export async function setProjectArchived(
+  id: string,
+  archived: boolean,
+): Promise<Project> {
+  return invoke<Project>('set_project_archived', { id, archived });
+}
+
+export async function deleteProject(id: string): Promise<void> {
+  return invoke<void>('delete_project', { id });
+}
+
+export async function moveProject(id: string, index: number): Promise<Project[]> {
+  return invoke<Project[]>('move_project', { id, index });
+}
+
+export async function listLanes(projectId: string): Promise<Lane[]> {
+  if (!isTauri()) return [];
+  return invoke<Lane[]>('list_lanes', { projectId });
+}
+
+export async function createLane(
+  projectId: string,
+  name: string,
+  status: TaskStatus,
+): Promise<Lane> {
+  return invoke<Lane>('create_lane', { projectId, name, status });
+}
+
+export async function renameLane(id: string, name: string): Promise<Lane> {
+  return invoke<Lane>('rename_lane', { id, name });
+}
+
+export async function setLaneStatus(
+  id: string,
+  status: TaskStatus,
+): Promise<Lane> {
+  return invoke<Lane>('set_lane_status', { id, status });
+}
+
+export async function moveLane(id: string, index: number): Promise<Lane[]> {
+  return invoke<Lane[]>('move_lane', { id, index });
+}
+
+export async function deleteLane(
+  id: string,
+  moveTasksTo: string,
+): Promise<void> {
+  return invoke<void>('delete_lane', { id, moveTasksTo });
+}
+
+export async function listLabels(projectId: string): Promise<TaskLabel[]> {
+  if (!isTauri()) return [];
+  return invoke<TaskLabel[]>('list_labels', { projectId });
+}
+
+export async function createLabel(
+  projectId: string,
+  name: string,
+  color: string,
+): Promise<TaskLabel> {
+  return invoke<TaskLabel>('create_label', { projectId, name, color });
+}
+
+export async function updateLabel(label: TaskLabel): Promise<TaskLabel> {
+  return invoke<TaskLabel>('update_label', { label });
+}
+
+export async function deleteLabel(id: string): Promise<void> {
+  return invoke<void>('delete_label', { id });
+}
+
+export async function listModules(projectId: string): Promise<Module[]> {
+  if (!isTauri()) return [];
+  return invoke<Module[]>('list_modules', { projectId });
+}
+
+export async function createModule(
+  projectId: string,
+  name: string,
+  description = '',
+): Promise<Module> {
+  return invoke<Module>('create_module', { projectId, name, description });
+}
+
+export async function updateModule(module: Module): Promise<Module> {
+  return invoke<Module>('update_module', { module });
+}
+
+export async function setModuleArchived(
+  id: string,
+  archived: boolean,
+): Promise<Module> {
+  return invoke<Module>('set_module_archived', { id, archived });
+}
+
+export async function deleteModule(id: string): Promise<void> {
+  return invoke<void>('delete_module', { id });
+}
+
+export async function listPins(projectId: string): Promise<Pin[]> {
+  if (!isTauri()) return [];
+  return invoke<Pin[]>('list_pins', { projectId });
+}
+
+export async function pinItem(kind: PinKind, itemId: string): Promise<Pin> {
+  return invoke<Pin>('pin_item', { kind, itemId });
+}
+
+export async function unpinItem(kind: PinKind, itemId: string): Promise<void> {
+  return invoke<void>('unpin_item', { kind, itemId });
+}
+
+// ── Tasks, Subtasks, History, Links, Attachments ────────────────────────────
+
+export async function listTasks(projectId: string): Promise<TaskItem[]> {
+  if (!isTauri()) return [];
+  return invoke<TaskItem[]>('list_tasks', { projectId });
+}
+
+export async function listAllTasks(): Promise<TaskItem[]> {
+  if (!isTauri()) return [];
+  return invoke<TaskItem[]>('list_all_tasks');
+}
+
+export async function archivedTasks(projectId: string): Promise<TaskItem[]> {
+  if (!isTauri()) return [];
+  return invoke<TaskItem[]>('archived_tasks', { projectId });
+}
+
+export async function createTask(
+  laneId: string,
+  title: string,
+  atTop = false,
+): Promise<TaskItem> {
+  return invoke<TaskItem>('create_task', { laneId, title, atTop });
+}
+
+export async function createTaskWithParent(
+  laneId: string,
+  title: string,
+  parentId: string | null,
+  atTop = false,
+): Promise<TaskItem> {
+  return invoke<TaskItem>('create_task_with_parent', {
+    laneId,
+    title,
+    atTop,
+    parentId,
+  });
+}
+
+export async function updateTask(task: TaskItem): Promise<TaskItem> {
+  return invoke<TaskItem>('update_task', { task });
+}
+
+export async function moveTask(
+  id: string,
+  laneId: string,
+  index: number,
+): Promise<TaskItem> {
+  return invoke<TaskItem>('move_task', { id, laneId, index });
+}
+
+export async function moveTaskToSwimlane(
+  id: string,
+  laneId: string,
+  index: number,
+  swimlane: SwimlaneMoveDto | null,
+): Promise<TaskItem> {
+  return invoke<TaskItem>('move_task_to_swimlane', {
+    id,
+    laneId,
+    index,
+    swimlane,
+  });
+}
+
+export async function setTaskStatus(
+  id: string,
+  status: TaskStatus,
+): Promise<TaskItem> {
+  return invoke<TaskItem>('set_task_status', { id, status });
+}
+
+export async function setTaskLabels(
+  taskId: string,
+  labelIds: string[],
+): Promise<TaskItem> {
+  return invoke<TaskItem>('set_task_labels', { taskId, labelIds });
+}
+
+export async function archiveTask(id: string): Promise<TaskItem> {
+  return invoke<TaskItem>('archive_task', { id });
+}
+
+export async function restoreTask(id: string): Promise<TaskItem> {
+  return invoke<TaskItem>('restore_task', { id });
+}
+
+export async function deleteTask(id: string): Promise<void> {
+  return invoke<void>('delete_task', { id });
+}
+
+export async function releaseTask(id: string): Promise<TaskItem> {
+  return invoke<TaskItem>('release_task', { id });
+}
+
+export async function listSubtasks(taskId: string): Promise<TaskItem[]> {
+  if (!isTauri()) return [];
+  return invoke<TaskItem[]>('subtasks', { taskId });
+}
+
+export async function listTaskHistory(taskId: string): Promise<TaskChange[]> {
+  if (!isTauri()) return [];
+  return invoke<TaskChange[]>('task_history', { taskId });
+}
+
+export async function restoreChange(change: string): Promise<void> {
+  return invoke<void>('restore_change', { change });
+}
+
+export async function listItemLinks(taskId?: string): Promise<ItemLink[]> {
+  if (!isTauri()) return [];
+  return invoke<ItemLink[]>('list_item_links', { taskId: taskId ?? null });
+}
+
+export async function createItemLink(
+  sourceItem: string,
+  kind: LinkKind,
+  targetItem: string | null,
+  targetRef: string | null,
+): Promise<ItemLink> {
+  return invoke<ItemLink>('create_item_link', {
+    sourceItem,
+    kind,
+    targetItem,
+    targetRef,
+  });
+}
+
+export async function deleteItemLink(id: string): Promise<void> {
+  return invoke<void>('delete_item_link', { id });
+}
+
+export async function blockedTaskIds(projectId?: string): Promise<string[]> {
+  if (!isTauri()) return [];
+  return invoke<string[]>('blocked_task_ids', {
+    projectId: projectId ?? null,
+  });
+}
+
+export async function listAttachments(taskId: string): Promise<Attachment[]> {
+  if (!isTauri()) return [];
+  return invoke<Attachment[]>('list_attachments', { taskId });
+}
+
+export async function addAttachment(
+  taskId: string,
+  sourcePath: string,
+  filename?: string,
+): Promise<Attachment> {
+  return invoke<Attachment>('add_attachment', {
+    taskId,
+    sourcePath,
+    filename: filename ?? null,
+  });
+}
+
+export async function removeAttachment(id: string): Promise<void> {
+  return invoke<void>('remove_attachment', { id });
+}
+
+export async function attachmentPath(id: string): Promise<string> {
+  return invoke<string>('attachment_path', { id });
+}
+
+export async function openAttachment(id: string): Promise<void> {
+  return invoke<void>('open_attachment', { id });
+}
+
+export async function revealPath(path: string): Promise<void> {
+  return invoke<void>('reveal_path', { path });
+}
+
+export async function searchItems(
+  query: string,
+  limit = 20,
+): Promise<SearchResults> {
+  if (!isTauri()) {
+    return { tasks: [], projects: [], cycles: [] };
+  }
+  return invoke<SearchResults>('search_items', { query, limit });
+}
+
+// ── Cycles ──────────────────────────────────────────────────────────────────
+
+export async function listCycles(projectId: string): Promise<Cycle[]> {
+  if (!isTauri()) return [];
+  return invoke<Cycle[]>('list_cycles', { projectId });
+}
+
+export async function createCycle(
+  projectId: string,
+  name: string,
+  startDate: string,
+  endDate: string,
+): Promise<Cycle> {
+  return invoke<Cycle>('create_cycle', {
+    projectId,
+    name,
+    startDate,
+    endDate,
+  });
+}
+
+export async function updateCycle(cycle: Cycle): Promise<Cycle> {
+  return invoke<Cycle>('update_cycle', { cycle });
+}
+
+export async function deleteCycle(id: string): Promise<void> {
+  return invoke<void>('delete_cycle', { id });
+}
+
+// ── Time Tracking ───────────────────────────────────────────────────────────
+
+export async function startTimer(
+  taskId: string,
+  note = '',
+): Promise<TimeEntry> {
+  return invoke<TimeEntry>('start_timer', { taskId, note });
+}
+
+export async function stopTimer(taskId: string): Promise<TimeEntry | null> {
+  return invoke<TimeEntry | null>('stop_timer', { taskId });
+}
+
+export async function logTime(
+  taskId: string,
+  seconds: number,
+  note = '',
+): Promise<TimeEntry> {
+  return invoke<TimeEntry>('log_time', { taskId, seconds, note });
+}
+
+export async function listTimeEntries(taskId: string): Promise<TimeEntry[]> {
+  if (!isTauri()) return [];
+  return invoke<TimeEntry[]>('list_time_entries', { taskId });
+}
+
+export async function listProjectTimeEntries(
+  projectId: string,
+): Promise<TimeEntry[]> {
+  if (!isTauri()) return [];
+  return invoke<TimeEntry[]>('list_project_time_entries', { projectId });
+}
+
+export async function deleteTimeEntry(id: string): Promise<void> {
+  return invoke<void>('delete_time_entry', { id });
+}
+
+// ── Git ─────────────────────────────────────────────────────────────────────
+
+export async function projectRepository(
+  projectId: string,
+): Promise<string | null> {
+  if (!isTauri()) return null;
+  return invoke<string | null>('project_repository', { projectId });
+}
+
+export async function setProjectRepository(
+  projectId: string,
+  path: string | null,
+): Promise<void> {
+  return invoke<void>('set_project_repository', { projectId, path });
+}
+
+export async function resolveCommit(
+  projectId: string,
+  id: string,
+): Promise<GitCommit> {
+  return invoke<GitCommit>('resolve_commit', { projectId, id });
+}
+
+export async function commitDetails(
+  projectId: string,
+  id: string,
+): Promise<CommitDetails> {
+  return invoke<CommitDetails>('commit_details', { projectId, id });
+}
+
+// ── Connectors ──────────────────────────────────────────────────────────────
+
+export async function listConnectors(): Promise<ConnectorInfo[]> {
+  if (!isTauri()) return [];
+  return invoke<ConnectorInfo[]>('list_connectors');
+}
+
+export async function inspectConnector(
+  folder: string,
+): Promise<ConnectorProposal> {
+  return invoke<ConnectorProposal>('inspect_connector', { folder });
+}
+
+export async function addConnector(folder: string): Promise<ConnectorInfo> {
+  return invoke<ConnectorInfo>('add_connector', { folder });
+}
+
+export async function removeConnector(id: string): Promise<string> {
+  return invoke<string>('remove_connector', { id });
+}
+
+export async function resetConnector(id: string): Promise<string> {
+  return invoke<string>('reset_connector', { id });
+}
+
+export async function setConnectorEnabled(
+  id: string,
+  enabled: boolean,
+  projectId?: string,
+): Promise<void> {
+  return invoke<void>('set_connector_enabled', {
+    id,
+    enabled,
+    projectId: projectId ?? null,
+  });
+}
+
+export async function setConnectorValue(
+  id: string,
+  key: string,
+  valueJson: string | null,
+  projectId?: string,
+): Promise<void> {
+  return invoke<void>('set_connector_value', {
+    id,
+    key,
+    valueJson,
+    projectId: projectId ?? null,
+  });
+}
+
+export async function setConnectorEvery(
+  id: string,
+  every: string | null,
+): Promise<void> {
+  return invoke<void>('set_connector_every', { id, every });
+}
+
+export async function connectorProjectInfo(
+  id: string,
+  projectId: string,
+): Promise<ConnectorProjectInfo> {
+  return invoke<ConnectorProjectInfo>('connector_project_info', {
+    id,
+    projectId,
+  });
+}
+
+export async function runConnectorNow(id: string): Promise<void> {
+  return invoke<void>('run_connector_now', { id });
+}
+
+export async function stopConnectorRun(id: string): Promise<void> {
+  return invoke<void>('stop_connector_run', { id });
+}
+
+export async function checkConnector(id: string): Promise<ConnectorAnswer> {
+  return invoke<ConnectorAnswer>('check_connector', { id });
+}
+
+export async function runConnectorAction(
+  id: string,
+  action: string,
+  input?: string,
+): Promise<ConnectorAnswer> {
+  return invoke<ConnectorAnswer>('run_connector_action', {
+    id,
+    action,
+    input: input ?? null,
+  });
+}
+
+export async function connectorLog(id: string): Promise<string> {
+  return invoke<string>('connector_log', { id });
+}
+
+// ── Backups, Transfer & CLI PATH ────────────────────────────────────────────
+
+export async function listBackups(): Promise<BackupEntry[]> {
+  if (!isTauri()) return [];
+  return invoke<BackupEntry[]>('list_backups');
+}
+
+export async function runBackupNow(
+  includeAttachments = true,
+): Promise<BackupEntry> {
+  return invoke<BackupEntry>('run_backup_now', { includeAttachments });
+}
+
+export async function openBackupsFolder(): Promise<void> {
+  return invoke<void>('open_backups_folder');
+}
+
+export async function exportJsonToFile(destination: string): Promise<void> {
+  return invoke<void>('export_json_to_file', { destination });
+}
+
+export async function exportProjectJsonToFile(
+  projectId: string,
+  destination: string,
+): Promise<void> {
+  return invoke<void>('export_project_json_to_file', {
+    projectId,
+    destination,
+  });
+}
+
+export async function importJsonFromFile(
+  source: string,
+  mode: ImportMode,
+): Promise<ImportSummary> {
+  return invoke<ImportSummary>('import_json_from_file', { source, mode });
+}
+
+export async function importExternalFromFile(
+  projectId: string,
+  source: string,
+): Promise<number> {
+  return invoke<number>('import_external_from_file', { projectId, source });
+}
+
+export async function getCliPathStatus(): Promise<CliPathStatus> {
+  if (!isTauri()) {
+    return {
+      supported: false,
+      installed: false,
+      binDir: '',
+      exePath: 'ferroboard',
+      mcpCommand: 'claude mcp add ferroboard -- "ferroboard" mcp',
+    };
+  }
+  return invoke<CliPathStatus>('get_cli_path_status');
+}
+
+export async function setCliPathInstalled(
+  enabled: boolean,
+): Promise<CliPathStatus> {
+  return invoke<CliPathStatus>('set_cli_path_installed', { enabled });
+}

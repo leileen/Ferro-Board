@@ -1,0 +1,33 @@
+import { create } from 'zustand';
+
+export type OverlayState =
+  | { kind: 'command-palette' }
+  | { kind: 'create-project' }
+  | { kind: 'create-task'; laneId?: string }
+  | { kind: 'add-lane' }
+  | { kind: 'create-cycle' }
+  | { kind: 'task-sheet'; taskId: string }
+  | { kind: 'settings'; tab?: string }
+  | { kind: 'project-settings'; projectId: string }
+  | { kind: 'onboarding' }
+  | { kind: 'quick-guide' }
+  | { kind: 'shortcuts' };
+
+interface PresentationStore {
+  /** Mutex: at most one modal, sheet, or command palette may be open at a time. */
+  activeOverlay: OverlayState | null;
+  openOverlay: (overlay: OverlayState) => void;
+  closeOverlay: () => void;
+  toggleOverlay: (overlay: OverlayState) => void;
+}
+
+export const usePresentationStore = create<PresentationStore>((set) => ({
+  activeOverlay: null,
+  openOverlay: (overlay) => set({ activeOverlay: overlay }),
+  closeOverlay: () => set({ activeOverlay: null }),
+  toggleOverlay: (overlay) =>
+    set((state) => ({
+      activeOverlay:
+        state.activeOverlay?.kind === overlay.kind ? null : overlay,
+    })),
+}));

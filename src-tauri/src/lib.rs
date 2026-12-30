@@ -1,0 +1,229 @@
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use tauri::Manager;
+
+mod backup;
+mod commands;
+mod platform;
+mod settings;
+mod state;
+mod watcher;
+
+use state::AppState;
+
+struct StopFlags {
+    watcher: Arc<std::sync::atomic::AtomicBool>,
+    backups: Arc<std::sync::atomic::AtomicBool>,
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let app_state = AppState::open_default().expect("failed to open Ferro Board database");
+    let watcher_store = Arc::clone(&app_state.store);
+    let backup_store = Arc::clone(&app_state.store);
+    let backups_dir = app_state.backups_dir();
+    let connectors_setup = Arc::clone(&app_state.connectors);
+    let connectors_shutdown = Arc::clone(&app_state.connectors);
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(app_state)
+        .setup(move |app| {
+            let watcher_flag = watcher::spawn_db_watcher(app.handle().clone(), watcher_store);
+            let backup_flag = backup::spawn_backup_scheduler(backup_store, backups_dir);
+            connectors_setup.start();
+            app.manage(StopFlags {
+                watcher: watcher_flag,
+                backups: backup_flag,
+            });
+
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = platform::apply_window_effect(&window, "m3-expressive", false);
+            }
+            Ok(())
+        })
+        .on_window_event(move |window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                if let Some(flags) = window.app_handle().try_state::<StopFlags>() {
+                    flags.watcher.store(true, Ordering::Relaxed);
+                    flags.backups.store(true, Ordering::Relaxed);
+                }
+                connectors_shutdown.stop();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            // System
+            commands::system::health_check,
+            commands::system::import_sample_data,
+            commands::system::set_window_effect,
+            commands::system::load_app_settings,
+            commands::system::save_app_settings,
+            commands::system::import_custom_wallpaper,
+            commands::system::read_custom_wallpaper,
+            commands::system::delete_custom_wallpaper,
+            commands::system::get_autostart_status,
+            commands::system::set_autostart_enabled,
+            // Projects, Lanes, Labels, Modules, Pins
+            commands::projects::list_projects,
+            commands::projects::create_project,
+            commands::projects::update_project,
+            commands::projects::set_project_archived,
+            commands::projects::delete_project,
+            commands::projects::move_project,
+            commands::projects::list_lanes,
+            commands::projects::create_lane,
+            commands::projects::rename_lane,
+            commands::projects::set_lane_status,
+            commands::projects::move_lane,
+            commands::projects::delete_lane,
+            commands::projects::list_labels,
+            commands::projects::create_label,
+            commands::projects::update_label,
+            commands::projects::delete_label,
+            commands::projects::list_modules,
+            commands::projects::create_module,
+            commands::projects::update_module,
+            commands::projects::set_module_archived,
+            commands::projects::delete_module,
+            commands::projects::list_pins,
+            commands::projects::pin_item,
+            commands::projects::unpin_item,
+            commands::projects::move_pin,
+            commands::projects::list_cycles,
+            // Tasks, Subtasks, History, Links, Attachments, Search
+            commands::tasks::list_tasks,
+            commands::tasks::list_all_tasks,
+            commands::tasks::archived_tasks,
+            commands::tasks::create_task,
+            commands::tasks::create_task_with_parent,
+            commands::tasks::update_task,
+            commands::tasks::move_task,
+            commands::tasks::move_task_to_swimlane,
+            commands::tasks::set_task_status,
+            commands::tasks::set_task_labels,
+            commands::tasks::archive_task,
+            commands::tasks::restore_task,
+            commands::tasks::delete_task,
+            commands::tasks::release_task,
+            commands::tasks::subtasks,
+            commands::tasks::task_history,
+            commands::tasks::restore_change,
+            commands::tasks::list_item_links,
+            commands::tasks::create_item_link,
+            commands::tasks::delete_item_link,
+            commands::tasks::blocked_task_ids,
+            commands::tasks::list_attachments,
+            commands::tasks::add_attachment,
+            commands::tasks::remove_attachment,
+            commands::tasks::attachment_path,
+            commands::tasks::open_attachment,
+            commands::tasks::reveal_path,
+            commands::tasks::search_items,
+            // Cycles
+            commands::cycles::create_cycle,
+            commands::cycles::update_cycle,
+            commands::cycles::delete_cycle,
+            // Time Tracking
+            commands::time::start_timer,
+            commands::time::stop_timer,
+            commands::time::log_time,
+            commands::time::list_time_entries,
+            commands::time::list_project_time_entries,
+            commands::time::delete_time_entry,
+            // Git
+            commands::git::project_repository,
+            commands::git::set_project_repository,
+            commands::git::resolve_commit,
+            commands::git::commit_details,
+            // Connectors
+            commands::connectors::list_connectors,
+            commands::connectors::inspect_connector,
+            commands::connectors::add_connector,
+            commands::connectors::remove_connector,
+            commands::connectors::reset_connector,
+            commands::connectors::set_connector_enabled,
+            commands::connectors::set_connector_value,
+            commands::connectors::set_connector_every,
+            commands::connectors::connector_project_info,
+            commands::connectors::run_connector_now,
+            commands::connectors::stop_connector_run,
+            commands::connectors::check_connector,
+            commands::connectors::run_connector_action,
+            commands::connectors::connector_log,
+            // Transfer, Backups & CLI PATH
+            commands::transfer::list_backups,
+            commands::transfer::run_backup_now,
+            commands::transfer::open_backups_folder,
+            commands::transfer::export_json_to_file,
+            commands::transfer::export_project_json_to_file,
+            commands::transfer::import_json_from_file,
+            commands::transfer::import_external_from_file,
+            commands::transfer::get_cli_path_status,
+            commands::transfer::set_cli_path_installed,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Ferro Board");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ferro_core::{ImportMode, ProjectStore};
+
+    #[test]
+    fn openboard_v17_sample_round_trip_cycles_time_and_backup_prune() {
+        let root = std::env::temp_dir().join(format!("ferro-board-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        let db_path = root.join("OpenBoard.sqlite");
+        let backups_dir = root.join("Backups");
+        let store = ProjectStore::open(db_path.to_string_lossy().into_owned()).unwrap();
+        store.set_actor("ferro-test");
+
+        let sample = include_str!("../resources/sample-data.json");
+        let summary = store.import_json(sample.to_string(), ImportMode::Merge).unwrap();
+        assert!(summary.projects > 0);
+        assert!(summary.tasks > 0);
+
+        let projects = store.projects(false).unwrap();
+        let first_project = &projects[0];
+        let lanes = store.lanes(first_project.id.clone()).unwrap();
+        let tasks = store.tasks(first_project.id.clone()).unwrap();
+        assert!(!lanes.is_empty());
+        assert!(!tasks.is_empty());
+
+        // Cycle CRUD
+        let cycle = store
+            .create_cycle(
+                first_project.id.clone(),
+                "Sprint Test".into(),
+                "2026-12-01".into(),
+                "2026-12-14".into(),
+            )
+            .unwrap();
+        assert_eq!(cycle.name, "Sprint Test");
+        store.delete_cycle(cycle.id).unwrap();
+
+        // Time tracking start / stop / manual log
+        let task_id = tasks[0].id.clone();
+        let running = store.start_timer(task_id.clone(), "focus".into()).unwrap();
+        assert!(running.ended_at.is_none());
+        let stopped = store.stop_timer(task_id.clone()).unwrap();
+        assert!(stopped.is_some());
+        let logged = store.log_time(task_id.clone(), 1800, "deep work".into()).unwrap();
+        assert_eq!(logged.seconds, 1800);
+        let entries = store.time_entries(task_id).unwrap();
+        assert!(entries.len() >= 2);
+
+        // Daily backup pruning keeps at most 14 JSON files
+        for _ in 0..16 {
+            backup::run_backup_now(&store, &backups_dir, false).unwrap();
+        }
+        let backups = backup::list_backups(&backups_dir).unwrap();
+        assert_eq!(backups.len(), backup::MAX_BACKUPS);
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
