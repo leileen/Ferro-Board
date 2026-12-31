@@ -102,8 +102,12 @@ html[data-window="quick-capture"] body,
 html[data-window="quick-capture"] #root,
 html[data-window="widget"],
 html[data-window="widget"] body,
-html[data-window="widget"] #root {
+html[data-window="widget"] #root,
+html[data-window="companion"],
+html[data-window="companion"] body,
+html[data-window="companion"] #root {
   background: transparent !important;
+  transition: none !important;
 }
 
 button,
@@ -922,4 +926,219 @@ select option {
 
 .bento-quick-add-details > div {
   overflow: hidden;
+}
+
+/* ── v0.1.9: Ferro Companion (Desktop Pet) GPU Motion & Accessibility ──────── */
+
+.fc-glass-surface {
+  background: var(--fb-overlay-bg, var(--fb-surface-container-lowest));
+  border: 1px solid var(--fb-overlay-border, var(--fb-outline-variant));
+  -webkit-backdrop-filter: var(--fb-overlay-blur, blur(28px) saturate(165%));
+  backdrop-filter: var(--fb-overlay-blur, blur(28px) saturate(165%));
+  box-shadow: var(--fb-shadow-dialog, 0 14px 36px rgba(0, 0, 0, 0.22));
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .fc-glass-surface {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: var(--fb-surface-container-lowest) !important;
+    border-color: var(--fb-outline) !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .fc-glass-surface {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: var(--fb-surface-container-lowest) !important;
+    border: 2px solid var(--fb-on-surface) !important;
+  }
+}
+
+@keyframes fc-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes fc-celebrate {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  30% {
+    transform: translateY(-10px) scale(1.06);
+  }
+  55% {
+    transform: translateY(-2px) scale(0.98);
+  }
+  75% {
+    transform: translateY(-6px) scale(1.03);
+  }
+}
+
+@keyframes fc-flower-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fc-tail-wag {
+  0%, 100% {
+    transform: rotate(-8deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes fc-ear-twitch {
+  0%, 88%, 100% {
+    transform: rotate(0deg);
+  }
+  92% {
+    transform: rotate(-7deg);
+  }
+  96% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes fc-steam {
+  0% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  40% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+
+@keyframes fc-sweat {
+  0%, 100% {
+    opacity: 0.9;
+    transform: translateY(0px);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes fc-mcp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fc-zzz {
+  0% {
+    opacity: 0;
+    transform: translate(0px, 2px) scale(0.8);
+  }
+  45% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(7px, -11px) scale(1.1);
+  }
+}
+
+@keyframes fc-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+}
+
+.fc-pet-float {
+  animation: fc-float 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.fc-pet-celebrate {
+  animation: fc-celebrate 0.85s ease-in-out infinite;
+  will-change: transform;
+}
+
+.fc-pet-flower-spin {
+  transform-origin: 50px 50px;
+  animation: fc-flower-spin 9s linear infinite;
+  will-change: transform;
+}
+
+.fc-pet-tail {
+  transform-origin: 73px 68px;
+  animation: fc-tail-wag 2.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.fc-pet-ear-twitch {
+  transform-origin: 31px 32px;
+  animation: fc-ear-twitch 5.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.fc-pet-steam {
+  animation: fc-steam 1.9s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.fc-pet-sweat {
+  animation: fc-sweat 1.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.fc-pet-mcp-ring {
+  transform-origin: 50px 50px;
+  animation: fc-mcp-spin 8s linear infinite;
+  will-change: transform;
+}
+
+.fc-pet-zzz {
+  animation: fc-zzz 2.4s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.fc-bubble-in {
+  animation: fc-bubble-in 190ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+[data-doc-hidden="true"] .fc-pet-float,
+[data-doc-hidden="true"] .fc-pet-celebrate,
+[data-doc-hidden="true"] .fc-pet-flower-spin,
+[data-doc-hidden="true"] .fc-pet-tail,
+[data-doc-hidden="true"] .fc-pet-ear-twitch,
+[data-doc-hidden="true"] .fc-pet-steam,
+[data-doc-hidden="true"] .fc-pet-sweat,
+[data-doc-hidden="true"] .fc-pet-mcp-ring,
+[data-doc-hidden="true"] .fc-pet-zzz {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fc-pet-float,
+  .fc-pet-celebrate,
+  .fc-pet-flower-spin,
+  .fc-pet-tail,
+  .fc-pet-ear-twitch,
+  .fc-pet-steam,
+  .fc-pet-sweat,
+  .fc-pet-mcp-ring,
+  .fc-pet-zzz,
+  .fc-bubble-in {
+    animation: none !important;
+  }
 }

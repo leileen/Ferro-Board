@@ -18,6 +18,12 @@ import type {
   BackupEntry,
   CliPathStatus,
   CommitDetails,
+  CompanionBriefingRequest,
+  CompanionBriefingResponse,
+  CompanionCorner,
+  CompanionNudgeEvent,
+  CompanionPrefs,
+  CompanionStatusDto,
   ConnectorAnswer,
   ConnectorInfo,
   ConnectorProjectInfo,
@@ -63,6 +69,7 @@ import type {
   RecurringSpawnResult,
   SearchResults,
   SavedView,
+  TimerSyncPayload,
   ShortcutStatus,
   SpotlightHistoryHit,
   SpotlightSearchResponse,
@@ -222,7 +229,7 @@ export async function sendDesktopNotification(
 export async function getUpdaterStatus(): Promise<UpdaterConfigStatus> {
   if (!isTauri()) {
     return {
-      currentVersion: '0.1.8',
+      currentVersion: '0.1.9',
       configured: false,
       endpoint:
         'https://github.com/leileen/Ferro-Board/releases/latest/download/latest.json',
@@ -1568,6 +1575,207 @@ export async function onFocusSync(
 ): Promise<UnlistenFn> {
   if (!isTauri()) return () => {};
   return listen<FocusSyncPayload>('ferro:focus-sync', (event) => {
+    handler(event.payload);
+  });
+}
+
+// ── v0.1.9: Ferro Companion (Desktop Pet) ───────────────────────────────────
+
+const DEFAULT_COMPANION_PREFS_FALLBACK: CompanionPrefs = {
+  enabled: true,
+  skin: 'orb',
+  persona: 'friendly',
+  autoPopOnFocus: true,
+  ghostMode: false,
+  ghostShortcut: 'Alt+Shift+P',
+  sleepMode: false,
+  localAiBriefing: false,
+  corner: 'br',
+  lastPosition: null,
+  desktopMode: 'pet',
+  timerDisplay: 'remaining',
+};
+
+export async function getCompanionPrefs(): Promise<CompanionPrefs> {
+  if (!isTauri()) return { ...DEFAULT_COMPANION_PREFS_FALLBACK };
+  return invoke<CompanionPrefs>('get_companion_prefs');
+}
+
+export async function saveCompanionPrefs(
+  prefs: CompanionPrefs,
+): Promise<CompanionPrefs> {
+  if (!isTauri()) return prefs;
+  return invoke<CompanionPrefs>('save_companion_prefs', { prefs });
+}
+
+export async function getCompanionStatus(): Promise<CompanionStatusDto> {
+  if (!isTauri()) {
+    return {
+      visible: false,
+      ready: false,
+      ghostMode: false,
+      sleepMode: false,
+      corner: 'br',
+      ghostShortcutStatus: {
+        enabled: true,
+        shortcut: 'Alt+Shift+P',
+        registered: false,
+        error: null,
+      },
+    };
+  }
+  return invoke<CompanionStatusDto>('get_companion_status');
+}
+
+export async function companionMarkReady(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('companion_mark_ready');
+}
+
+export async function showCompanion(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('show_companion');
+}
+
+export async function hideCompanion(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('hide_companion');
+}
+
+export async function toggleCompanion(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>('toggle_companion');
+}
+
+export async function toggleCompanionSleep(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>('toggle_companion_sleep');
+}
+
+export async function toggleCompanionGhost(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>('toggle_companion_ghost');
+}
+
+export async function setCompanionIgnoreCursor(ignore: boolean): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('set_companion_ignore_cursor', { ignore });
+}
+
+export async function snapCompanionToCorner(
+  corner: CompanionCorner,
+): Promise<[number, number, string]> {
+  if (!isTauri()) return [0, 0, corner];
+  return invoke<[number, number, string]>('snap_companion_to_corner', {
+    corner,
+  });
+}
+
+export async function snapCompanionNearestCorner(): Promise<
+  [number, number, string]
+> {
+  if (!isTauri()) return [0, 0, 'br'];
+  return invoke<[number, number, string]>('snap_companion_nearest_corner');
+}
+
+export async function resizeCompanionAnchored(
+  width: number,
+  height: number,
+): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('resize_companion_anchored', { width, height });
+}
+
+export async function broadcastTimerSync(
+  payload: TimerSyncPayload,
+): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('broadcast_timer_sync', { payload });
+}
+
+export async function requestTimerSync(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('request_timer_sync');
+}
+
+export async function companionOpenDailyReview(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('companion_open_daily_review');
+}
+
+export async function companionOpenSettings(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('companion_open_settings');
+}
+
+export async function aiCompanionBriefing(
+  req: CompanionBriefingRequest,
+): Promise<CompanionBriefingResponse> {
+  if (!isTauri()) {
+    return { message: '', source: 'offline', error: null };
+  }
+  return invoke<CompanionBriefingResponse>('ai_companion_briefing', { req });
+}
+
+export async function onCompanionPrefsChanged(
+  handler: (prefs: CompanionPrefs) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<CompanionPrefs>('companion:prefs-changed', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function onCompanionVisibilityChanged(
+  handler: (visible: boolean) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<boolean>('companion:visibility-changed', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function onTimerSync(
+  handler: (payload: TimerSyncPayload) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<TimerSyncPayload>('ferro:timer-sync', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function onCompanionRequestTimerSync(
+  handler: () => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<void>('companion:request-timer-sync', () => {
+    handler();
+  });
+}
+
+export async function onCompanionNudge(
+  handler: (payload: CompanionNudgeEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<CompanionNudgeEvent>('companion:nudge', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function onCompanionOpenDailyReview(
+  handler: () => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<void>('companion:open-daily-review', () => {
+    handler();
+  });
+}
+
+export async function onCompanionOpenSettings(
+  handler: (tab: string) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<string>('companion:open-settings', (event) => {
     handler(event.payload);
   });
 }

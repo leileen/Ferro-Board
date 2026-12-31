@@ -17,6 +17,8 @@ interface FocusStore {
   breakMinutes: number;
   remainingSeconds: number;
   elapsedWorkSeconds: number;
+  startedAtMs: number | null;
+  lastSyncReason: string;
   soundEnabled: boolean;
   completedSessions: number;
   lastLoggedSeconds: number | null;
@@ -28,6 +30,7 @@ interface FocusStore {
   pause: () => void;
   resume: () => void;
   reset: () => void;
+  addMinutes: (deltaMinutes: number) => void;
   skipBreak: () => void;
   tick: () => FocusCompletionEvent | null;
   markFinishedEarly: () => FocusCompletionEvent;
@@ -48,6 +51,8 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
   breakMinutes: 5,
   remainingSeconds: 25 * 60,
   elapsedWorkSeconds: 0,
+  startedAtMs: null,
+  lastSyncReason: 'sync',
   soundEnabled: true,
   completedSessions: 0,
   lastLoggedSeconds: null,
@@ -84,14 +89,24 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
         state.status === 'idle' || state.status === 'completed'
           ? 0
           : state.elapsedWorkSeconds,
+      startedAtMs: Date.now(),
+      lastSyncReason: 'start',
       lastLoggedSeconds: null,
     })),
 
   pause: () =>
-    set((state) => (state.status === 'running' ? { status: 'paused' } : state)),
+    set((state) =>
+      state.status === 'running'
+        ? { status: 'paused', startedAtMs: null, lastSyncReason: 'pause' }
+        : state,
+    ),
 
   resume: () =>
-    set((state) => (state.status === 'paused' ? { status: 'running' } : state)),
+    set((state) =>
+      state.status === 'paused'
+        ? { status: 'running', startedAtMs: Date.now(), lastSyncReason: 'resume' }
+        : state,
+    ),
 
   reset: () =>
     set((state) => ({
@@ -99,7 +114,30 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
       status: 'idle',
       remainingSeconds: state.workMinutes * 60,
       elapsedWorkSeconds: 0,
+      startedAtMs: null,
+      lastSyncReason: 'reset',
     })),
+
+  addMinutes: (deltaMinutes) =>
+    set((state) => {
+      const deltaSec = Math.round(deltaMinutes) * 60;
+      const nextRemaining = Math.max(60, state.remainingSeconds + deltaSec);
+      const nextWork =
+        state.phase === 'work'
+          ? clampMinutes(state.workMinutes + Math.round(deltaMinutes), 1, 180)
+          : state.workMinutes;
+      const nextBreak =
+        state.phase === 'break'
+          ? clampMinutes(state.breakMinutes + Math.round(deltaMinutes), 1, 60)
+          : state.breakMinutes;
+      return {
+        remainingSeconds: nextRemaining,
+        workMinutes: nextWork,
+        breakMinutes: nextBreak,
+        startedAtMs: state.status === 'running' ? Date.now() : state.startedAtMs,
+        lastSyncReason: 'plus5',
+      };
+    }),
 
   skipBreak: () =>
     set((state) => ({
@@ -107,6 +145,8 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
       status: 'idle',
       remainingSeconds: state.workMinutes * 60,
       elapsedWorkSeconds: 0,
+      startedAtMs: null,
+      lastSyncReason: 'reset',
     })),
 
   tick: () => {
@@ -142,6 +182,8 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
         status: 'completed',
         remainingSeconds: state.breakMinutes * 60,
         elapsedWorkSeconds: 0,
+        startedAtMs: null,
+        lastSyncReason: 'done',
         completedSessions: state.completedSessions + 1,
       });
     } else {
@@ -150,6 +192,8 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
         status: 'idle',
         remainingSeconds: state.workMinutes * 60,
         elapsedWorkSeconds: 0,
+        startedAtMs: null,
+        lastSyncReason: 'break_done',
       });
     }
     return event;
@@ -170,6 +214,8 @@ export const useFocusStore = create<FocusStore>((set, get) => ({
       status: 'idle',
       remainingSeconds: state.breakMinutes * 60,
       elapsedWorkSeconds: 0,
+      startedAtMs: null,
+      lastSyncReason: 'done',
       completedSessions: state.completedSessions + 1,
     });
     return event;

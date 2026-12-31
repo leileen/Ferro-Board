@@ -8,32 +8,59 @@ use crate::state::AppState;
 
 pub const TRAY_ID: &str = "ferro-board-tray";
 
-fn menu_labels(locale: &str, shortcut: &str) -> (String, String, String, String) {
+struct MenuLabels {
+    show: String,
+    widget: String,
+    companion: String,
+    companion_sleep: String,
+    companion_ghost: String,
+    quick_capture: String,
+    quit: String,
+}
+
+fn menu_labels(locale: &str, shortcut: &str, ghost_shortcut: &str) -> MenuLabels {
     let trimmed = shortcut.trim();
+    let g_trimmed = ghost_shortcut.trim();
     if locale == "vi" {
         let quick_capture = if trimmed.is_empty() {
             "Thêm nhanh công việc".to_string()
         } else {
             format!("Thêm nhanh công việc ({trimmed})")
         };
-        (
-            "Mở Ferro Board".to_string(),
-            "Hiện/Ẩn Desktop Widget".to_string(),
+        let companion_ghost = if g_trimmed.is_empty() {
+            "Bật/Tắt Ghost Mode".to_string()
+        } else {
+            format!("Bật/Tắt Ghost Mode ({g_trimmed})")
+        };
+        MenuLabels {
+            show: "Mở Ferro Board".to_string(),
+            widget: "Hiện/Ẩn Desktop Widget".to_string(),
+            companion: "Hiện/Ẩn Ferro Companion".to_string(),
+            companion_sleep: "Chế độ Ngủ / Peek (Pet)".to_string(),
+            companion_ghost,
             quick_capture,
-            "Thoát hoàn toàn".to_string(),
-        )
+            quit: "Thoát hoàn toàn".to_string(),
+        }
     } else {
         let quick_capture = if trimmed.is_empty() {
             "Quick Capture".to_string()
         } else {
             format!("Quick Capture ({trimmed})")
         };
-        (
-            "Show Ferro Board".to_string(),
-            "Show/Hide Desktop Widget".to_string(),
+        let companion_ghost = if g_trimmed.is_empty() {
+            "Toggle Ghost Mode".to_string()
+        } else {
+            format!("Toggle Ghost Mode ({g_trimmed})")
+        };
+        MenuLabels {
+            show: "Show Ferro Board".to_string(),
+            widget: "Show/Hide Desktop Widget".to_string(),
+            companion: "Show/Hide Ferro Companion".to_string(),
+            companion_sleep: "Companion Sleep / Peek".to_string(),
+            companion_ghost,
             quick_capture,
-            "Quit".to_string(),
-        )
+            quit: "Quit".to_string(),
+        }
     }
 }
 
@@ -42,15 +69,45 @@ pub fn build_tray_menu(
     locale: &str,
     shortcut: &str,
 ) -> tauri::Result<Menu<tauri::Wry>> {
-    let (show_label, widget_label, qc_label, quit_label) = menu_labels(locale, shortcut);
-    let show_item = MenuItem::with_id(app, "tray_show", show_label, true, None::<&str>)?;
-    let widget_item = MenuItem::with_id(app, "tray_widget", widget_label, true, None::<&str>)?;
-    let qc_item = MenuItem::with_id(app, "tray_quick_capture", qc_label, true, None::<&str>)?;
+    let ghost_shortcut = app
+        .try_state::<AppState>()
+        .and_then(|s| s.companion_prefs.read().ok().map(|g| g.ghost_shortcut.clone()))
+        .unwrap_or_else(|| "Alt+Shift+P".to_string());
+    let labels = menu_labels(locale, shortcut, &ghost_shortcut);
+    let show_item = MenuItem::with_id(app, "tray_show", labels.show, true, None::<&str>)?;
+    let companion_item =
+        MenuItem::with_id(app, "tray_companion", labels.companion, true, None::<&str>)?;
+    let companion_sleep_item = MenuItem::with_id(
+        app,
+        "tray_companion_sleep",
+        labels.companion_sleep,
+        true,
+        None::<&str>,
+    )?;
+    let companion_ghost_item = MenuItem::with_id(
+        app,
+        "tray_companion_ghost",
+        labels.companion_ghost,
+        true,
+        None::<&str>,
+    )?;
+    let widget_item = MenuItem::with_id(app, "tray_widget", labels.widget, true, None::<&str>)?;
+    let qc_item =
+        MenuItem::with_id(app, "tray_quick_capture", labels.quick_capture, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let quit_item = MenuItem::with_id(app, "tray_quit", quit_label, true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "tray_quit", labels.quit, true, None::<&str>)?;
     Menu::with_items(
         app,
-        &[&show_item, &widget_item, &qc_item, &separator, &quit_item],
+        &[
+            &show_item,
+            &companion_item,
+            &companion_sleep_item,
+            &companion_ghost_item,
+            &widget_item,
+            &qc_item,
+            &separator,
+            &quit_item,
+        ],
     )
 }
 
@@ -70,6 +127,18 @@ pub fn setup_tray(app: &AppHandle, locale: &str, shortcut: &str) -> tauri::Resul
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "tray_show" => show_main_window(app),
+            "tray_companion" => {
+                let app_clone = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = crate::companion::toggle_companion(&app_clone);
+                });
+            }
+            "tray_companion_sleep" => {
+                let _ = crate::companion::toggle_sleep_mode(app);
+            }
+            "tray_companion_ghost" => {
+                let _ = crate::companion::toggle_ghost_mode(app);
+            }
             "tray_widget" => {
                 let app_clone = app.clone();
                 tauri::async_runtime::spawn(async move {
@@ -82,8 +151,9 @@ pub fn setup_tray(app: &AppHandle, locale: &str, shortcut: &str) -> tauri::Resul
                     state.is_quitting.store(true, Ordering::SeqCst);
                 }
                 crate::shutdown_background_services(app);
-                // Close both main and auxiliary windows cleanly so no background process lingers
+                // Close main and all auxiliary windows cleanly so no background process lingers
                 for label in [
+                    crate::companion::COMPANION_WINDOW_LABEL,
                     crate::widget::WIDGET_WINDOW_LABEL,
                     crate::quick_capture::QUICK_CAPTURE_WINDOW_LABEL,
                     "main",

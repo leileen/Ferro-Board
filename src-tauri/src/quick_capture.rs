@@ -36,51 +36,130 @@ pub fn parse_shortcut(shortcut_str: &str) -> Result<Shortcut, String> {
         .map_err(|err| format!("Invalid shortcut '{trimmed}': {err}"))
 }
 
-pub fn apply_shortcut(app: &AppHandle, enabled: bool, shortcut_str: &str) -> ShortcutStatus {
-    let trimmed = shortcut_str.trim().to_string();
+pub fn sync_global_shortcuts(app: &AppHandle) -> (ShortcutStatus, ShortcutStatus) {
+    let (qc_enabled, qc_str, ghost_str) = app
+        .try_state::<AppState>()
+        .map(|s| {
+            let (qe, qs) = s
+                .settings
+                .read()
+                .map(|g| (g.quick_capture.enabled, g.quick_capture.shortcut.clone()))
+                .unwrap_or((true, "Ctrl+Shift+Space".to_string()));
+            let gs = s
+                .companion_prefs
+                .read()
+                .map(|g| g.ghost_shortcut.clone())
+                .unwrap_or_else(|_| "Alt+Shift+P".to_string());
+            (qe, qs, gs)
+        })
+        .unwrap_or((true, "Ctrl+Shift+Space".to_string(), "Alt+Shift+P".to_string()));
+
     let _ = app.global_shortcut().unregister_all();
 
-    if !enabled || trimmed.is_empty() {
-        let status = ShortcutStatus {
-            enabled,
-            shortcut: trimmed,
+    let mut qc_parsed: Option<Shortcut> = None;
+    let qc_status = if !qc_enabled || qc_str.trim().is_empty() {
+        ShortcutStatus {
+            enabled: qc_enabled,
+            shortcut: qc_str.trim().to_string(),
             registered: false,
             error: None,
-        };
-        update_status(app, &status);
-        return status;
-    }
-
-    let parsed = match parse_shortcut(&trimmed) {
-        Ok(shortcut) => shortcut,
-        Err(err) => {
-            let status = ShortcutStatus {
-                enabled,
-                shortcut: trimmed,
+        }
+    } else {
+        match parse_shortcut(&qc_str) {
+            Ok(sc) => match app.global_shortcut().register(sc) {
+                Ok(()) => {
+                    qc_parsed = Some(sc);
+                    ShortcutStatus {
+                        enabled: true,
+                        shortcut: qc_str.trim().to_string(),
+                        registered: true,
+                        error: None,
+                    }
+                }
+                Err(err) => ShortcutStatus {
+                    enabled: true,
+                    shortcut: qc_str.trim().to_string(),
+                    registered: false,
+                    error: Some(err.to_string()),
+                },
+            },
+            Err(err) => ShortcutStatus {
+                enabled: true,
+                shortcut: qc_str.trim().to_string(),
                 registered: false,
                 error: Some(err),
-            };
-            update_status(app, &status);
-            return status;
+            },
+        }
+    };
+    update_status(app, &qc_status);
+
+    let mut ghost_parsed: Option<Shortcut> = None;
+    let ghost_trimmed = ghost_str.trim().to_string();
+    let ghost_status = if ghost_trimmed.is_empty() {
+        ShortcutStatus {
+            enabled: false,
+            shortcut: ghost_trimmed,
+            registered: false,
+            error: None,
+        }
+    } else {
+        match parse_shortcut(&ghost_trimmed) {
+            Ok(sc) if qc_parsed.as_ref() == Some(&sc) => ShortcutStatus {
+                enabled: true,
+                shortcut: ghost_trimmed,
+                registered: false,
+                error: Some("Conflicts with Quick Capture shortcut.".to_string()),
+            },
+            Ok(sc) => match app.global_shortcut().register(sc) {
+                Ok(()) => {
+                    ghost_parsed = Some(sc);
+                    ShortcutStatus {
+                        enabled: true,
+                        shortcut: ghost_trimmed,
+                        registered: true,
+                        error: None,
+                    }
+                }
+                Err(err) => ShortcutStatus {
+                    enabled: true,
+                    shortcut: ghost_trimmed,
+                    registered: false,
+                    error: Some(err.to_string()),
+                },
+            },
+            Err(err) => ShortcutStatus {
+                enabled: true,
+                shortcut: ghost_trimmed,
+                registered: false,
+                error: Some(err),
+            },
         }
     };
 
-    let status = match app.global_shortcut().register(parsed) {
-        Ok(()) => ShortcutStatus {
-            enabled,
-            shortcut: trimmed,
-            registered: true,
-            error: None,
-        },
-        Err(err) => ShortcutStatus {
-            enabled,
-            shortcut: trimmed,
-            registered: false,
-            error: Some(err.to_string()),
-        },
-    };
-    update_status(app, &status);
-    status
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Ok(mut g) = state.qc_shortcut.lock() {
+            *g = qc_parsed;
+        }
+        if let Ok(mut g) = state.ghost_shortcut.lock() {
+            *g = ghost_parsed;
+        }
+        if let Ok(mut g) = state.ghost_shortcut_status.lock() {
+            *g = ghost_status.clone();
+        }
+    }
+
+    (qc_status, ghost_status)
+}
+
+#[allow(dead_code)]
+pub fn apply_shortcut(app: &AppHandle, enabled: bool, shortcut_str: &str) -> ShortcutStatus {
+    if let Some(state) = app.try_state::<AppState>()
+        && let Ok(mut guard) = state.settings.write()
+    {
+        guard.quick_capture.enabled = enabled;
+        guard.quick_capture.shortcut = shortcut_str.trim().to_string();
+    }
+    sync_global_shortcuts(app).0
 }
 
 pub fn ensure_quick_capture_window(

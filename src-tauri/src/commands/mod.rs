@@ -2,6 +2,7 @@ use ferro_core::CoreError;
 
 pub mod agent_feed;
 pub mod automations;
+pub mod companion;
 pub mod connectors;
 pub mod cycles;
 pub mod git;

@@ -39,11 +39,16 @@ pub fn health_check(state: State<'_, AppState>) -> Result<HealthStatus, String> 
 }
 
 #[tauri::command]
-pub fn import_sample_data(state: State<'_, AppState>) -> Result<ImportSummary, String> {
-    state
+pub fn import_sample_data(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ImportSummary, String> {
+    let summary = state
         .store
         .import_json(SAMPLE_DATA_JSON.to_string(), ImportMode::Merge)
-        .map_err(map_err)
+        .map_err(map_err)?;
+    crate::util::emit_state_changed(&app, &state.store, "main", "sample_data_imported");
+    Ok(summary)
 }
 
 #[tauri::command]
@@ -79,11 +84,7 @@ pub fn save_app_settings(
     };
 
     if shortcut_changed {
-        let _ = quick_capture::apply_shortcut(
-            &app,
-            settings.quick_capture.enabled,
-            &settings.quick_capture.shortcut,
-        );
+        quick_capture::sync_global_shortcuts(&app);
     }
 
     if tray_changed {

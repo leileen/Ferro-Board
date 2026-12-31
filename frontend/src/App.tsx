@@ -22,18 +22,27 @@ import type { SmartTaskParseResult } from '@/lib/smartTaskParser';
 import * as api from '@/lib/tauri';
 import {
   broadcastFocusState,
+  broadcastTimerSync,
   createTaskFromTemplate,
   listTaskTemplates,
   moveTask,
   onAutomationExecuted,
+  onCompanionOpenDailyReview,
+  onCompanionOpenSettings,
+  onCompanionPrefsChanged,
+  onCompanionRequestTimerSync,
+  onCompanionVisibilityChanged,
   onDbChanged,
   onFocusSync,
   onRecurrenceSpawned,
   onStateChanged,
+  onTimerSync,
   sendDesktopNotification,
+  showCompanion,
   undoRecurringSpawn,
 } from '@/lib/tauri';
-import type { TaskTemplate } from '@/lib/types';
+import type { TaskTemplate, TimerSyncPayload } from '@/lib/types';
+import { useCompanionStore } from '@/stores/useCompanionStore';
 import { useFocusStore } from '@/stores/useFocusStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
@@ -81,10 +90,12 @@ function AppShell() {
   const onboardingCompleted = useSettingsStore((s) => s.onboardingCompleted);
   const autoCheckUpdates = useSettingsStore((s) => s.updater.autoCheckOnLaunch);
   const hydrateSettings = useSettingsStore((s) => s.hydrate);
+  const hydrateCompanion = useCompanionStore((s) => s.hydrate);
   const focusStatus = useFocusStore((s) => s.status);
   const onboardingCheckedRef = useRef(false);
   const updaterCheckedRef = useRef(false);
   const applyingRemoteFocusRef = useRef(false);
+  const companionVisibleRef = useRef(false);
 
   const [isCompact, setIsCompact] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < COMPACT_BREAKPOINT,
@@ -109,8 +120,9 @@ function AppShell() {
 
   useEffect(() => {
     void hydrateSettings();
+    void hydrateCompanion();
     void bootstrap();
-  }, [hydrateSettings, bootstrap]);
+  }, [hydrateSettings, hydrateCompanion, bootstrap]);
 
   // First-run onboarding check (runs once after settings & DB finish loading)
   useEffect(() => {
@@ -140,14 +152,34 @@ function AppShell() {
     return () => window.clearTimeout(timer);
   }, [isLoading, settingsHydrated, autoCheckUpdates]);
 
-  // Global Pomodoro / Focus Mode ticker
+  // Global Pomodoro / Focus Mode ticker (single-source audio + deduped notifications)
   useEffect(() => {
     if (focusStatus !== 'running') return;
     const interval = window.setInterval(() => {
       const event = useFocusStore.getState().tick();
       if (!event) return;
       const focusState = useFocusStore.getState();
+      // Audio chime ALWAYS plays solely from main (never duplicated in companion)
       if (focusState.soundEnabled) playSoftChime();
+      const taskTitle = event.taskId
+        ? useWorkspaceStore.getState().allTasks.find((item) => item.id === event.taskId)?.title ??
+          useWorkspaceStore.getState().tasks.find((item) => item.id === event.taskId)?.title ??
+          null
+        : null;
+      void broadcastTimerSync({
+        source: 'main',
+        reason: event.phase === 'work' ? 'done' : 'break_done',
+        taskId: focusState.taskId,
+        taskTitle,
+        phase: focusState.phase,
+        status: focusState.status,
+        remainingSeconds: focusState.remainingSeconds,
+        elapsedWorkSeconds: focusState.elapsedWorkSeconds,
+        workMinutes: focusState.workMinutes,
+        breakMinutes: focusState.breakMinutes,
+        startedAtMs: focusState.startedAtMs,
+        timestamp: Date.now(),
+      });
       if (event.phase === 'work') {
         if (event.taskId && event.elapsedWorkSeconds > 0) {
           void logTime(
@@ -157,11 +189,14 @@ function AppShell() {
           );
           focusState.recordLogged(event.taskId, event.elapsedWorkSeconds);
         }
-        void sendDesktopNotification(
-          t('focus.notificationWorkDoneTitle'),
-          t('focus.notificationWorkDoneBody'),
-        );
-      } else {
+        // Only send OS toast when desktop companion isn't already showing visual notification
+        if (!companionVisibleRef.current) {
+          void sendDesktopNotification(
+            t('focus.notificationWorkDoneTitle'),
+            t('focus.notificationWorkDoneBody'),
+          );
+        }
+      } else if (!companionVisibleRef.current) {
         void sendDesktopNotification(
           t('focus.notificationBreakDoneTitle'),
           t('focus.notificationBreakDoneBody'),
@@ -178,6 +213,81 @@ function AppShell() {
     let unlistenState: (() => void) | undefined;
     let unlistenFocus: (() => void) | undefined;
     let unsubFocusStore: (() => void) | undefined;
+    let unlistenCompPrefs: (() => void) | undefined;
+    let unlistenCompVis: (() => void) | undefined;
+    let unlistenTimerSync: (() => void) | undefined;
+    let unlistenReqTimer: (() => void) | undefined;
+    let unlistenCompReview: (() => void) | undefined;
+    let unlistenCompSettings: (() => void) | undefined;
+
+    const emitCurrentTimer = (reason: TimerSyncPayload['reason']) => {
+      const state = useFocusStore.getState();
+      const ws = useWorkspaceStore.getState();
+      const taskTitle = state.taskId
+        ? ws.allTasks.find((item) => item.id === state.taskId)?.title ??
+          ws.tasks.find((item) => item.id === state.taskId)?.title ??
+          null
+        : null;
+      void broadcastTimerSync({
+        source: 'main',
+        reason,
+        taskId: state.taskId,
+        taskTitle,
+        phase: state.phase,
+        status: state.status,
+        remainingSeconds: state.remainingSeconds,
+        elapsedWorkSeconds: state.elapsedWorkSeconds,
+        workMinutes: state.workMinutes,
+        breakMinutes: state.breakMinutes,
+        startedAtMs: state.startedAtMs,
+        timestamp: Date.now(),
+      });
+    };
+
+    void onCompanionPrefsChanged((prefs) => {
+      useCompanionStore.getState().applyExternalPrefs(prefs);
+    }).then((fn) => {
+      unlistenCompPrefs = fn;
+    });
+    void onCompanionVisibilityChanged((visible) => {
+      companionVisibleRef.current = visible;
+      useCompanionStore.getState().setDesktopVisible(visible);
+    }).then((fn) => {
+      unlistenCompVis = fn;
+    });
+    void onCompanionRequestTimerSync(() => {
+      emitCurrentTimer('sync');
+    }).then((fn) => {
+      unlistenReqTimer = fn;
+    });
+    void onCompanionOpenDailyReview(() => {
+      openOverlay({ kind: 'daily-review' });
+    }).then((fn) => {
+      unlistenCompReview = fn;
+    });
+    void onCompanionOpenSettings((tab) => {
+      openOverlay({ kind: 'settings', tab: tab || 'companion' });
+    }).then((fn) => {
+      unlistenCompSettings = fn;
+    });
+    void onTimerSync((payload) => {
+      if (payload.source === 'main') return;
+      applyingRemoteFocusRef.current = true;
+      useFocusStore.setState({
+        taskId: payload.taskId,
+        phase: payload.phase,
+        status: payload.status,
+        remainingSeconds: payload.remainingSeconds,
+        elapsedWorkSeconds: payload.elapsedWorkSeconds,
+        workMinutes: payload.workMinutes,
+        breakMinutes: payload.breakMinutes,
+        startedAtMs: payload.startedAtMs,
+        lastSyncReason: payload.reason,
+      });
+      applyingRemoteFocusRef.current = false;
+    }).then((fn) => {
+      unlistenTimerSync = fn;
+    });
 
     void onDbChanged((payload) => {
       void handleExternalDbChange(payload.dataVersion);
@@ -201,6 +311,7 @@ function AppShell() {
         remainingSeconds: payload.remainingSeconds,
         workMinutes: payload.workMinutes,
         breakMinutes: payload.breakMinutes,
+        startedAtMs: payload.status === 'running' ? Date.now() : null,
       });
       applyingRemoteFocusRef.current = false;
     }).then((fn) => {
@@ -208,22 +319,35 @@ function AppShell() {
     });
     unsubFocusStore = useFocusStore.subscribe((state, prev) => {
       if (applyingRemoteFocusRef.current) return;
-      if (
+      const discreteChange =
         state.status !== prev.status ||
         state.phase !== prev.phase ||
         state.taskId !== prev.taskId ||
-        state.remainingSeconds !== prev.remainingSeconds
-      ) {
-        void broadcastFocusState({
-          source: 'main',
-          taskId: state.taskId,
-          phase: state.phase,
-          status: state.status,
-          remainingSeconds: state.remainingSeconds,
-          workMinutes: state.workMinutes,
-          breakMinutes: state.breakMinutes,
-          timestamp: Date.now(),
-        });
+        state.workMinutes !== prev.workMinutes ||
+        state.breakMinutes !== prev.breakMinutes ||
+        Math.abs(state.remainingSeconds - prev.remainingSeconds) > 2;
+      if (!discreteChange) return;
+
+      const reason =
+        (state.lastSyncReason as TimerSyncPayload['reason']) || 'sync';
+      emitCurrentTimer(reason);
+      void broadcastFocusState({
+        source: 'main',
+        taskId: state.taskId,
+        phase: state.phase,
+        status: state.status,
+        remainingSeconds: state.remainingSeconds,
+        workMinutes: state.workMinutes,
+        breakMinutes: state.breakMinutes,
+        timestamp: Date.now(),
+      });
+
+      // Auto-pop Desktop Companion when Focus transitions to running
+      if (state.status === 'running' && prev.status !== 'running') {
+        const comp = useCompanionStore.getState().prefs;
+        if (comp.enabled && comp.autoPopOnFocus && comp.desktopMode !== 'widget') {
+          void showCompanion();
+        }
       }
     });
     void onRecurrenceSpawned((payload) => {
@@ -274,8 +398,14 @@ function AppShell() {
       unlistenState?.();
       unlistenFocus?.();
       unsubFocusStore?.();
+      unlistenCompPrefs?.();
+      unlistenCompVis?.();
+      unlistenTimerSync?.();
+      unlistenReqTimer?.();
+      unlistenCompReview?.();
+      unlistenCompSettings?.();
     };
-  }, [handleExternalDbChange, refreshActiveProject, t]);
+  }, [handleExternalDbChange, openOverlay, refreshActiveProject, t]);
 
   useEffect(() => {
     const onResize = () => {

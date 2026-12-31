@@ -23,17 +23,25 @@ const isWidget =
   (window.__FERRO_WINDOW__ === 'widget' ||
     window.location.search.includes('mode=widget'));
 
+const isCompanion =
+  typeof window !== 'undefined' &&
+  (window.__FERRO_WINDOW__ === 'companion' ||
+    window.location.search.includes('mode=companion'));
+
 const App = lazy(() => import('./App'));
 const QuickCaptureApp = lazy(
   () => import('./features/quick-capture/QuickCaptureApp'),
 );
 const WidgetApp = lazy(() => import('./widget/WidgetApp'));
+const CompanionApp = lazy(() => import('./companion/CompanionApp'));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <Suspense fallback={null}>
-        {isWidget ? (
+        {isCompanion ? (
+          <CompanionApp />
+        ) : isWidget ? (
           <WidgetApp />
         ) : isQuickCapture ? (
           <QuickCaptureApp />

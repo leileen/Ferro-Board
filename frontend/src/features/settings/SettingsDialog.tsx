@@ -54,6 +54,7 @@ import { useUpdaterStore } from '@/stores/useUpdaterStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { AutomationsSettingsPanel } from '../automations/AutomationsSettingsPanel';
+import { CompanionSettingsPanel } from '../companion/CompanionSettingsPanel';
 import { ConnectorsPanel } from '../connectors/ConnectorsPanel';
 import { SyncSettingsPanel } from '../sync/SyncSettingsPanel';
 import { LocalAiSettingsPanel } from '../mcp-hub/LocalAiSettingsPanel';
@@ -403,6 +404,19 @@ export function SettingsDialog() {
               )
                 setTab('templates');
               else if (
+                q.includes('companion') ||
+                q.includes('pet') ||
+                q.includes('orb') ||
+                q.includes('bot') ||
+                q.includes('cat') ||
+                q.includes('persona') ||
+                q.includes('ghost') ||
+                q.includes('peek') ||
+                q.includes('trợ lý') ||
+                q.includes('bóng ma')
+              )
+                setTab('companion');
+              else if (
                 q.includes('board') ||
                 q.includes('backlog') ||
                 q.includes('density')
@@ -439,6 +453,7 @@ export function SettingsDialog() {
             </TabsTrigger>
             <TabsTrigger value="cli">{t('settings.tab.cli')}</TabsTrigger>
             <TabsTrigger value="local-ai">{t('settings.tab.localAi')}</TabsTrigger>
+            <TabsTrigger value="companion">{t('settings.tab.companion')}</TabsTrigger>
             <TabsTrigger value="templates">{t('settings.tab.templates')}</TabsTrigger>
             <TabsTrigger value="automations">{t('settings.tab.automations')}</TabsTrigger>
             <TabsTrigger value="sync">{t('settings.tab.sync')}</TabsTrigger>
@@ -1568,6 +1583,11 @@ export function SettingsDialog() {
             {/* Templates */}
             <TabsContent value="templates" className="mt-0 flex flex-col gap-3">
               <TemplatesSettingsPanel onStatus={setStatusMsg} />
+            </TabsContent>
+
+            {/* Companion (Desktop Pet) */}
+            <TabsContent value="companion" className="mt-0 flex flex-col gap-3">
+              <CompanionSettingsPanel />
             </TabsContent>
 
             {/* Automations */}

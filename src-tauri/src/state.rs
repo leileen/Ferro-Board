@@ -7,17 +7,25 @@ use std::time::Instant;
 use ferro_core::ProjectStore;
 use ferro_core::connector::app::ConnectorHub;
 
+use crate::companion::{self, CompanionPrefs};
 use crate::quick_capture::ShortcutStatus;
 use crate::settings::{self, AppSettings};
+use tauri_plugin_global_shortcut::Shortcut;
 
 pub struct AppState {
     pub store: Arc<ProjectStore>,
     pub connectors: Arc<ConnectorHub>,
     pub db_path: PathBuf,
     pub settings: Arc<RwLock<AppSettings>>,
+    pub companion_prefs: Arc<RwLock<CompanionPrefs>>,
+    pub companion_ready: Arc<AtomicBool>,
+    pub companion_pending_show: Arc<AtomicBool>,
     pub is_quitting: Arc<AtomicBool>,
     pub is_syncing: Arc<AtomicBool>,
     pub shortcut_status: Arc<Mutex<ShortcutStatus>>,
+    pub ghost_shortcut_status: Arc<Mutex<ShortcutStatus>>,
+    pub qc_shortcut: Arc<Mutex<Option<Shortcut>>>,
+    pub ghost_shortcut: Arc<Mutex<Option<Shortcut>>>,
     pub quick_capture_last_shown: Arc<Mutex<Option<Instant>>>,
     pub pending_hard_deletes: Arc<Mutex<HashSet<String>>>,
 }
@@ -43,9 +51,21 @@ impl AppState {
             .map(|loaded| loaded.settings)
             .unwrap_or_default();
 
+        let companion_prefs_path = db_path
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."))
+            .join("companion-prefs.json");
+        let initial_companion_prefs = companion::load_prefs(&companion_prefs_path);
+
         let initial_shortcut_status = ShortcutStatus {
             enabled: initial_settings.quick_capture.enabled,
             shortcut: initial_settings.quick_capture.shortcut.clone(),
+            registered: false,
+            error: None,
+        };
+        let initial_ghost_status = ShortcutStatus {
+            enabled: true,
+            shortcut: initial_companion_prefs.ghost_shortcut.clone(),
             registered: false,
             error: None,
         };
@@ -55,9 +75,15 @@ impl AppState {
             connectors,
             db_path,
             settings: Arc::new(RwLock::new(initial_settings)),
+            companion_prefs: Arc::new(RwLock::new(initial_companion_prefs)),
+            companion_ready: Arc::new(AtomicBool::new(false)),
+            companion_pending_show: Arc::new(AtomicBool::new(false)),
             is_quitting: Arc::new(AtomicBool::new(false)),
             is_syncing: Arc::new(AtomicBool::new(false)),
             shortcut_status: Arc::new(Mutex::new(initial_shortcut_status)),
+            ghost_shortcut_status: Arc::new(Mutex::new(initial_ghost_status)),
+            qc_shortcut: Arc::new(Mutex::new(None)),
+            ghost_shortcut: Arc::new(Mutex::new(None)),
             quick_capture_last_shown: Arc::new(Mutex::new(None)),
             pending_hard_deletes: Arc::new(Mutex::new(HashSet::new())),
         })
@@ -108,6 +134,10 @@ impl AppState {
 
     pub fn saved_views_path(&self) -> PathBuf {
         self.data_dir().join("saved-views.json")
+    }
+
+    pub fn companion_prefs_path(&self) -> PathBuf {
+        self.data_dir().join("companion-prefs.json")
     }
 }
 

@@ -7,6 +7,7 @@ use tauri_plugin_global_shortcut::ShortcutState;
 mod automation;
 mod backup;
 mod commands;
+mod companion;
 mod notifications;
 mod platform;
 mod quick_capture;
@@ -68,9 +69,17 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state == ShortcutState::Pressed {
-                        quick_capture::toggle_quick_capture(app);
+                        let is_ghost = app
+                            .try_state::<AppState>()
+                            .and_then(|s| s.ghost_shortcut.lock().ok().and_then(|g| *g))
+                            .is_some_and(|sc| sc == *shortcut);
+                        if is_ghost {
+                            let _ = companion::toggle_ghost_mode(app);
+                        } else {
+                            quick_capture::toggle_quick_capture(app);
+                        }
                     }
                 })
                 .build(),
@@ -104,13 +113,10 @@ pub fn run() {
                 &initial_settings.quick_capture.shortcut,
             )?;
 
-            let _ = quick_capture::apply_shortcut(
-                app.handle(),
-                initial_settings.quick_capture.enabled,
-                &initial_settings.quick_capture.shortcut,
-            );
+            let _ = quick_capture::sync_global_shortcuts(app.handle());
 
             let _ = quick_capture::ensure_quick_capture_window(app.handle(), false);
+            let _ = companion::ensure_companion_window(app.handle());
 
             if initial_settings.widget.open_on_startup {
                 let _ = widget::ensure_widget_window(app.handle(), true);
@@ -147,6 +153,20 @@ pub fn run() {
         .on_window_event(move |window, event| {
             let label = window.label();
             let app_handle = window.app_handle();
+
+            if label == companion::COMPANION_WINDOW_LABEL {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    let is_quitting = app_handle
+                        .try_state::<AppState>()
+                        .map(|s| s.is_quitting.load(Ordering::SeqCst))
+                        .unwrap_or(false);
+                    if !is_quitting {
+                        api.prevent_close();
+                        companion::hide_companion(app_handle);
+                    }
+                }
+                return;
+            }
 
             if label == widget::WIDGET_WINDOW_LABEL {
                 match event {
@@ -208,6 +228,19 @@ pub fn run() {
                             if !is_quitting && minimize_to_tray {
                                 api.prevent_close();
                                 let _ = window.hide();
+                            } else if !minimize_to_tray {
+                                state.is_quitting.store(true, Ordering::SeqCst);
+                                shutdown_background_services(app_handle);
+                                for aux in [
+                                    companion::COMPANION_WINDOW_LABEL,
+                                    widget::WIDGET_WINDOW_LABEL,
+                                    quick_capture::QUICK_CAPTURE_WINDOW_LABEL,
+                                ] {
+                                    if let Some(win) = app_handle.get_webview_window(aux) {
+                                        let _ = win.destroy();
+                                    }
+                                }
+                                app_handle.exit(0);
                             }
                         }
                     }
@@ -408,6 +441,25 @@ pub fn run() {
             commands::widget::set_widget_always_on_top,
             commands::widget::broadcast_state_change,
             commands::widget::broadcast_focus_state,
+            // v0.1.9: Ferro Companion (Desktop Pet)
+            commands::companion::get_companion_prefs,
+            commands::companion::save_companion_prefs,
+            commands::companion::get_companion_status,
+            commands::companion::companion_mark_ready,
+            commands::companion::show_companion,
+            commands::companion::hide_companion,
+            commands::companion::toggle_companion,
+            commands::companion::toggle_companion_sleep,
+            commands::companion::toggle_companion_ghost,
+            commands::companion::set_companion_ignore_cursor,
+            commands::companion::snap_companion_to_corner,
+            commands::companion::snap_companion_nearest_corner,
+            commands::companion::resize_companion_anchored,
+            commands::companion::broadcast_timer_sync,
+            commands::companion::request_timer_sync,
+            commands::companion::companion_open_daily_review,
+            commands::companion::companion_open_settings,
+            commands::companion::ai_companion_briefing,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Ferro Board");

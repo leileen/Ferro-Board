@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.8-5856D6?logo=github&logoColor=white" alt="Latest Release v0.1.8" /></a>
+  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.9-5856D6?logo=github&logoColor=white" alt="Latest Release v0.1.9" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.91%2B-000000?logo=rust&logoColor=white" alt="Rust 1.91+" /></a>
   <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white" alt="Tauri v2" /></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=0A0A0A" alt="React 19" /></a>
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="#download-latest--tải-bản-mới-nhất-v018"><strong>⬇ Download v0.1.8</strong></a> ·
+  <a href="#download-latest--tải-bản-mới-nhất-v019"><strong>⬇ Download v0.1.9</strong></a> ·
   <a href="#visual-showcase--hình-ảnh-giao-diện"><strong>Screenshots</strong></a> ·
   <a href="#english"><strong>English</strong></a> ·
   <a href="#tiếng-việt"><strong>Tiếng Việt</strong></a> ·
@@ -30,19 +30,20 @@
 
 ---
 
-## Download Latest / Tải bản mới nhất (`v0.1.8`)
+## Download Latest / Tải bản mới nhất (`v0.1.9`)
 
-> **Latest Release:** [`v0.1.8`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.8) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime
+> **Latest Release:** [`v0.1.9`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.9) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime
 
 | File | Size | Description / Mô tả | Direct Link |
 | :--- | ---: | :--- | :---: |
-| **`Ferro-Board_0.1.8_x64-setup.exe`** | 4.95 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.8/Ferro-Board_0.1.8_x64-setup.exe) |
-| **`Ferro-Board_0.1.8_x64_en-US.msi`** | 6.63 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.8/Ferro-Board_0.1.8_x64_en-US.msi) |
-| **`ferroboard_0.1.8_x64.exe`** | 3.80 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.8/ferroboard_0.1.8_x64.exe) |
-| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.8/SHA256SUMS.txt) |
+| **`Ferro-Board_0.1.9_x64-setup.exe`** | 5.03 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.9/Ferro-Board_0.1.9_x64-setup.exe) |
+| **`Ferro-Board_0.1.9_x64_en-US.msi`** | 6.72 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.9/Ferro-Board_0.1.9_x64_en-US.msi) |
+| **`ferroboard_0.1.9_x64.exe`** | 3.80 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.9/ferroboard_0.1.9_x64.exe) |
+| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.9/SHA256SUMS.txt) |
 
 **Release History / Lịch sử phiên bản:**
-[`v0.1.8` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.8) ·
+[`v0.1.9` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.9) ·
+[`v0.1.8`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.8) ·
 [`v0.1.7`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.7) ·
 [`v0.1.6`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.6) ·
 [`v0.1.5`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.5) ·
@@ -58,6 +59,10 @@
 
 Switch instantaneously between **Material 3 Expressive** (borderless tonal surfaces, bold rounded geometry) and **Liquid Glass** (ambient mesh backdrop, translucent floating glass islands, specular rims) in both Light and Dark modes.  
 Chuyển đổi tức thì giữa **Material 3 Expressive** và **Liquid Glass** ở cả chế độ **Sáng** và **Tối**.
+
+| Ferro Companion — Liquid Glass Dark | Ferro Companion — M3 Expressive Light |
+| :---: | :---: |
+| ![Ferro Companion Liquid Glass Dark](docs/screenshots/companion-settings-glass-dark.png) | ![Ferro Companion M3 Expressive Light](docs/screenshots/companion-settings-m3-light.png) |
 
 | Home Bento Command Center — Liquid Glass Dark | Home Bento Command Center — M3 Expressive Light |
 | :---: | :---: |
@@ -93,6 +98,14 @@ Chuyển đổi tức thì giữa **Material 3 Expressive** và **Liquid Glass**
   - **Pomodoro / Focus Mode (`F`):** Distraction-free timer overlay (`25/5`, `50/10`, Custom), subtasks checklist, offline Web Audio chime, and automatic time logging.
   - **Multi-Select Bulk Action Bar** (`Ctrl/Cmd+Click`, `Shift+Click`) and **Keyboard-First Navigation** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
   - **Global Quick Capture (`Ctrl+Shift+Space`)**, **System Tray** background mode, and **Desktop Notifications** (due dates & long-running timers).
+
+- **What's New in `v0.1.9`**
+  - **Ferro Companion (Desktop Pet) — 3 Procedural SVG Skins:** `Ferro Orb` (refractive droplet in **Liquid Glass** / morphing circle → squircle → 8-petal flower in **M3 Expressive**), `Ferro Bot` (rounded chassis + glowing LED visor + MCP antenna), and `Ferro Cat` (minimalist vector cat with wagging tail & ear twitch). Automatically adapts to Accent Color and all 4 theme combinations (`Liquid Glass` / `M3 Expressive` × `Light` / `Dark`).
+  - **8 Expressive States & Props:** `Idle` (60fps RAF eye-tracking paused when `document.hidden` / `prefers-reduced-motion`), `Focus` (headphones + SVG progress ring + ticking Focus Pill), `Break` (steaming coffee mug), `Overdue` (sweat drop + worried brows), `Done` (celebration bounce & sparkles), `MCP Active` (dashed orbit ring + lightning badge), `Sleep / Peek` (tucked to bottom edge with `Zz`), and `Ghost Mode` (30% opacity click-through).
+  - **Dual Mode (In-App & Always-on-Top Desktop):** Docks cleanly at bottom-left of `<main>` inside the app with Daily Briefing & after-17:30 Daily Review nudge, and auto-pops a transparent `alwaysOnTop` `companion` window on Pomodoro start (hiding the in-app copy automatically so two pets never appear together). Drag-to-snap magnetically across 4 screen corners with exact Physical/Logical DPI scaling & `work_area` taskbar exclusion.
+  - **2-Tier Dialogue Brain:** 100% offline **Contextual Rule Engine** (3 personas: `Zen`, `Friendly`, `Coach` × 8 states × EN/VI, milestone nudges at 50%/25m/45m/60m/90m) plus optional **Local AI Briefing** (reusing Ollama / LM Studio with strict 5s timeout & automatic offline fallback).
+  - **5 Windows / Tauri v2 Guardrails:** Snug anchored dynamic resize (`resize_companion_anchored` with 0px drift on 125% DPI) & Ghost Mode exit via Global Shortcut (`Alt+Shift+P`), System Tray, and Settings; zero WebView2 white flash (`visible: false`, inline transparent bootstrap, shown only after 2 `requestAnimationFrame` via `companion_mark_ready`); multi-monitor & unplugged-display safety clamp; single-source audio chime in `main` & deduped notifications; full `capabilities` + clean shutdown on Quit.
+  - **Settings → Companion & System Tray:** Live preview across all 8 states, visual skin/persona selectors, Ghost Mode shortcut editor, Floating Widget coexistence (`Pet only` / `Widget only` / `Both`), and Tray shortcuts for Show/Hide, Sleep/Peek, and Ghost Mode.
 
 - **What's New in `v0.1.8`**
   - **Home Bento Command Center (2-Column `65% / 35%`):** Redesigned Home screen eliminating the "overdue wall", box-in-box borders, and dead whitespace. Powered by CSS container queries (`@container home-bento`), automatically collapsing to 1 column below `1040px` (including **Split View**).
@@ -223,6 +236,14 @@ Ferro Board builds its Rust domain core (`crates/ferro-core`) upon **[OpenBoard]
   - **Chế độ Tập trung / Pomodoro (`F`):** Hẹn giờ toàn màn hình (`25/5`, `50/10`, tùy chỉnh), checklist subtask, chuông Web Audio ngoại tuyến 100%, và tự động ghi thời gian.
   - **Chọn nhiều & Thanh thao tác hàng loạt** (`Ctrl/Cmd+Click`, `Shift+Click`) cùng **Điều hướng bàn phím** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
   - **Thêm nhanh toàn cục (`Ctrl+Shift+Space`)**, **Khay hệ thống (System Tray)**, và **Thông báo Desktop** (nhắc hạn & nhắc timer chạy lâu).
+
+- **Điểm mới trên `v0.1.9`**
+  - **Ferro Companion (Desktop Pet) — 3 biến thể Procedural SVG:** `Ferro Orb` (giọt thủy tinh lỏng ở **Liquid Glass** / biến hình tròn → bo vuông → bông hoa 8 cánh ở **M3 Expressive**), `Ferro Bot` (khung máy bo tròn + visor LED + ăng-ten MCP), và `Ferro Cat` (mèo vector tối giản vẫy đuôi & giật tai). Tự ăn theo Accent Color và trọn bộ 4 chế độ (`Liquid Glass` / `M3 Expressive` × `Light` / `Dark`).
+  - **8 trạng thái & đạo cụ đầy đủ:** `Idle` (liếc mắt theo chuột 60fps bằng RAF, tự tạm dừng khi `document.hidden` / `prefers-reduced-motion`), `Focus` (tai nghe + vòng tiến độ SVG + Focus Pill), `Break` (ly cà phê bốc khói), `Overdue` (giọt mồ hôi + mắt lo lắng), `Done` (bật nhảy & lấp lánh), `MCP Active` (hào quang nét đứt + tia sét), `Sleep / Peek` (thụt sát mép dưới + `Zz`), và `Ghost Mode` (mờ 30% bấm xuyên qua).
+  - **2 chế độ hoạt động:** Đậu gọn góc dưới trái vùng nội dung `<main>` trong app (bong bóng điểm tin & nhắc Tổng kết ngày sau `17:30`) và tự động bật cửa sổ trong suốt `alwaysOnTop` (`companion`) khi chạy Focus (tự ẩn bản trong app để không bao giờ hiện 2 con pet cùng lúc). Kéo thả hít nam châm 4 góc, chuẩn DPI Scaling & `work_area` (không chìm dưới Taskbar).
+  - **Bộ não lời thoại 2 tầng:** **Contextual Rule Engine** 100% offline (3 tính cách `Zen`, `Đồng hành`, `Coach` × 8 trạng thái × Việt/Anh, milestone nudges 50%/25p/45p/60p/90p) kèm tùy chọn **Local AI Briefing** (Ollama / LM Studio, timeout cứng 5s và tự fallback về rule offline).
+  - **Khóa chặt 5 chốt chặn Windows / Tauri v2:** Cửa sổ ôm khít & `resize_companion_anchored` (0 px lệch tại 125% DPI) + thoát Ghost Mode qua Global Shortcut (`Alt+Shift+P`), System Tray & Settings; chặn nháy nền trắng WebView2 (`visible: false`, chỉ hiện sau 2 `requestAnimationFrame` qua `companion_mark_ready`); kẹp tọa độ đa màn hình & fallback khi rút màn hình rời; âm thanh chuông phát duy nhất ở `main` & khử trùng thông báo; đầy đủ `capabilities` và dọn sạch tiến trình khi thoát.
+  - **Cài đặt → Trợ lý Pet & System Tray:** Khung xem trước trực tiếp 8 trạng thái, chọn 3 skin / 3 persona, chỉnh phím tắt Ghost Mode, phối hợp **Floating Widget** (`Chỉ dùng Pet` / `Chỉ dùng Widget` / `Dùng cả hai`) và thao tác nhanh ngay trên System Tray.
 
 - **Điểm mới trên `v0.1.8`**
   - **Home Bento Command Center (2 cột `65% / 35%`):** Thiết kế lại toàn diện màn hình **Home**, triệt tiêu "bức tường Overdue", lỗi viền lồng viền (box-in-box) và khoảng trống thừa. Dùng CSS Container Queries (`@container home-bento`), tự động gộp về **1 cột** khi bề rộng `< 1040px` (kể cả khi bật **Split View**).

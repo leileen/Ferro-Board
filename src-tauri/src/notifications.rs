@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use chrono::{Local, NaiveDate};
 use ferro_core::{ProjectStore, TaskStatus};
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::settings::{AppSettings, NotificationSettings};
@@ -295,10 +295,25 @@ pub fn spawn_notification_scheduler(
                 );
 
                 for notice in notices {
+                    let has_timer = notice
+                        .keys
+                        .iter()
+                        .any(|(_, k, _)| *k == ReminderKind::LongTimer);
                     for key in notice.keys {
                         sent.insert(key);
                     }
-                    let _ = send_notification(&app_handle, &notice.title, &notice.body);
+                    if crate::companion::is_companion_visible(&app_handle) {
+                        let _ = app_handle.emit(
+                            "companion:nudge",
+                            crate::companion::CompanionNudgeEvent {
+                                title: notice.title,
+                                body: notice.body,
+                                kind: if has_timer { "timer" } else { "overdue" }.to_string(),
+                            },
+                        );
+                    } else {
+                        let _ = send_notification(&app_handle, &notice.title, &notice.body);
+                    }
                 }
 
                 if !sleep_interruptible(&stop_flag, CHECK_INTERVAL) {

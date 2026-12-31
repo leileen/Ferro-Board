@@ -899,6 +899,94 @@ export interface FocusSyncPayload {
 
 export type SavedViewDuePreset = 'all' | 'today' | 'overdue' | 'next_7_days' | 'none';
 
+// ── v0.1.9: Ferro Companion (Desktop Pet) ───────────────────────────────────
+
+export type CompanionSkin = 'orb' | 'bot' | 'cat';
+export type CompanionPersona = 'zen' | 'friendly' | 'coach';
+export type CompanionCorner = 'tl' | 'tr' | 'bl' | 'br';
+export type CompanionDesktopMode = 'pet' | 'widget' | 'both';
+export type CompanionTimerDisplay = 'remaining' | 'elapsed';
+export type PetState =
+  | 'normal'
+  | 'focus'
+  | 'break'
+  | 'overdue'
+  | 'celebrate'
+  | 'mcp'
+  | 'sleep'
+  | 'ghost';
+
+export interface CompanionPrefs {
+  enabled: boolean;
+  skin: CompanionSkin;
+  persona: CompanionPersona;
+  autoPopOnFocus: boolean;
+  ghostMode: boolean;
+  ghostShortcut: string;
+  sleepMode: boolean;
+  localAiBriefing: boolean;
+  corner: CompanionCorner;
+  lastPosition: [number, number] | null;
+  desktopMode: CompanionDesktopMode;
+  timerDisplay: CompanionTimerDisplay;
+}
+
+export interface CompanionStatusDto {
+  visible: boolean;
+  ready: boolean;
+  ghostMode: boolean;
+  sleepMode: boolean;
+  corner: CompanionCorner;
+  ghostShortcutStatus: ShortcutStatus;
+}
+
+export type TimerSyncReason =
+  | 'start'
+  | 'pause'
+  | 'resume'
+  | 'plus5'
+  | 'reset'
+  | 'done'
+  | 'break_start'
+  | 'break_done'
+  | 'sync';
+
+export interface TimerSyncPayload {
+  source: string;
+  reason: TimerSyncReason;
+  taskId: string | null;
+  taskTitle: string | null;
+  phase: 'work' | 'break';
+  status: 'idle' | 'running' | 'paused' | 'completed';
+  remainingSeconds: number;
+  elapsedWorkSeconds: number;
+  workMinutes: number;
+  breakMinutes: number;
+  startedAtMs: number | null;
+  timestamp: number;
+}
+
+export interface CompanionBriefingRequest {
+  persona: CompanionPersona;
+  locale: 'en' | 'vi';
+  overdueCount: number;
+  dueTodayCount: number;
+  topTasks: string[];
+  useLocalAi: boolean;
+}
+
+export interface CompanionBriefingResponse {
+  message: string;
+  source: 'local_ai' | 'offline' | 'fallback';
+  error: string | null;
+}
+
+export interface CompanionNudgeEvent {
+  title: string;
+  body: string;
+  kind: 'timer' | 'overdue' | string;
+}
+
 export interface SavedViewFilters {
   search: string;
   priority: Priority | 'all';
