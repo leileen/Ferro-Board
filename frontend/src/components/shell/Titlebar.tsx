@@ -6,6 +6,7 @@ import {
   Minus,
   Moon,
   PanelLeft,
+  PictureInPicture2,
   Search,
   Sparkles,
   Square,
@@ -25,6 +26,7 @@ import {
   listActiveAgentClaims,
   minimizeWindow,
   toggleMaximizeWindow,
+  toggleWidgetWindow,
 } from '@/lib/tauri';
 import type { Project } from '@/lib/types';
 import { useFocusStore } from '@/stores/useFocusStore';
@@ -222,6 +224,18 @@ export function Titlebar({
           >
             <Timer size={14} />
             {focusStatus === 'running' ? <span>{focusClock}</span> : null}
+          </Button>
+        </Tooltip>
+
+        <Tooltip content={t('widget.toggle')}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={() => void toggleWidgetWindow()}
+            aria-label={t('widget.toggle')}
+          >
+            <PictureInPicture2 size={14} />
           </Button>
         </Tooltip>
 

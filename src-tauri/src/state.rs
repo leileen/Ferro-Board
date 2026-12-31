@@ -15,6 +15,7 @@ pub struct AppState {
     pub db_path: PathBuf,
     pub settings: Arc<RwLock<AppSettings>>,
     pub is_quitting: Arc<AtomicBool>,
+    pub is_syncing: Arc<AtomicBool>,
     pub shortcut_status: Arc<Mutex<ShortcutStatus>>,
     pub quick_capture_last_shown: Arc<Mutex<Option<Instant>>>,
 }
@@ -53,6 +54,7 @@ impl AppState {
             db_path,
             settings: Arc::new(RwLock::new(initial_settings)),
             is_quitting: Arc::new(AtomicBool::new(false)),
+            is_syncing: Arc::new(AtomicBool::new(false)),
             shortcut_status: Arc::new(Mutex::new(initial_shortcut_status)),
             quick_capture_last_shown: Arc::new(Mutex::new(None)),
         })
@@ -83,6 +85,22 @@ impl AppState {
 
     pub fn recurrence_path(&self) -> PathBuf {
         self.data_dir().join("recurrence.json")
+    }
+
+    pub fn graph_layout_path(&self) -> PathBuf {
+        self.data_dir().join("graph-layout.json")
+    }
+
+    pub fn automations_path(&self) -> PathBuf {
+        self.data_dir().join("automations.json")
+    }
+
+    pub fn timeblocks_path(&self) -> PathBuf {
+        self.data_dir().join("timeblocks.json")
+    }
+
+    pub fn sync_state_path(&self) -> PathBuf {
+        self.data_dir().join("sync-state.json")
     }
 }
 

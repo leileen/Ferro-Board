@@ -2,7 +2,7 @@ use std::path::Path;
 
 use ferro_core::{ImportMode, ImportSummary};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::commands::map_err;
 use crate::notifications;
@@ -88,6 +88,10 @@ pub fn save_app_settings(
 
     if tray_changed {
         tray::refresh_tray_menu(&app, &settings.locale, &settings.quick_capture.shortcut);
+    }
+
+    if let Some(win) = app.get_webview_window(crate::widget::WIDGET_WINDOW_LABEL) {
+        let _ = win.set_always_on_top(settings.widget.always_on_top);
     }
 
     let _ = app.emit("settings:changed", &settings);

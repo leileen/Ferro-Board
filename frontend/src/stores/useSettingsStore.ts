@@ -21,6 +21,7 @@ import type {
   WallpaperPresetId,
   WallpaperSettings,
   WallpaperSource,
+  WidgetSettings,
 } from '@/lib/types';
 
 const BROWSER_STORAGE_KEY = 'ferro-board.settings.v1';
@@ -79,6 +80,15 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     baseUrl: 'http://127.0.0.1:11434',
     model: 'llama3.2',
     timeoutSecs: 30,
+  },
+  widget: {
+    openOnStartup: false,
+    alwaysOnTop: true,
+    opacityPercent: 92,
+    x: null,
+    y: null,
+    width: 320,
+    height: 420,
   },
 };
 
@@ -178,6 +188,24 @@ function mergeSettings(raw?: Partial<AppSettings> | null): AppSettings {
           ? Math.min(180, Math.max(5, Math.round(raw.localAi.timeoutSecs)))
           : DEFAULT_APP_SETTINGS.localAi.timeoutSecs,
     },
+    widget: {
+      openOnStartup: Boolean(raw.widget?.openOnStartup),
+      alwaysOnTop: raw.widget?.alwaysOnTop ?? DEFAULT_APP_SETTINGS.widget.alwaysOnTop,
+      opacityPercent:
+        typeof raw.widget?.opacityPercent === 'number'
+          ? Math.min(100, Math.max(50, Math.round(raw.widget.opacityPercent)))
+          : DEFAULT_APP_SETTINGS.widget.opacityPercent,
+      x: typeof raw.widget?.x === 'number' ? raw.widget.x : null,
+      y: typeof raw.widget?.y === 'number' ? raw.widget.y : null,
+      width:
+        typeof raw.widget?.width === 'number'
+          ? Math.max(260, Math.round(raw.widget.width))
+          : DEFAULT_APP_SETTINGS.widget.width,
+      height:
+        typeof raw.widget?.height === 'number'
+          ? Math.max(240, Math.round(raw.widget.height))
+          : DEFAULT_APP_SETTINGS.widget.height,
+    },
   };
 }
 
@@ -211,6 +239,7 @@ function extractAppSettings(state: SettingsStore): AppSettings {
     notifications: state.notifications,
     updater: state.updater,
     localAi: state.localAi,
+    widget: state.widget,
   };
 }
 
@@ -280,6 +309,7 @@ interface SettingsStore extends AppSettings {
   setNotificationSettings: (patch: Partial<NotificationSettings>) => void;
   setUpdaterSettings: (patch: Partial<UpdaterSettings>) => void;
   setLocalAiSettings: (patch: Partial<LocalAiSettings>) => void;
+  setWidgetSettings: (patch: Partial<WidgetSettings>) => void;
   refreshShortcutStatus: () => Promise<void>;
   saveNow: () => void;
 }
@@ -582,6 +612,20 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
       },
     }));
     schedulePersist(extractAppSettings(get()), true);
+  },
+
+  setWidgetSettings: (patch) => {
+    set((state) => ({
+      widget: {
+        ...state.widget,
+        ...patch,
+        opacityPercent:
+          patch.opacityPercent !== undefined
+            ? Math.min(100, Math.max(50, Math.round(patch.opacityPercent)))
+            : state.widget.opacityPercent,
+      },
+    }));
+    schedulePersist(extractAppSettings(get()), false);
   },
 
   refreshShortcutStatus: async () => {

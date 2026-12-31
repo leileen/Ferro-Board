@@ -52,7 +52,9 @@ import { useSettingsStore } from '@/stores/useSettingsStore';
 import { useUpdaterStore } from '@/stores/useUpdaterStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
+import { AutomationsSettingsPanel } from '../automations/AutomationsSettingsPanel';
 import { ConnectorsPanel } from '../connectors/ConnectorsPanel';
+import { SyncSettingsPanel } from '../sync/SyncSettingsPanel';
 import { LocalAiSettingsPanel } from '../mcp-hub/LocalAiSettingsPanel';
 import { McpConfigPanel } from '../mcp-hub/McpConfigPanel';
 import { TemplatesSettingsPanel } from '../templates/TemplatesSettingsPanel';
@@ -109,6 +111,8 @@ export function SettingsDialog() {
   );
   const updaterSettings = useSettingsStore((s) => s.updater);
   const setUpdaterSettings = useSettingsStore((s) => s.setUpdaterSettings);
+  const widgetSettings = useSettingsStore((s) => s.widget);
+  const setWidgetSettings = useSettingsStore((s) => s.setWidgetSettings);
 
   const updaterVersion = useUpdaterStore((s) => s.currentVersion);
   const updaterStatus = useUpdaterStore((s) => s.status);
@@ -410,7 +414,7 @@ export function SettingsDialog() {
         ) : null}
 
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="w-full overflow-x-auto">
+          <TabsList className="flex w-full flex-wrap">
             <TabsTrigger value="general">{t('settings.tab.general')}</TabsTrigger>
             <TabsTrigger value="appearance">
               {t('settings.tab.appearance')}
@@ -422,6 +426,8 @@ export function SettingsDialog() {
             <TabsTrigger value="cli">{t('settings.tab.cli')}</TabsTrigger>
             <TabsTrigger value="local-ai">{t('settings.tab.localAi')}</TabsTrigger>
             <TabsTrigger value="templates">{t('settings.tab.templates')}</TabsTrigger>
+            <TabsTrigger value="automations">{t('settings.tab.automations')}</TabsTrigger>
+            <TabsTrigger value="sync">{t('settings.tab.sync')}</TabsTrigger>
             <TabsTrigger value="backups">{t('settings.tab.backups')}</TabsTrigger>
           </TabsList>
 
@@ -898,6 +904,75 @@ export function SettingsDialog() {
                       {t('updater.errorPrefix', { message: updaterError })}
                     </p>
                   ) : null}
+                </div>
+              </Card>
+
+              {/* Floating Desktop Widget */}
+              <Card
+                style={highlightStyle(
+                  isHighlighted('widget floating desktop always on top opacity'),
+                )}
+              >
+                <CardHeader>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <CardTitle>{t('widget.settingsTitle')}</CardTitle>
+                      <CardDescription>{t('widget.settingsDesc')}</CardDescription>
+                    </div>
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      onClick={() => void api.toggleWidgetWindow()}
+                    >
+                      {t('widget.toggle')}
+                    </Button>
+                  </div>
+                </CardHeader>
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="text-xs font-medium" style={{ color: 'var(--fb-on-surface)' }}>
+                      {t('widget.openOnStartup')}
+                    </div>
+                    <Switch
+                      checked={widgetSettings.openOnStartup}
+                      onCheckedChange={(checked) =>
+                        setWidgetSettings({ openOnStartup: checked })
+                      }
+                      aria-label={t('widget.openOnStartup')}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="text-xs font-medium" style={{ color: 'var(--fb-on-surface)' }}>
+                      {t('widget.alwaysOnTop')}
+                    </div>
+                    <Switch
+                      checked={widgetSettings.alwaysOnTop}
+                      onCheckedChange={(checked) => {
+                        setWidgetSettings({ alwaysOnTop: checked });
+                        void api.setWidgetAlwaysOnTop(checked);
+                      }}
+                      aria-label={t('widget.alwaysOnTop')}
+                    />
+                  </div>
+                  <label className="flex flex-col gap-1.5 text-xs">
+                    <span className="flex items-center justify-between" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                      <span>{t('widget.opacity')}</span>
+                      <span className="tabular-nums font-semibold" style={{ color: 'var(--fb-on-surface)' }}>
+                        {widgetSettings.opacityPercent}%
+                      </span>
+                    </span>
+                    <input
+                      type="range"
+                      min={50}
+                      max={100}
+                      step={2}
+                      value={widgetSettings.opacityPercent}
+                      onChange={(e) =>
+                        setWidgetSettings({ opacityPercent: Number(e.target.value) })
+                      }
+                      className="fb-slider"
+                    />
+                  </label>
                 </div>
               </Card>
             </TabsContent>
@@ -1479,6 +1554,16 @@ export function SettingsDialog() {
             {/* Templates */}
             <TabsContent value="templates" className="mt-0 flex flex-col gap-3">
               <TemplatesSettingsPanel onStatus={setStatusMsg} />
+            </TabsContent>
+
+            {/* Automations */}
+            <TabsContent value="automations" className="mt-0 flex flex-col gap-3">
+              <AutomationsSettingsPanel />
+            </TabsContent>
+
+            {/* Zero-Server Sync */}
+            <TabsContent value="sync" className="mt-0 flex flex-col gap-3">
+              <SyncSettingsPanel />
             </TabsContent>
 
             {/* Backups & Data */}

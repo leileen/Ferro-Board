@@ -11,6 +11,9 @@ import type {
   AiSummaryResult,
   AppSettings,
   Attachment,
+  AutomationExecutedEvent,
+  AutomationLogEntry,
+  AutomationRule,
   AutostartStatus,
   BackupEntry,
   CliPathStatus,
@@ -19,6 +22,7 @@ import type {
   ConnectorInfo,
   ConnectorProjectInfo,
   ConnectorProposal,
+  CriticalPathResult,
   Cycle,
   CycleBurndownReport,
   DbChangedPayload,
@@ -28,7 +32,10 @@ import type {
   ExternalImportResult,
   FolderBundleExportResult,
   FolderBundleImportResult,
+  FocusSyncPayload,
   GitCommit,
+  GraphEdge,
+  GraphNode,
   HealthStatus,
   ImportMode,
   ImportSummary,
@@ -43,16 +50,22 @@ import type {
   McpEnvironment,
   McpInstallResult,
   Module,
+  NodePosition,
   Pin,
   PinKind,
+  PlannedVsActualSummary,
   Priority,
   Project,
+  ProjectGraphData,
   RecurrenceFrequency,
   RecurrenceRule,
   RecurringSpawnResult,
   SearchResults,
   ShortcutStatus,
+  StateChangedPayload,
   SwimlaneMoveDto,
+  SyncRunSummary,
+  SyncStatusDto,
   TaskBlockerInfo,
   TaskChange,
   TaskItem,
@@ -61,9 +74,11 @@ import type {
   TaskStatus,
   TaskTemplate,
   TimeAnalyticsReport,
+  TimeBlock,
   TimeEntry,
   UpdaterConfigStatus,
   WallpaperImportResult,
+  WidgetStatusDto,
 } from './types';
 
 export function isTauri(): boolean {
@@ -1157,5 +1172,221 @@ export async function getActivityHeatmap(params?: {
     days: params?.days ?? 180,
     projectId: params?.projectId ?? null,
     utcOffsetMinutes: params?.utcOffsetMinutes ?? getLocalUtcOffsetMinutes(),
+  });
+}
+
+// ── v0.1.5 Stage 1: Spatial Dependency Graph ────────────────────────────────
+
+export async function getProjectGraph(
+  projectId: string,
+): Promise<ProjectGraphData> {
+  if (!isTauri()) {
+    return { nodes: [] as GraphNode[], edges: [] as GraphEdge[] };
+  }
+  return invoke<ProjectGraphData>('get_project_graph', { projectId });
+}
+
+export async function saveGraphLayout(
+  projectId: string,
+  positions: Record<string, NodePosition>,
+): Promise<void> {
+  if (!isTauri()) return;
+  await invoke<void>('save_graph_layout', { projectId, positions });
+}
+
+export async function computeCriticalPath(
+  projectId: string,
+): Promise<CriticalPathResult> {
+  if (!isTauri()) {
+    return { nodeIds: [], edgeIds: [], length: 0 };
+  }
+  return invoke<CriticalPathResult>('compute_critical_path', { projectId });
+}
+
+// ── v0.1.5 Stage 2: Local Workflow Automations ──────────────────────────────
+
+export async function listAutomationRules(): Promise<AutomationRule[]> {
+  if (!isTauri()) return [];
+  return invoke<AutomationRule[]>('list_automation_rules');
+}
+
+export async function upsertAutomationRule(
+  rule: AutomationRule,
+): Promise<AutomationRule> {
+  return invoke<AutomationRule>('upsert_automation_rule', { rule });
+}
+
+export async function deleteAutomationRule(ruleId: string): Promise<void> {
+  return invoke<void>('delete_automation_rule', { ruleId });
+}
+
+export async function toggleAutomationRule(
+  ruleId: string,
+  enabled: boolean,
+): Promise<AutomationRule> {
+  return invoke<AutomationRule>('toggle_automation_rule', { ruleId, enabled });
+}
+
+export async function listAutomationLogs(): Promise<AutomationLogEntry[]> {
+  if (!isTauri()) return [];
+  return invoke<AutomationLogEntry[]>('list_automation_logs');
+}
+
+export async function clearAutomationLogs(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('clear_automation_logs');
+}
+
+export async function onAutomationExecuted(
+  handler: (payload: AutomationExecutedEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<AutomationExecutedEvent>('automation:executed', (event) => {
+    handler(event.payload);
+  });
+}
+
+// ── v0.1.5 Stage 3: Time-Blocking Timeline ──────────────────────────────────
+
+export async function listTimeBlocks(
+  startDate: string,
+  endDate: string,
+): Promise<TimeBlock[]> {
+  if (!isTauri()) return [];
+  return invoke<TimeBlock[]>('list_time_blocks', { startDate, endDate });
+}
+
+export async function upsertTimeBlock(block: TimeBlock): Promise<TimeBlock> {
+  return invoke<TimeBlock>('upsert_time_block', { block });
+}
+
+export async function deleteTimeBlock(id: string): Promise<void> {
+  return invoke<void>('delete_time_block', { id });
+}
+
+export async function getPlannedVsActual(
+  startDate: string,
+  endDate: string,
+  projectId?: string | null,
+): Promise<PlannedVsActualSummary> {
+  if (!isTauri()) {
+    return {
+      startDate,
+      endDate,
+      plannedMinutes: 0,
+      actualMinutes: 0,
+      blockCount: 0,
+      byDate: [],
+    };
+  }
+  return invoke<PlannedVsActualSummary>('get_planned_vs_actual', {
+    startDate,
+    endDate,
+    projectId: projectId ?? null,
+  });
+}
+
+// ── v0.1.5 Stage 4: Zero-Server Sync ────────────────────────────────────────
+
+export async function getSyncStatus(): Promise<SyncStatusDto> {
+  if (!isTauri()) {
+    return {
+      enabled: false,
+      folderPath: null,
+      e2eEnabled: false,
+      hasPassphrase: false,
+      deviceId: 'web-preview',
+      lastSyncedAt: null,
+      lastError: null,
+      peers: [],
+      logs: [],
+    };
+  }
+  return invoke<SyncStatusDto>('get_sync_status');
+}
+
+export async function configureSync(
+  folderPath: string | null,
+  enabled: boolean,
+  e2eEnabled: boolean,
+): Promise<SyncStatusDto> {
+  return invoke<SyncStatusDto>('configure_sync', {
+    folderPath,
+    enabled,
+    e2eEnabled,
+  });
+}
+
+export async function setSyncPassphrase(passphrase: string): Promise<void> {
+  return invoke<void>('set_sync_passphrase', { passphrase });
+}
+
+export async function clearSyncPassphrase(): Promise<void> {
+  return invoke<void>('clear_sync_passphrase');
+}
+
+export async function syncNow(): Promise<SyncRunSummary> {
+  return invoke<SyncRunSummary>('sync_now');
+}
+
+// ── v0.1.5 Stage 5: Floating Desktop Widget ─────────────────────────────────
+
+export async function getWidgetStatus(): Promise<WidgetStatusDto> {
+  if (!isTauri()) {
+    return { visible: false, alwaysOnTop: true, opacityPercent: 92 };
+  }
+  return invoke<WidgetStatusDto>('get_widget_status');
+}
+
+export async function showWidgetWindow(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('show_widget_window');
+}
+
+export async function hideWidgetWindow(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('hide_widget_window');
+}
+
+export async function toggleWidgetWindow(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>('toggle_widget_window');
+}
+
+export async function setWidgetAlwaysOnTop(enabled: boolean): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('set_widget_always_on_top', { enabled });
+}
+
+export async function broadcastStateChange(
+  source: string,
+  reason: string,
+): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('broadcast_state_change', { source, reason });
+}
+
+export async function broadcastFocusState(
+  payload: FocusSyncPayload,
+): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('broadcast_focus_state', { payload });
+}
+
+export async function onStateChanged(
+  handler: (payload: StateChangedPayload) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<StateChangedPayload>('ferro:state-changed', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function onFocusSync(
+  handler: (payload: FocusSyncPayload) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<FocusSyncPayload>('ferro:focus-sync', (event) => {
+    handler(event.payload);
   });
 }

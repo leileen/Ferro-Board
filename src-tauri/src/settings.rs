@@ -244,6 +244,42 @@ impl Default for LocalAiSettings {
     }
 }
 
+fn default_widget_opacity() -> u32 {
+    92
+}
+fn default_widget_width() -> u32 {
+    320
+}
+fn default_widget_height() -> u32 {
+    420
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct WidgetSettings {
+    pub open_on_startup: bool,
+    pub always_on_top: bool,
+    pub opacity_percent: u32,
+    pub x: Option<i32>,
+    pub y: Option<i32>,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Default for WidgetSettings {
+    fn default() -> Self {
+        Self {
+            open_on_startup: false,
+            always_on_top: default_true(),
+            opacity_percent: default_widget_opacity(),
+            x: None,
+            y: None,
+            width: default_widget_width(),
+            height: default_widget_height(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AppSettings {
@@ -262,6 +298,7 @@ pub struct AppSettings {
     pub notifications: NotificationSettings,
     pub updater: UpdaterSettings,
     pub local_ai: LocalAiSettings,
+    pub widget: WidgetSettings,
 }
 
 impl Default for AppSettings {
@@ -282,6 +319,7 @@ impl Default for AppSettings {
             notifications: NotificationSettings::default(),
             updater: UpdaterSettings::default(),
             local_ai: LocalAiSettings::default(),
+            widget: WidgetSettings::default(),
         }
     }
 }
@@ -692,6 +730,28 @@ mod tests {
 
         delete_wallpaper(&wp_dir, &imported2.filename).unwrap();
         assert!(!wp_dir.join(&imported2.filename).exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn v015_widget_settings_round_trip() {
+        let dir = temp_dir("widget-settings");
+        let path = dir.join("settings.json");
+        let mut s = AppSettings::default();
+        assert_eq!(s.widget.width, 320);
+        assert_eq!(s.widget.height, 420);
+        assert!(s.widget.always_on_top);
+        assert!(!s.widget.open_on_startup);
+
+        s.widget.open_on_startup = true;
+        s.widget.opacity_percent = 80;
+        s.widget.x = Some(1200);
+        s.widget.y = Some(64);
+        save_settings(&path, &s).unwrap();
+
+        let loaded = load_settings(&path).unwrap();
+        assert_eq!(loaded.settings.widget, s.widget);
 
         let _ = fs::remove_dir_all(&dir);
     }

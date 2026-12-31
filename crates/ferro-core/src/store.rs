@@ -1560,6 +1560,38 @@ impl ProjectStore {
     }
 
     /// This store's device id.
+    pub fn device_id(&self) -> Result<String, CoreError> {
+        self.device()
+    }
+
+    /// The newest change feed sequence number, 0 when there is none.
+    pub fn latest_change_seq(&self) -> Result<i64, CoreError> {
+        self.latest_change()
+    }
+
+    /// Exports only changes originated by this device after `since`, for zero-server sync.
+    pub fn export_device_changes(
+        &self,
+        since: i64,
+        limit: u32,
+    ) -> Result<Vec<serde_json::Value>, CoreError> {
+        let local_device = self.device()?;
+        let rows = crate::feed::since(&self.connection(), since, limit, "", "")?;
+        Ok(rows
+            .into_iter()
+            .filter(|row| row.get("device").and_then(serde_json::Value::as_str) == Some(local_device.as_str()))
+            .collect())
+    }
+
+    /// Applies incoming change lines from another device using HLC/LWW semantics.
+    pub fn apply_sync_changes(
+        &self,
+        lines: &[serde_json::Value],
+    ) -> Result<crate::apply::Summary, CoreError> {
+        self.apply_changes(lines)
+    }
+
+    /// This store's device id.
     pub(crate) fn device(&self) -> Result<String, CoreError> {
         db::device_id(&self.connection())
     }

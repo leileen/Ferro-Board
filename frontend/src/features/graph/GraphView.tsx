@@ -1,0 +1,845 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Flame,
+  LayoutTemplate,
+  Link2,
+  Maximize2,
+  Minus,
+  Plus,
+  Trash2,
+  Unlink,
+} from 'lucide-react';
+
+import { useTheme } from '@/design-system/ThemeProvider';
+import { Badge, Button, Tooltip } from '@/design-system/primitives';
+import { useT } from '@/i18n';
+import * as api from '@/lib/tauri';
+import type {
+  CriticalPathResult,
+  GraphEdge,
+  GraphNode,
+  NodePosition,
+  Priority,
+  Project,
+} from '@/lib/types';
+import { usePresentationStore } from '@/stores/usePresentationStore';
+import { useToastStore } from '@/stores/useToastStore';
+import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
+
+import {
+  computeAutoLayout,
+  ensureNodePositions,
+  GRAPH_NODE_HEIGHT,
+  GRAPH_NODE_WIDTH,
+  wouldCreateBlocksCycle,
+} from './graphLayout';
+
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 2.0;
+
+const PRIORITY_COLOR: Record<Priority, string> = {
+  urgent: '#e5484d',
+  high: '#f76b15',
+  medium: '#f5a524',
+  low: '#3b82f6',
+  none: '#8d92ac',
+};
+
+const STATUS_DOT: Record<string, string> = {
+  backlog: '#8d92ac',
+  todo: '#6366f1',
+  doing: '#0ea5e9',
+  done: '#10b981',
+};
+
+function clampZoom(z: number): number {
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number(z.toFixed(2))));
+}
+
+function bezierPath(x1: number, y1: number, x2: number, y2: number): string {
+  const dx = Math.max(60, Math.abs(x2 - x1) * 0.5);
+  return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+}
+
+interface GraphViewProps {
+  project: Project;
+}
+
+export function GraphView({ project }: GraphViewProps) {
+  const t = useT();
+  const { designSystem, resolvedTheme } = useTheme();
+  const isGlass = designSystem === 'liquid-glass';
+  const isDark = resolvedTheme === 'dark';
+
+  const openOverlay = usePresentationStore((s) => s.openOverlay);
+  const pushToast = useToastStore((s) => s.pushToast);
+  const externalSyncCount = useWorkspaceStore((s) => s.externalSyncCount);
+  const tasksVersion = useWorkspaceStore((s) => s.tasks);
+
+  const [nodes, setNodes] = useState<GraphNode[]>([]);
+  const [edges, setEdges] = useState<GraphEdge[]>([]);
+  const [positions, setPositions] = useState<Record<string, NodePosition>>({});
+  const [loading, setLoading] = useState(true);
+  const [highlightCritical, setHighlightCritical] = useState(false);
+  const [criticalPath, setCriticalPath] = useState<CriticalPathResult>({
+    nodeIds: [],
+    edgeIds: [],
+    length: 0,
+  });
+
+  const [viewport, setViewport] = useState({ x: 32, y: 32, zoom: 1 });
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState<{
+    sourceId: string;
+    cursorX: number;
+    cursorY: number;
+  } | null>(null);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const saveTimerRef = useRef<number | null>(null);
+  const panDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+  const nodeDragRef = useRef<{
+    pointerId: number;
+    nodeId: string;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  } | null>(null);
+
+  const scheduleSaveLayout = useCallback(
+    (nextPositions: Record<string, NodePosition>) => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = window.setTimeout(() => {
+        saveTimerRef.current = null;
+        void api.saveGraphLayout(project.id, nextPositions).catch(() => {
+          // non-fatal
+        });
+      }, 400);
+    },
+    [project.id],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const loadGraph = useCallback(async () => {
+    try {
+      const data = await api.getProjectGraph(project.id);
+      setNodes(data.nodes);
+      setEdges(data.edges);
+      const ensured = ensureNodePositions(data.nodes, data.edges);
+      setPositions(ensured);
+      const cp = await api.computeCriticalPath(project.id);
+      setCriticalPath(cp);
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [project.id, pushToast]);
+
+  useEffect(() => {
+    setLoading(true);
+    void loadGraph();
+  }, [loadGraph, externalSyncCount, tasksVersion.length]);
+
+  const criticalNodeSet = useMemo(
+    () => new Set(highlightCritical ? criticalPath.nodeIds : []),
+    [highlightCritical, criticalPath.nodeIds],
+  );
+  const criticalEdgeSet = useMemo(
+    () => new Set(highlightCritical ? criticalPath.edgeIds : []),
+    [highlightCritical, criticalPath.edgeIds],
+  );
+
+  const fitToView = useCallback(
+    (targetPositions = positions) => {
+      const container = containerRef.current;
+      const list = Object.values(targetPositions);
+      if (!container || list.length === 0) {
+        setViewport({ x: 32, y: 32, zoom: 1 });
+        return;
+      }
+      const rect = container.getBoundingClientRect();
+      const minX = Math.min(...list.map((p) => p.x));
+      const minY = Math.min(...list.map((p) => p.y));
+      const maxX = Math.max(...list.map((p) => p.x + GRAPH_NODE_WIDTH));
+      const maxY = Math.max(...list.map((p) => p.y + GRAPH_NODE_HEIGHT));
+      const contentW = Math.max(1, maxX - minX);
+      const contentH = Math.max(1, maxY - minY);
+      const pad = 64;
+      const zoom = clampZoom(
+        Math.min(
+          (rect.width - pad * 2) / contentW,
+          (rect.height - pad * 2) / contentH,
+          1.15,
+        ),
+      );
+      const x = (rect.width - contentW * zoom) / 2 - minX * zoom;
+      const y = (rect.height - contentH * zoom) / 2 - minY * zoom;
+      setViewport({ x, y, zoom });
+    },
+    [positions],
+  );
+
+  const handleAutoLayout = useCallback(() => {
+    const next = computeAutoLayout(nodes, edges);
+    setPositions(next);
+    scheduleSaveLayout(next);
+    requestAnimationFrame(() => fitToView(next));
+  }, [nodes, edges, scheduleSaveLayout, fitToView]);
+
+  const toCanvasCoords = useCallback(
+    (clientX: number, clientY: number) => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      if (!rect) return { x: 0, y: 0 };
+      return {
+        x: (clientX - rect.left - viewport.x) / viewport.zoom,
+        y: (clientY - rect.top - viewport.y) / viewport.zoom,
+      };
+    },
+    [viewport],
+  );
+
+  const handleWheel = (event: React.WheelEvent) => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    const factor = event.deltaY < 0 ? 1.12 : 0.89;
+    const nextZoom = clampZoom(viewport.zoom * factor);
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) {
+      setViewport((prev) => ({ ...prev, zoom: nextZoom }));
+      return;
+    }
+    const mx = event.clientX - rect.left;
+    const my = event.clientY - rect.top;
+    const ratio = nextZoom / viewport.zoom;
+    setViewport({
+      zoom: nextZoom,
+      x: mx - (mx - viewport.x) * ratio,
+      y: my - (my - viewport.y) * ratio,
+    });
+  };
+
+  const handleCanvasPointerDown = (event: React.PointerEvent) => {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('[data-graph-node="true"], [data-graph-edge="true"], button')) {
+      return;
+    }
+    setSelectedEdgeId(null);
+    panDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      origX: viewport.x,
+      origY: viewport.y,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleCanvasPointerMove = (event: React.PointerEvent) => {
+    if (connecting) {
+      const c = toCanvasCoords(event.clientX, event.clientY);
+      setConnecting((prev) => (prev ? { ...prev, cursorX: c.x, cursorY: c.y } : null));
+      return;
+    }
+    if (nodeDragRef.current && nodeDragRef.current.pointerId === event.pointerId) {
+      const drag = nodeDragRef.current;
+      const dx = (event.clientX - drag.startX) / viewport.zoom;
+      const dy = (event.clientY - drag.startY) / viewport.zoom;
+      setPositions((prev) => ({
+        ...prev,
+        [drag.nodeId]: {
+          x: Math.round(drag.origX + dx),
+          y: Math.round(drag.origY + dy),
+        },
+      }));
+      return;
+    }
+    if (panDragRef.current && panDragRef.current.pointerId === event.pointerId) {
+      const pan = panDragRef.current;
+      setViewport((prev) => ({
+        ...prev,
+        x: pan.origX + (event.clientX - pan.startX),
+        y: pan.origY + (event.clientY - pan.startY),
+      }));
+    }
+  };
+
+  const handleCanvasPointerUp = (event: React.PointerEvent) => {
+    if (connecting) {
+      const el = document.elementFromPoint(event.clientX, event.clientY);
+      const targetNodeEl = el?.closest('[data-graph-node-id]') as HTMLElement | null;
+      const targetId = targetNodeEl?.getAttribute('data-graph-node-id');
+      const sourceId = connecting.sourceId;
+      setConnecting(null);
+      if (targetId && targetId !== sourceId) {
+        if (wouldCreateBlocksCycle(edges, sourceId, targetId)) {
+          pushToast({
+            tone: 'error',
+            message: t('graph.cycleError'),
+          });
+          return;
+        }
+        void api
+          .addTaskLink(sourceId, targetId, 'blocks')
+          .then(async () => {
+            pushToast({ tone: 'success', message: t('graph.linkCreated') });
+            await loadGraph();
+          })
+          .catch((err) => {
+            pushToast({
+              tone: 'error',
+              message: err instanceof Error ? err.message : t('graph.cycleError'),
+            });
+          });
+      }
+      return;
+    }
+    if (nodeDragRef.current && nodeDragRef.current.pointerId === event.pointerId) {
+      nodeDragRef.current = null;
+      setPositions((current) => {
+        scheduleSaveLayout(current);
+        return current;
+      });
+    }
+    if (panDragRef.current && panDragRef.current.pointerId === event.pointerId) {
+      panDragRef.current = null;
+    }
+  };
+
+  const handleNodePointerDown = (event: React.PointerEvent, nodeId: string) => {
+    if (event.button !== 0) return;
+    if ((event.target as HTMLElement).closest('[data-graph-port="true"]')) return;
+    event.stopPropagation();
+    setSelectedEdgeId(null);
+    const pos = positions[nodeId] ?? { x: 48, y: 48 };
+    nodeDragRef.current = {
+      pointerId: event.pointerId,
+      nodeId,
+      startX: event.clientX,
+      startY: event.clientY,
+      origX: pos.x,
+      origY: pos.y,
+    };
+    containerRef.current?.setPointerCapture(event.pointerId);
+  };
+
+  const handleStartConnect = (event: React.PointerEvent, sourceId: string) => {
+    event.stopPropagation();
+    event.preventDefault();
+    const pos = positions[sourceId] ?? { x: 0, y: 0 };
+    setConnecting({
+      sourceId,
+      cursorX: pos.x + GRAPH_NODE_WIDTH,
+      cursorY: pos.y + GRAPH_NODE_HEIGHT / 2,
+    });
+    containerRef.current?.setPointerCapture(event.pointerId);
+  };
+
+  const handleDeleteSelectedEdge = async () => {
+    if (!selectedEdgeId) return;
+    try {
+      await api.removeTaskLink(selectedEdgeId);
+      setSelectedEdgeId(null);
+      pushToast({ tone: 'success', message: t('graph.linkRemoved') });
+      await loadGraph();
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        message: err instanceof Error ? err.message : String(err),
+      });
+    }
+  };
+
+  const handleToggleCritical = () => {
+    setHighlightCritical((prev) => {
+      const next = !prev;
+      if (next) {
+        void api.computeCriticalPath(project.id).then(setCriticalPath);
+      }
+      return next;
+    });
+  };
+
+  const selectedEdge = edges.find((e) => e.id === selectedEdgeId) ?? null;
+
+  const canvasBounds = useMemo(() => {
+    const list = Object.values(positions);
+    const maxX = list.length ? Math.max(...list.map((p) => p.x)) + GRAPH_NODE_WIDTH + 400 : 1600;
+    const maxY = list.length ? Math.max(...list.map((p) => p.y)) + GRAPH_NODE_HEIGHT + 400 : 1000;
+    return { width: Math.max(1800, maxX), height: Math.max(1200, maxY) };
+  }, [positions]);
+
+  const criticalStroke = isGlass ? '#fb7185' : '#e11d48';
+  const defaultEdgeStroke = isDark ? 'rgba(203, 213, 225, 0.45)' : 'rgba(71, 85, 105, 0.42)';
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3 pt-4">
+        <div>
+          <h1
+            className="fb-page-title m-0"
+            style={{ color: 'var(--fb-on-surface)' }}
+          >
+            {t('graph.title')}
+          </h1>
+          <p
+            className="m-0 mt-0.5 text-xs"
+            style={{ color: 'var(--fb-on-surface-variant)' }}
+          >
+            {t('graph.subtitle', {
+              nodes: nodes.length,
+              edges: edges.length,
+            })}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Zoom capsule */}
+          <div className="fb-toolbar-group inline-flex items-center gap-0.5 p-0.5">
+            <Tooltip content={t('graph.zoomOut')}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                aria-label={t('graph.zoomOut')}
+                onClick={() =>
+                  setViewport((prev) => ({
+                    ...prev,
+                    zoom: clampZoom(prev.zoom * 0.85),
+                  }))
+                }
+              >
+                <Minus size={14} />
+              </Button>
+            </Tooltip>
+            <span
+              className="tabular-nums min-w-[3.25rem] text-center text-[11px] font-semibold"
+              style={{ color: 'var(--fb-on-surface)' }}
+            >
+              {Math.round(viewport.zoom * 100)}%
+            </span>
+            <Tooltip content={t('graph.zoomIn')}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                aria-label={t('graph.zoomIn')}
+                onClick={() =>
+                  setViewport((prev) => ({
+                    ...prev,
+                    zoom: clampZoom(prev.zoom * 1.15),
+                  }))
+                }
+              >
+                <Plus size={14} />
+              </Button>
+            </Tooltip>
+          </div>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-8"
+            onClick={() => fitToView()}
+          >
+            <Maximize2 size={14} />
+            {t('graph.fitView')}
+          </Button>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            className="h-8"
+            onClick={handleAutoLayout}
+          >
+            <LayoutTemplate size={14} />
+            {t('graph.autoLayout')}
+          </Button>
+
+          <Button
+            variant={highlightCritical ? 'primary' : 'tonal'}
+            size="sm"
+            className="h-8"
+            aria-pressed={highlightCritical}
+            onClick={handleToggleCritical}
+          >
+            <Flame size={14} />
+            {t('graph.criticalPath')}
+            {highlightCritical && criticalPath.length > 0 ? (
+              <Badge variant="default" className="tabular-nums ml-1 px-1.5 py-0 text-[10px]">
+                {criticalPath.length}
+              </Badge>
+            ) : null}
+          </Button>
+        </div>
+      </div>
+
+      {/* Canvas Container */}
+      <div className="relative mx-5 mb-5 flex min-h-0 flex-1 overflow-hidden">
+        <div
+          ref={containerRef}
+          onWheel={handleWheel}
+          onPointerDown={handleCanvasPointerDown}
+          onPointerMove={handleCanvasPointerMove}
+          onPointerUp={handleCanvasPointerUp}
+          onPointerCancel={handleCanvasPointerUp}
+          className="fb-lane relative h-full w-full cursor-grab overflow-hidden select-none active:cursor-grabbing"
+          style={{
+            backgroundImage: isDark
+              ? 'radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px)'
+              : 'radial-gradient(rgba(15,23,42,0.09) 1px, transparent 1px)',
+            backgroundSize: `${Math.max(14, 24 * viewport.zoom)}px ${Math.max(14, 24 * viewport.zoom)}px`,
+            backgroundPosition: `${viewport.x}px ${viewport.y}px`,
+            touchAction: 'none',
+          }}
+        >
+          {loading ? (
+            <div
+              className="flex h-full items-center justify-center text-xs"
+              style={{ color: 'var(--fb-on-surface-variant)' }}
+            >
+              {t('common.loading')}
+            </div>
+          ) : nodes.length === 0 ? (
+            <div
+              className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center"
+              style={{ color: 'var(--fb-on-surface-variant)' }}
+            >
+              <Link2 size={28} style={{ opacity: 0.45 }} />
+              <p className="m-0 text-sm font-medium">{t('graph.emptyTitle')}</p>
+              <p className="m-0 text-xs">{t('graph.emptyHint')}</p>
+            </div>
+          ) : (
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                width: `${canvasBounds.width}px`,
+                height: `${canvasBounds.height}px`,
+                transformOrigin: '0 0',
+                transform: `translate3d(${viewport.x}px, ${viewport.y}px, 0) scale(${viewport.zoom})`,
+                willChange: 'transform',
+              }}
+            >
+              {/* SVG Edges Layer */}
+              <svg
+                width={canvasBounds.width}
+                height={canvasBounds.height}
+                className="pointer-events-none absolute inset-0 overflow-visible"
+              >
+                <defs>
+                  <marker
+                    id="fb-arrow-default"
+                    markerWidth="10"
+                    markerHeight="8"
+                    refX="9"
+                    refY="4"
+                    orient="auto"
+                  >
+                    <path d="M 0 0 L 10 4 L 0 8 z" fill={defaultEdgeStroke} />
+                  </marker>
+                  <marker
+                    id="fb-arrow-critical"
+                    markerWidth="10"
+                    markerHeight="8"
+                    refX="9"
+                    refY="4"
+                    orient="auto"
+                  >
+                    <path d="M 0 0 L 10 4 L 0 8 z" fill={criticalStroke} />
+                  </marker>
+                  <filter id="fb-cp-glow" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="3.5" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                </defs>
+
+                {edges.map((edge) => {
+                  const src = positions[edge.sourceId];
+                  const dst = positions[edge.targetId];
+                  if (!src || !dst) return null;
+                  const x1 = src.x + GRAPH_NODE_WIDTH;
+                  const y1 = src.y + GRAPH_NODE_HEIGHT / 2;
+                  const x2 = dst.x;
+                  const y2 = dst.y + GRAPH_NODE_HEIGHT / 2;
+                  const d = bezierPath(x1, y1, x2, y2);
+                  const isCritical = criticalEdgeSet.has(edge.id);
+                  const isSelected = selectedEdgeId === edge.id;
+                  const isRelates = edge.kind === 'relates';
+                  const dimmed = highlightCritical && !isCritical && !isSelected;
+
+                  return (
+                    <g
+                      key={edge.id}
+                      data-graph-edge="true"
+                      className="pointer-events-auto cursor-pointer"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedEdgeId(edge.id);
+                      }}
+                    >
+                      {/* Invisible wider hit area */}
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth={16}
+                      />
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke={
+                          isCritical
+                            ? criticalStroke
+                            : isSelected
+                              ? 'var(--fb-primary)'
+                              : defaultEdgeStroke
+                        }
+                        strokeWidth={isCritical ? 3.5 : isSelected ? 3 : 2}
+                        strokeDasharray={isRelates ? '6 5' : undefined}
+                        opacity={dimmed ? 0.25 : 1}
+                        markerEnd={
+                          isRelates
+                            ? undefined
+                            : isCritical
+                              ? 'url(#fb-arrow-critical)'
+                              : 'url(#fb-arrow-default)'
+                        }
+                        filter={isCritical && isGlass ? 'url(#fb-cp-glow)' : undefined}
+                      />
+                    </g>
+                  );
+                })}
+
+                {/* Live connection preview wire */}
+                {connecting && positions[connecting.sourceId] ? (
+                  <path
+                    d={bezierPath(
+                      positions[connecting.sourceId].x + GRAPH_NODE_WIDTH,
+                      positions[connecting.sourceId].y + GRAPH_NODE_HEIGHT / 2,
+                      connecting.cursorX,
+                      connecting.cursorY,
+                    )}
+                    fill="none"
+                    stroke="var(--fb-primary)"
+                    strokeWidth={2.5}
+                    strokeDasharray="6 4"
+                  />
+                ) : null}
+              </svg>
+
+              {/* Node Cards Layer */}
+              {nodes.map((node) => {
+                const pos = positions[node.id] ?? { x: 48, y: 48 };
+                const isCritical = criticalNodeSet.has(node.id);
+                const dimmed = highlightCritical && !isCritical && criticalPath.length > 0;
+
+                return (
+                  <div
+                    key={node.id}
+                    data-graph-node="true"
+                    data-graph-node-id={node.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${node.key}: ${node.title}`}
+                    onPointerDown={(e) => handleNodePointerDown(e, node.id)}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      openOverlay({ kind: 'task-sheet', taskId: node.id });
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openOverlay({ kind: 'task-sheet', taskId: node.id });
+                      }
+                    }}
+                    className="fb-card group absolute flex flex-col justify-between p-3 text-left transition-opacity"
+                    style={{
+                      position: 'absolute',
+                      left: `${pos.x}px`,
+                      top: `${pos.y}px`,
+                      width: `${GRAPH_NODE_WIDTH}px`,
+                      height: `${GRAPH_NODE_HEIGHT}px`,
+                      cursor: 'move',
+                      opacity: dimmed ? 0.55 : 1,
+                      borderColor: isCritical
+                        ? criticalStroke
+                        : node.isBlocked
+                          ? '#f59e0b'
+                          : 'var(--fb-card-border)',
+                      borderWidth: isCritical ? '2px' : '1px',
+                      boxShadow: isCritical
+                        ? isGlass
+                          ? `0 0 0 2px ${criticalStroke}55, 0 8px 28px ${criticalStroke}33`
+                          : `0 0 0 3px ${criticalStroke}30, var(--fb-shadow-elevated)`
+                        : 'var(--fb-shadow-card)',
+                    }}
+                  >
+                    {/* Input port (left) */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2"
+                      style={{
+                        background: 'var(--fb-surface-container-lowest)',
+                        borderColor: isCritical
+                          ? criticalStroke
+                          : 'var(--fb-outline)',
+                      }}
+                    />
+
+                    {/* Top metadata row */}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 rounded-full"
+                          style={{ background: PRIORITY_COLOR[node.priority] }}
+                        />
+                        <span
+                          className="tabular-nums text-[10px] font-semibold"
+                          style={{ color: 'var(--fb-on-surface-variant)' }}
+                        >
+                          {node.key}
+                        </span>
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {isCritical ? (
+                          <Badge
+                            variant="danger"
+                            className="px-1.5 py-0 text-[9px] font-semibold"
+                          >
+                            <Flame size={9} />
+                            CP
+                          </Badge>
+                        ) : node.isBlocked ? (
+                          <Badge
+                            variant="warning"
+                            className="px-1.5 py-0 text-[9px]"
+                          >
+                            {t('board.blocked')}
+                          </Badge>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {/* Title */}
+                    <div
+                      className="line-clamp-2 text-xs font-semibold leading-snug"
+                      style={{
+                        color: 'var(--fb-on-surface)',
+                        textDecoration: node.status === 'done' ? 'line-through' : 'none',
+                      }}
+                    >
+                      {node.title}
+                    </div>
+
+                    {/* Footer status row */}
+                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                      <span
+                        className="flex items-center gap-1 font-medium capitalize"
+                        style={{ color: 'var(--fb-on-surface-variant)' }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ background: STATUS_DOT[node.status] ?? '#8d92ac' }}
+                        />
+                        {t(`status.${node.status}` as const)}
+                      </span>
+                      {node.dueDate ? (
+                        <span
+                          className="tabular-nums"
+                          style={{ color: 'var(--fb-on-surface-variant)' }}
+                        >
+                          {node.dueDate.slice(0, 10)}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {/* Output port (right) — drag to connect "Blocks" */}
+                    <button
+                      type="button"
+                      data-graph-port="true"
+                      onPointerDown={(e) => handleStartConnect(e, node.id)}
+                      aria-label={t('graph.dragToBlock', { key: node.key })}
+                      title={t('graph.dragToBlock', { key: node.key })}
+                      className="absolute -right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border-2 transition-transform hover:scale-125"
+                      style={{
+                        background: isCritical
+                          ? criticalStroke
+                          : 'var(--fb-primary)',
+                        borderColor: 'var(--fb-surface-container-lowest)',
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Selected edge floating bar */}
+          {selectedEdge ? (
+            <div
+              className="fb-card-elevated bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 px-3 py-1.5 text-xs"
+              style={{
+                position: 'absolute',
+                borderRadius: 'var(--fb-radius-pill)',
+              }}
+            >
+              <Unlink size={13} style={{ color: 'var(--fb-on-surface-variant)' }} />
+              <span style={{ color: 'var(--fb-on-surface)' }}>
+                {selectedEdge.kind === 'blocks'
+                  ? t('graph.edgeBlocks')
+                  : t('graph.edgeRelates')}
+              </span>
+              <Button
+                variant="destructive"
+                size="sm"
+                className="h-6 px-2 text-[11px]"
+                onClick={() => void handleDeleteSelectedEdge()}
+              >
+                <Trash2 size={12} />
+                {t('common.delete')}
+              </Button>
+            </div>
+          ) : null}
+
+          {/* Subtle hint pill */}
+          {nodes.length > 0 && !selectedEdge ? (
+            <div
+              className="fb-toolbar-group pointer-events-none absolute bottom-3 left-3 px-2.5 py-1 text-[10px]"
+              style={{ color: 'var(--fb-on-surface-variant)' }}
+            >
+              {t('graph.hint')}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -99,7 +99,10 @@ body,
 
 html[data-window="quick-capture"],
 html[data-window="quick-capture"] body,
-html[data-window="quick-capture"] #root {
+html[data-window="quick-capture"] #root,
+html[data-window="widget"],
+html[data-window="widget"] body,
+html[data-window="widget"] #root {
   background: transparent !important;
 }
 

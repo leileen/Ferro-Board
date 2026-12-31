@@ -26,6 +26,12 @@ const InsightsView = lazy(() =>
   })),
 );
 
+const GraphView = lazy(() =>
+  import('@/features/graph/GraphView').then((m) => ({
+    default: m.GraphView,
+  })),
+);
+
 interface WorkspaceStageProps {
   activeProject: Project | null;
 }
@@ -124,6 +130,16 @@ export function WorkspaceStage({ activeProject }: WorkspaceStageProps) {
           </div>
         ) : activeView === 'calendar' ? (
           <CalendarView project={activeProject} />
+        ) : activeView === 'graph' ? (
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center p-8 text-xs" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                {t('common.loading')}
+              </div>
+            }
+          >
+            <GraphView project={activeProject} />
+          </Suspense>
         ) : activeView === 'cycles' ? (
           <CyclesView project={activeProject} />
         ) : (

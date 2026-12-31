@@ -8,6 +8,7 @@ import {
   Kanban,
   Keyboard,
   LayoutGrid,
+  Network,
   Pin as PinIcon,
   Plus,
   Settings,
@@ -37,6 +38,7 @@ const NAV_ITEMS: { id: WorkspaceView; labelKey: TranslationKey; icon: typeof Hom
   { id: 'overview', labelKey: 'nav.overview', icon: LayoutGrid },
   { id: 'board', labelKey: 'nav.board', icon: Kanban },
   { id: 'calendar', labelKey: 'nav.calendar', icon: CalendarDays },
+  { id: 'graph', labelKey: 'nav.graph', icon: Network },
   { id: 'insights', labelKey: 'nav.insights', icon: BarChart3 },
   { id: 'cycles', labelKey: 'nav.cycles', icon: CalendarRange },
 ];

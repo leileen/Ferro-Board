@@ -3,14 +3,14 @@ use ferro_core::{
     TaskStatus,
 };
 use serde::Deserialize;
-use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, State};
 
+use crate::automation::{self, AutomationEvent};
 use crate::commands::{map_err, recurrence};
 use crate::platform;
 use crate::quick_capture;
 use crate::state::AppState;
-use crate::watcher::DbChangedPayload;
+use crate::util::emit_state_changed;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -73,15 +73,25 @@ pub fn archived_tasks(
 
 #[tauri::command]
 pub fn create_task(
+    app: AppHandle,
     state: State<'_, AppState>,
     lane_id: String,
     title: String,
     at_top: Option<bool>,
 ) -> Result<TaskItem, String> {
-    state
+    let created = state
         .store
         .create_task(lane_id, title, at_top.unwrap_or(false))
-        .map_err(map_err)
+        .map_err(map_err)?;
+    automation::dispatch_for_app(
+        &app,
+        &state,
+        AutomationEvent::TaskCreatedInLane {
+            task: created.clone(),
+        },
+    );
+    emit_state_changed(&app, &state.store, "main", "task_created");
+    Ok(created)
 }
 
 #[tauri::command]
@@ -111,19 +121,14 @@ pub fn quick_capture_create_task(
         created = state.store.update_task(created).map_err(map_err)?;
     }
 
-    if let Ok(version) = state.store.data_version() {
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0);
-        let _ = app.emit(
-            "db:changed",
-            DbChangedPayload {
-                data_version: version,
-                timestamp,
-            },
-        );
-    }
+    automation::dispatch_for_app(
+        &app,
+        &state,
+        AutomationEvent::TaskCreatedInLane {
+            task: created.clone(),
+        },
+    );
+    emit_state_changed(&app, &state.store, "quick-capture", "task_created");
 
     quick_capture::hide_quick_capture(&app);
     Ok(created)
@@ -131,21 +136,60 @@ pub fn quick_capture_create_task(
 
 #[tauri::command]
 pub fn create_task_with_parent(
+    app: AppHandle,
     state: State<'_, AppState>,
     lane_id: String,
     title: String,
     at_top: Option<bool>,
     parent_id: Option<String>,
 ) -> Result<TaskItem, String> {
-    state
+    let created = state
         .store
         .create_task_with_parent(lane_id, title, at_top.unwrap_or(false), parent_id)
-        .map_err(map_err)
+        .map_err(map_err)?;
+    automation::dispatch_for_app(
+        &app,
+        &state,
+        AutomationEvent::TaskCreatedInLane {
+            task: created.clone(),
+        },
+    );
+    emit_state_changed(&app, &state.store, "main", "task_created");
+    Ok(created)
 }
 
 #[tauri::command]
-pub fn update_task(state: State<'_, AppState>, task: TaskItem) -> Result<TaskItem, String> {
-    state.store.update_task(task).map_err(map_err)
+pub fn update_task(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    task: TaskItem,
+) -> Result<TaskItem, String> {
+    let before = state.store.task(task.id.clone()).ok().flatten();
+    let updated = state.store.update_task(task).map_err(map_err)?;
+    if let Some(prev) = before {
+        if prev.priority != updated.priority {
+            automation::dispatch_for_app(
+                &app,
+                &state,
+                AutomationEvent::PriorityChanged {
+                    task: updated.clone(),
+                    new_priority: updated.priority,
+                },
+            );
+        }
+        if prev.lane_id != updated.lane_id || prev.status != updated.status {
+            automation::dispatch_for_app(
+                &app,
+                &state,
+                AutomationEvent::TaskMovedToLane {
+                    task: updated.clone(),
+                },
+            );
+            automation::check_and_dispatch_parent_subtasks_done(&app, &state, &updated);
+        }
+    }
+    emit_state_changed(&app, &state.store, "main", "task_updated");
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -156,12 +200,9 @@ pub fn move_task(
     lane_id: String,
     index: u32,
 ) -> Result<TaskItem, String> {
-    let prev_status = state
-        .store
-        .task(id.clone())
-        .ok()
-        .flatten()
-        .map(|t| t.status);
+    let prev = state.store.task(id.clone()).ok().flatten();
+    let prev_status = prev.as_ref().map(|t| t.status);
+    let prev_lane = prev.as_ref().map(|t| t.lane_id.clone());
     let moved = state.store.move_task(id.clone(), lane_id, index).map_err(map_err)?;
     if prev_status != Some(TaskStatus::Done) && moved.status == TaskStatus::Done
         && let Ok(Some(spawned)) =
@@ -169,6 +210,17 @@ pub fn move_task(
     {
         let _ = app.emit("recurrence:spawned", &spawned);
     }
+    if prev_lane.as_deref() != Some(moved.lane_id.as_str()) || prev_status != Some(moved.status) {
+        automation::dispatch_for_app(
+            &app,
+            &state,
+            AutomationEvent::TaskMovedToLane {
+                task: moved.clone(),
+            },
+        );
+        automation::check_and_dispatch_parent_subtasks_done(&app, &state, &moved);
+    }
+    emit_state_changed(&app, &state.store, "main", "task_moved");
     Ok(moved)
 }
 
@@ -181,12 +233,9 @@ pub fn move_task_to_swimlane(
     index: u32,
     swimlane: Option<SwimlaneMoveDto>,
 ) -> Result<TaskItem, String> {
-    let prev_status = state
-        .store
-        .task(id.clone())
-        .ok()
-        .flatten()
-        .map(|t| t.status);
+    let prev = state.store.task(id.clone()).ok().flatten();
+    let prev_status = prev.as_ref().map(|t| t.status);
+    let prev_lane = prev.as_ref().map(|t| t.lane_id.clone());
     let moved = state
         .store
         .move_task_to_swimlane(id.clone(), lane_id, index, swimlane.map(Into::into))
@@ -197,6 +246,17 @@ pub fn move_task_to_swimlane(
     {
         let _ = app.emit("recurrence:spawned", &spawned);
     }
+    if prev_lane.as_deref() != Some(moved.lane_id.as_str()) || prev_status != Some(moved.status) {
+        automation::dispatch_for_app(
+            &app,
+            &state,
+            AutomationEvent::TaskMovedToLane {
+                task: moved.clone(),
+            },
+        );
+        automation::check_and_dispatch_parent_subtasks_done(&app, &state, &moved);
+    }
+    emit_state_changed(&app, &state.store, "main", "task_moved");
     Ok(moved)
 }
 
@@ -220,19 +280,52 @@ pub fn set_task_status(
     {
         let _ = app.emit("recurrence:spawned", &spawned);
     }
+    if prev_status != Some(updated.status) {
+        automation::dispatch_for_app(
+            &app,
+            &state,
+            AutomationEvent::TaskMovedToLane {
+                task: updated.clone(),
+            },
+        );
+        automation::check_and_dispatch_parent_subtasks_done(&app, &state, &updated);
+    }
+    emit_state_changed(&app, &state.store, "main", "task_status");
     Ok(updated)
 }
 
 #[tauri::command]
 pub fn set_task_labels(
+    app: AppHandle,
     state: State<'_, AppState>,
     task_id: String,
     label_ids: Vec<String>,
 ) -> Result<TaskItem, String> {
-    state
+    let before_labels: std::collections::HashSet<String> = state
+        .store
+        .task(task_id.clone())
+        .ok()
+        .flatten()
+        .map(|t| t.label_ids.into_iter().collect())
+        .unwrap_or_default();
+    let updated = state
         .store
         .set_task_labels(task_id, label_ids)
-        .map_err(map_err)
+        .map_err(map_err)?;
+    for lbl in &updated.label_ids {
+        if !before_labels.contains(lbl) {
+            automation::dispatch_for_app(
+                &app,
+                &state,
+                AutomationEvent::LabelAdded {
+                    task: updated.clone(),
+                    label_id: lbl.clone(),
+                },
+            );
+        }
+    }
+    emit_state_changed(&app, &state.store, "main", "task_labels");
+    Ok(updated)
 }
 
 #[tauri::command]

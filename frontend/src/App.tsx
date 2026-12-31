@@ -17,10 +17,15 @@ import { TaskDetailPanel } from '@/features/task-panel/TaskDetailPanel';
 import { UpdateDialog } from '@/features/updater/UpdateDialog';
 import { useT } from '@/i18n';
 import {
+  broadcastFocusState,
   createTaskFromTemplate,
   listTaskTemplates,
+  moveTask,
+  onAutomationExecuted,
   onDbChanged,
+  onFocusSync,
   onRecurrenceSpawned,
+  onStateChanged,
   sendDesktopNotification,
   undoRecurringSpawn,
 } from '@/lib/tauri';
@@ -67,6 +72,7 @@ function AppShell() {
   const focusStatus = useFocusStore((s) => s.status);
   const onboardingCheckedRef = useRef(false);
   const updaterCheckedRef = useRef(false);
+  const applyingRemoteFocusRef = useRef(false);
 
   const [isCompact, setIsCompact] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < COMPACT_BREAKPOINT,
@@ -153,10 +159,57 @@ function AppShell() {
   useEffect(() => {
     let unlistenDb: (() => void) | undefined;
     let unlistenRec: (() => void) | undefined;
+    let unlistenAuto: (() => void) | undefined;
+    let unlistenState: (() => void) | undefined;
+    let unlistenFocus: (() => void) | undefined;
+    let unsubFocusStore: (() => void) | undefined;
+
     void onDbChanged((payload) => {
       void handleExternalDbChange(payload.dataVersion);
     }).then((fn) => {
       unlistenDb = fn;
+    });
+    void onStateChanged((payload) => {
+      if (payload.source !== 'main') {
+        void handleExternalDbChange(payload.dataVersion);
+      }
+    }).then((fn) => {
+      unlistenState = fn;
+    });
+    void onFocusSync((payload) => {
+      if (payload.source === 'main') return;
+      applyingRemoteFocusRef.current = true;
+      useFocusStore.setState({
+        taskId: payload.taskId,
+        phase: payload.phase,
+        status: payload.status,
+        remainingSeconds: payload.remainingSeconds,
+        workMinutes: payload.workMinutes,
+        breakMinutes: payload.breakMinutes,
+      });
+      applyingRemoteFocusRef.current = false;
+    }).then((fn) => {
+      unlistenFocus = fn;
+    });
+    unsubFocusStore = useFocusStore.subscribe((state, prev) => {
+      if (applyingRemoteFocusRef.current) return;
+      if (
+        state.status !== prev.status ||
+        state.phase !== prev.phase ||
+        state.taskId !== prev.taskId ||
+        state.remainingSeconds !== prev.remainingSeconds
+      ) {
+        void broadcastFocusState({
+          source: 'main',
+          taskId: state.taskId,
+          phase: state.phase,
+          status: state.status,
+          remainingSeconds: state.remainingSeconds,
+          workMinutes: state.workMinutes,
+          breakMinutes: state.breakMinutes,
+          timestamp: Date.now(),
+        });
+      }
     });
     void onRecurrenceSpawned((payload) => {
       void refreshActiveProject();
@@ -178,9 +231,34 @@ function AppShell() {
     }).then((fn) => {
       unlistenRec = fn;
     });
+    void onAutomationExecuted((payload) => {
+      void refreshActiveProject();
+      const undo = payload.undoAction;
+      useToastStore.getState().pushToast({
+        tone: 'info',
+        message: `${payload.ruleName}: ${payload.taskTitle} (${payload.actionSummary})`,
+        durationMs: 7000,
+        action:
+          undo?.kind === 'move_to_lane'
+            ? {
+                label: t('common.undo'),
+                onClick: async () => {
+                  await moveTask(undo.taskId, undo.laneId, 0);
+                  await refreshActiveProject();
+                },
+              }
+            : undefined,
+      });
+    }).then((fn) => {
+      unlistenAuto = fn;
+    });
     return () => {
       unlistenDb?.();
       unlistenRec?.();
+      unlistenAuto?.();
+      unlistenState?.();
+      unlistenFocus?.();
+      unsubFocusStore?.();
     };
   }, [handleExternalDbChange, refreshActiveProject, t]);
 

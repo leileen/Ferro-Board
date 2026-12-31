@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.4-5856D6?logo=github&logoColor=white" alt="Latest Release v0.1.4" /></a>
+  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.5-5856D6?logo=github&logoColor=white" alt="Latest Release v0.1.5" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.91%2B-000000?logo=rust&logoColor=white" alt="Rust 1.91+" /></a>
   <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white" alt="Tauri v2" /></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=0A0A0A" alt="React 19" /></a>
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="#download-latest--tải-bản-mới-nhất-v014"><strong>⬇ Download v0.1.4</strong></a> ·
+  <a href="#download-latest--tải-bản-mới-nhất-v015"><strong>⬇ Download v0.1.5</strong></a> ·
   <a href="#visual-showcase--hình-ảnh-giao-diện"><strong>Screenshots</strong></a> ·
   <a href="#english"><strong>English</strong></a> ·
   <a href="#tiếng-việt"><strong>Tiếng Việt</strong></a> ·
@@ -30,19 +30,20 @@
 
 ---
 
-## Download Latest / Tải bản mới nhất (`v0.1.4`)
+## Download Latest / Tải bản mới nhất (`v0.1.5`)
 
-> **Latest Release:** [`v0.1.4`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.4) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime
+> **Latest Release:** [`v0.1.5`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.5) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime
 
 | File | Size | Description / Mô tả | Direct Link |
 | :--- | ---: | :--- | :---: |
-| **`Ferro-Board_0.1.4_x64-setup.exe`** | 4.61 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.4/Ferro-Board_0.1.4_x64-setup.exe) |
-| **`Ferro-Board_0.1.4_x64_en-US.msi`** | 6.18 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.4/Ferro-Board_0.1.4_x64_en-US.msi) |
-| **`ferroboard_0.1.4_x64.exe`** | 3.80 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.4/ferroboard_0.1.4_x64.exe) |
-| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.4/SHA256SUMS.txt) |
+| **`Ferro-Board_0.1.5_x64-setup.exe`** | 4.83 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.5/Ferro-Board_0.1.5_x64-setup.exe) |
+| **`Ferro-Board_0.1.5_x64_en-US.msi`** | 6.47 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.5/Ferro-Board_0.1.5_x64_en-US.msi) |
+| **`ferroboard_0.1.5_x64.exe`** | 3.80 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.5/ferroboard_0.1.5_x64.exe) |
+| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.5/SHA256SUMS.txt) |
 
 **Release History / Lịch sử phiên bản:**
-[`v0.1.4` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.4) ·
+[`v0.1.5` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.5) ·
+[`v0.1.4`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.4) ·
 [`v0.1.3`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.3) ·
 [`v0.1.2`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.2) ·
 [`v0.1.1`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.1) ·
@@ -85,6 +86,13 @@ Chuyển đổi tức thì giữa **Material 3 Expressive** và **Liquid Glass**
   - **Pomodoro / Focus Mode (`F`):** Distraction-free timer overlay (`25/5`, `50/10`, Custom), subtasks checklist, offline Web Audio chime, and automatic time logging.
   - **Multi-Select Bulk Action Bar** (`Ctrl/Cmd+Click`, `Shift+Click`) and **Keyboard-First Navigation** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
   - **Global Quick Capture (`Ctrl+Shift+Space`)**, **System Tray** background mode, and **Desktop Notifications** (due dates & long-running timers).
+
+- **What's New in `v0.1.5`**
+  - **Spatial Dependency Graph (`GraphView`, lazy `15.87 kB`):** Pan & Zoom canvas (`translate3d` GPU), drag ports to create `Blocks` links (with DFS cycle guard), **Critical Path** DAG highlighting, and topological **Auto-layout** saved per project (`graph-layout.json`).
+  - **Local Workflow Automations (`Settings → Automations`):** Rule engine (`automations.json`) with **4 one-click presets**, natural-language *"When → Then"* builder, execution log, Undo toasts, strict anti-recursion (`MAX_DEPTH = 3`, `visited_rule_ids`), and automatic suppression during Cloud Sync (`is_syncing = true`).
+  - **Time-Blocking Timeline (`Calendar → Time-Block`, lazy `12.36 kB`):** `06:00 → 23:00` grid with 15-minute snap, drag-and-drop scheduling, bottom-edge duration resize, live current-time line, side-by-side column splitting for overlapping blocks, and **Planned vs Actual** progress bar (`timeblocks.json`).
+  - **Zero-Server Sync (`Settings → Sync`):** Serverless multi-device sync via OneDrive / Google Drive / Dropbox / Syncthing using `ferro-core` **HLC/LWW** change feeds — each `device_id` writes strictly to its own `.ferro-feed` file atomically (`.tmp → rename`) with 3×300ms cloud-lock retry and optional **Argon2id + AES-256-GCM** E2E encryption (passphrase stored in OS Credential Manager via `keyring`).
+  - **Floating Desktop Widget (`WidgetApp`, lazy `8.30 kB`):** Translucent, frameless, `Always on Top` widget (`skipTaskbar`) with draggable header, bidirectional **Pomodoro / Timer** sync (`ferro:focus-sync`), **Top 5 priority tasks**, 1-line quick add, opacity slider, and clean shutdown on Quit.
 
 - **Task Dependencies, Templates & Recurring Tasks (`v0.1.4`)**
   - **Dependencies (`Blocks` / `Blocked by` / `Relates to`):** Rust **DFS cycle detection** prevents self-links and circular chains, renders `Blocked` badges on Kanban cards, and shows non-blocking warning toasts when dragging blocked tasks to `In Progress`.
@@ -185,6 +193,13 @@ Ferro Board builds its Rust domain core (`crates/ferro-core`) upon **[OpenBoard]
   - **Chế độ Tập trung / Pomodoro (`F`):** Hẹn giờ toàn màn hình (`25/5`, `50/10`, tùy chỉnh), checklist subtask, chuông Web Audio ngoại tuyến 100%, và tự động ghi thời gian.
   - **Chọn nhiều & Thanh thao tác hàng loạt** (`Ctrl/Cmd+Click`, `Shift+Click`) cùng **Điều hướng bàn phím** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
   - **Thêm nhanh toàn cục (`Ctrl+Shift+Space`)**, **Khay hệ thống (System Tray)**, và **Thông báo Desktop** (nhắc hạn & nhắc timer chạy lâu).
+
+- **Điểm mới trên `v0.1.5`**
+  - **Bản đồ phụ thuộc (`GraphView`, lazy `15.87 kB`):** Canvas Pan & Zoom mượt (`translate3d`), kéo chấm nối tạo liên kết `Blocks` (kèm DFS chặn vòng lặp), làm nổi bật **Đường găng (Critical Path)** và **Auto-layout** phân tầng theo dự án (`graph-layout.json`).
+  - **Tự động hóa quy trình cục bộ (`Cài đặt → Tự động hóa`):** Bộ luật `automations.json` với **4 preset 1 chạm**, trình tạo câu tự nhiên *"Khi → Thì"*, lịch sử chạy, Toast kèm nút **Hoàn tác**, chống đệ quy vô hạn (`MAX_DEPTH = 3`, `visited_rule_ids`) và tự tạm ngưng khi đang đồng bộ Cloud (`is_syncing = true`).
+  - **Lập lịch theo khung giờ (`Lịch → Lịch giờ`, lazy `12.36 kB`):** Trục giờ `06:00 → 23:00` snap 15 phút, kéo thả xếp lịch & kéo cạnh dưới giãn thời lượng, vạch giờ thời gian thực, tự chia đôi cột khi trùng giờ và thanh đối chiếu **Dự kiến vs Thực tế** (`timeblocks.json`).
+  - **Đồng bộ không máy chủ (`Cài đặt → Đồng bộ`):** Đồng bộ đa thiết bị qua OneDrive / Google Drive / Dropbox / Syncthing bằng **HLC/LWW** của `ferro-core` — mỗi `device_id` chỉ ghi file `.ferro-feed` riêng bằng ghi nguyên tử (`.tmp → rename`), retry 3×300ms khi file khóa tạm, kèm tùy chọn mã hóa đầu cuối **Argon2id + AES-256-GCM** (lưu khóa trong Windows Credential Manager qua `keyring`).
+  - **Widget nổi trên Desktop (`WidgetApp`, lazy `8.30 kB`):** Cửa sổ phụ trong suốt `Always on Top` (`skipTaskbar`), kéo được header, đồng bộ 2 chiều **Pomodoro / Timer** (`ferro:focus-sync`), **Top 5 việc ưu tiên**, thêm nhanh 1 dòng, chỉnh độ mờ đục và đóng sạch cùng app chính khi chọn Quit.
 
 - **Phụ thuộc công việc, Mẫu việc & Lặp lại (`v0.1.4`)**
   - **Phụ thuộc (`Chặn` / `Bị chặn bởi` / `Liên quan`):** Thuật toán **DFS phát hiện chu trình** ở Rust chặn tự liên kết và vòng lặp phụ thuộc, hiển thị badge đỏ **`Bị chặn`** trên thẻ Kanban và hiện Toast cảnh báo nhẹ khi kéo thẻ bị chặn sang `In Progress`.

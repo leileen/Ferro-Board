@@ -6,6 +6,7 @@ export interface SwitchProps {
   label?: string;
   description?: string;
   disabled?: boolean;
+  'aria-label'?: string;
 }
 
 export function Switch({
@@ -14,6 +15,7 @@ export function Switch({
   label,
   description,
   disabled = false,
+  'aria-label': ariaLabel,
 }: SwitchProps) {
   const id = useId();
 
@@ -24,6 +26,7 @@ export function Switch({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={ariaLabel}
         disabled={disabled}
         onClick={() => onCheckedChange(!checked)}
         className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center transition-colors disabled:cursor-not-allowed disabled:opacity-50"

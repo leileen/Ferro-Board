@@ -3,6 +3,7 @@ import {
   BarChart3,
   CalendarDays,
   CalendarRange,
+  Cloud,
   Compass,
   Database,
   FolderPlus,
@@ -12,6 +13,8 @@ import {
   Layers,
   LayoutGrid,
   Moon,
+  Network,
+  PictureInPicture2,
   Plus,
   Search,
   Settings,
@@ -19,13 +22,14 @@ import {
   Sun,
   Timer,
   Upload,
+  Workflow,
   Zap,
 } from 'lucide-react';
 
 import { useTheme } from '@/design-system/ThemeProvider';
 import { Badge, Dialog } from '@/design-system/primitives';
 import { useT } from '@/i18n';
-import { openQuickCapture, searchItems } from '@/lib/tauri';
+import { openQuickCapture, searchItems, toggleWidgetWindow } from '@/lib/tauri';
 import type { SearchResults } from '@/lib/types';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
@@ -158,6 +162,22 @@ export function CommandPalette() {
         action: () => openOverlay({ kind: 'settings' }),
       },
       {
+        id: 'action-automations',
+        group: 'Actions',
+        label: t('settings.tab.automations'),
+        hint: 'If/Then',
+        icon: Workflow,
+        action: () => openOverlay({ kind: 'settings', tab: 'automations' }),
+      },
+      {
+        id: 'action-sync',
+        group: 'Actions',
+        label: t('settings.tab.sync'),
+        hint: 'Cloud E2E',
+        icon: Cloud,
+        action: () => openOverlay({ kind: 'settings', tab: 'sync' }),
+      },
+      {
         id: 'action-shortcuts',
         group: 'Actions',
         label: t('nav.shortcuts'),
@@ -205,6 +225,17 @@ export function CommandPalette() {
         hint: 'F',
         icon: Timer,
         action: () => openOverlay({ kind: 'focus-mode' }),
+      },
+      {
+        id: 'action-toggle-widget',
+        group: 'Actions',
+        label: t('widget.toggle'),
+        hint: 'Desktop',
+        icon: PictureInPicture2,
+        action: () => {
+          closeOverlay();
+          void toggleWidgetWindow();
+        },
       },
       {
         id: 'action-import-wizard',
@@ -260,6 +291,16 @@ export function CommandPalette() {
         icon: CalendarDays,
         action: () => {
           setActiveView('calendar');
+          closeOverlay();
+        },
+      },
+      {
+        id: 'view-graph',
+        group: 'Navigate',
+        label: t('nav.graph'),
+        icon: Network,
+        action: () => {
+          setActiveView('graph');
           closeOverlay();
         },
       },

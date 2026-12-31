@@ -1,40 +1,50 @@
 use ferro_core::TimeEntry;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::commands::map_err;
 use crate::state::AppState;
+use crate::util::emit_state_changed;
 
 #[tauri::command]
 pub fn start_timer(
+    app: AppHandle,
     state: State<'_, AppState>,
     task_id: String,
     note: Option<String>,
 ) -> Result<TimeEntry, String> {
-    state
+    let entry = state
         .store
         .start_timer(task_id, note.unwrap_or_default())
-        .map_err(map_err)
+        .map_err(map_err)?;
+    emit_state_changed(&app, &state.store, "timer", "timer_started");
+    Ok(entry)
 }
 
 #[tauri::command]
 pub fn stop_timer(
+    app: AppHandle,
     state: State<'_, AppState>,
     task_id: String,
 ) -> Result<Option<TimeEntry>, String> {
-    state.store.stop_timer(task_id).map_err(map_err)
+    let entry = state.store.stop_timer(task_id).map_err(map_err)?;
+    emit_state_changed(&app, &state.store, "timer", "timer_stopped");
+    Ok(entry)
 }
 
 #[tauri::command]
 pub fn log_time(
+    app: AppHandle,
     state: State<'_, AppState>,
     task_id: String,
     seconds: i64,
     note: Option<String>,
 ) -> Result<TimeEntry, String> {
-    state
+    let entry = state
         .store
         .log_time(task_id, seconds, note.unwrap_or_default())
-        .map_err(map_err)
+        .map_err(map_err)?;
+    emit_state_changed(&app, &state.store, "timer", "time_logged");
+    Ok(entry)
 }
 
 #[tauri::command]

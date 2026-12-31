@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering;
 use tauri::Manager;
 use tauri_plugin_global_shortcut::ShortcutState;
 
+mod automation;
 mod backup;
 mod commands;
 mod notifications;
@@ -11,8 +12,11 @@ mod platform;
 mod quick_capture;
 mod settings;
 mod state;
+mod sync_engine;
 mod tray;
+mod util;
 mod watcher;
+mod widget;
 
 use state::AppState;
 
@@ -20,6 +24,7 @@ struct StopFlags {
     watcher: Arc<std::sync::atomic::AtomicBool>,
     backups: Arc<std::sync::atomic::AtomicBool>,
     notifications: Arc<std::sync::atomic::AtomicBool>,
+    sync: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub(crate) fn shutdown_background_services(app: &tauri::AppHandle) {
@@ -27,6 +32,7 @@ pub(crate) fn shutdown_background_services(app: &tauri::AppHandle) {
         flags.watcher.store(true, Ordering::Relaxed);
         flags.backups.store(true, Ordering::Relaxed);
         flags.notifications.store(true, Ordering::Relaxed);
+        flags.sync.store(true, Ordering::Relaxed);
     }
     if let Some(state) = app.try_state::<AppState>() {
         state.connectors.stop();
@@ -40,6 +46,9 @@ pub fn run() {
     let backup_store = Arc::clone(&app_state.store);
     let notif_store = Arc::clone(&app_state.store);
     let notif_settings = Arc::clone(&app_state.settings);
+    let sync_store = Arc::clone(&app_state.store);
+    let sync_state_path = app_state.sync_state_path();
+    let sync_flag_ref = Arc::clone(&app_state.is_syncing);
     let backups_dir = app_state.backups_dir();
     let connectors_setup = Arc::clone(&app_state.connectors);
     let initial_settings = app_state
@@ -70,11 +79,18 @@ pub fn run() {
                 notif_store,
                 notif_settings,
             );
+            let sync_flag = sync_engine::spawn_sync_worker(
+                app.handle().clone(),
+                sync_store,
+                sync_state_path,
+                sync_flag_ref,
+            );
             connectors_setup.start();
             app.manage(StopFlags {
                 watcher: watcher_flag,
                 backups: backup_flag,
                 notifications: notif_flag,
+                sync: sync_flag,
             });
 
             tray::setup_tray(
@@ -90,6 +106,10 @@ pub fn run() {
             );
 
             let _ = quick_capture::ensure_quick_capture_window(app.handle(), false);
+
+            if initial_settings.widget.open_on_startup {
+                let _ = widget::ensure_widget_window(app.handle(), true);
+            }
 
             if let Some(window) = app.get_webview_window("main") {
                 let is_dark = initial_settings.color_mode == "dark";
@@ -122,6 +142,29 @@ pub fn run() {
         .on_window_event(move |window, event| {
             let label = window.label();
             let app_handle = window.app_handle();
+
+            if label == widget::WIDGET_WINDOW_LABEL {
+                match event {
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        let is_quitting = app_handle
+                            .try_state::<AppState>()
+                            .map(|s| s.is_quitting.load(Ordering::SeqCst))
+                            .unwrap_or(false);
+                        if !is_quitting {
+                            api.prevent_close();
+                            let _ = window.hide();
+                        }
+                    }
+                    tauri::WindowEvent::Moved(pos) => {
+                        widget::persist_widget_position(app_handle, pos.x, pos.y);
+                    }
+                    tauri::WindowEvent::Resized(size) => {
+                        widget::persist_widget_size(app_handle, size.width, size.height);
+                    }
+                    _ => {}
+                }
+                return;
+            }
 
             if label == quick_capture::QUICK_CAPTURE_WINDOW_LABEL {
                 match event {
@@ -319,6 +362,36 @@ pub fn run() {
             commands::insights::get_cycle_burndown,
             commands::insights::get_time_analytics,
             commands::insights::get_activity_heatmap,
+            // v0.1.5 Stage 1: Spatial Dependency Graph
+            commands::graph::get_project_graph,
+            commands::graph::save_graph_layout,
+            commands::graph::compute_critical_path,
+            // v0.1.5 Stage 2: Local Workflow Automations
+            commands::automations::list_automation_rules,
+            commands::automations::upsert_automation_rule,
+            commands::automations::delete_automation_rule,
+            commands::automations::toggle_automation_rule,
+            commands::automations::list_automation_logs,
+            commands::automations::clear_automation_logs,
+            // v0.1.5 Stage 3: Time-Blocking Timeline
+            commands::timeblocks::list_time_blocks,
+            commands::timeblocks::upsert_time_block,
+            commands::timeblocks::delete_time_block,
+            commands::timeblocks::get_planned_vs_actual,
+            // v0.1.5 Stage 4: Zero-Server Sync
+            commands::sync::get_sync_status,
+            commands::sync::configure_sync,
+            commands::sync::set_sync_passphrase,
+            commands::sync::clear_sync_passphrase,
+            commands::sync::sync_now,
+            // v0.1.5 Stage 5: Floating Desktop Widget
+            commands::widget::get_widget_status,
+            commands::widget::show_widget_window,
+            commands::widget::hide_widget_window,
+            commands::widget::toggle_widget_window,
+            commands::widget::set_widget_always_on_top,
+            commands::widget::broadcast_state_change,
+            commands::widget::broadcast_focus_state,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Ferro Board");

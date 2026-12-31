@@ -18,16 +18,28 @@ const isQuickCapture =
   (window.__FERRO_WINDOW__ === 'quick-capture' ||
     window.location.search.includes('window=quick-capture'));
 
+const isWidget =
+  typeof window !== 'undefined' &&
+  (window.__FERRO_WINDOW__ === 'widget' ||
+    window.location.search.includes('mode=widget'));
+
 const App = lazy(() => import('./App'));
 const QuickCaptureApp = lazy(
   () => import('./features/quick-capture/QuickCaptureApp'),
 );
+const WidgetApp = lazy(() => import('./widget/WidgetApp'));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <Suspense fallback={null}>
-        {isQuickCapture ? <QuickCaptureApp /> : <App />}
+        {isWidget ? (
+          <WidgetApp />
+        ) : isQuickCapture ? (
+          <QuickCaptureApp />
+        ) : (
+          <App />
+        )}
       </Suspense>
     </ErrorBoundary>
   </StrictMode>,

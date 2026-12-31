@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -39,6 +39,10 @@ import {
   toLocalIsoDate,
   type CalendarDay,
 } from './calendarUtils';
+
+const TimeBlockingView = lazy(() =>
+  import('./TimeBlockingView').then((m) => ({ default: m.TimeBlockingView })),
+);
 
 const WEEKDAY_KEYS: TranslationKey[] = [
   'calendar.weekday.mon',
@@ -321,7 +325,7 @@ export function CalendarView({ project }: CalendarViewProps) {
   const endMutation = useWorkspaceStore((s) => s.endMutation);
   const openOverlay = usePresentationStore((s) => s.openOverlay);
 
-  const [mode, setMode] = useState<'month' | 'week'>('month');
+  const [mode, setMode] = useState<'month' | 'week' | 'time-block'>('month');
   const [anchorDate, setAnchorDate] = useState(() => new Date());
   const [unscheduledOpen, setUnscheduledOpen] = useState(true);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
@@ -367,7 +371,11 @@ export function CalendarView({ project }: CalendarViewProps) {
     [mode, anchorDate, todayIsoStr],
   );
 
-  const headerTitle = formatCalendarHeader(anchorDate, mode, locale);
+  const headerTitle = formatCalendarHeader(
+    anchorDate,
+    mode === 'time-block' ? 'week' : mode,
+    locale,
+  );
 
   const cycleColorMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -387,7 +395,7 @@ export function CalendarView({ project }: CalendarViewProps) {
       return;
     }
     setAnchorDate((prev) =>
-      mode === 'month' ? addMonths(prev, dir) : addDays(prev, dir * 7),
+      mode === 'month' ? addMonths(prev, dir) : addDays(prev, dir * (mode === 'time-block' ? 1 : 7)),
     );
   };
 
@@ -458,9 +466,9 @@ export function CalendarView({ project }: CalendarViewProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Month / Week segmented toggle */}
+            {/* Month / Week / Time-Block segmented toggle */}
             <div className="fb-toolbar-group inline-flex items-center p-0.5">
-              {(['month', 'week'] as const).map((m) => (
+              {(['month', 'week', 'time-block'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
@@ -468,7 +476,13 @@ export function CalendarView({ project }: CalendarViewProps) {
                   onClick={() => setMode(m)}
                   className="fb-segment-select h-7 px-3 text-xs"
                 >
-                  {t(m === 'month' ? 'calendar.month' : 'calendar.week')}
+                  {t(
+                    m === 'month'
+                      ? 'calendar.month'
+                      : m === 'week'
+                        ? 'calendar.week'
+                        : 'calendar.timeBlock',
+                  )}
                 </button>
               ))}
             </div>
@@ -525,7 +539,21 @@ export function CalendarView({ project }: CalendarViewProps) {
           </div>
         </div>
 
-        {/* Main area: Calendar Grid + Collapsible Unscheduled Panel */}
+        {/* Main area: Time-Block View OR Calendar Grid + Collapsible Unscheduled Panel */}
+        {mode === 'time-block' ? (
+          <Suspense
+            fallback={
+              <div
+                className="flex flex-1 items-center justify-center p-8 text-xs"
+                style={{ color: 'var(--fb-on-surface-variant)' }}
+              >
+                {t('common.loading')}
+              </div>
+            }
+          >
+            <TimeBlockingView project={project} anchorDate={anchorDate} />
+          </Suspense>
+        ) : (
         <div className="flex min-h-0 flex-1 gap-3.5 overflow-hidden px-5 pb-5">
           <div className="fb-lane flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {/* Weekday header row */}
@@ -631,6 +659,7 @@ export function CalendarView({ project }: CalendarViewProps) {
             />
           ) : null}
         </div>
+        )}
       </div>
 
       <DragOverlay>

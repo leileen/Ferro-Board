@@ -8,7 +8,7 @@ use crate::state::AppState;
 
 pub const TRAY_ID: &str = "ferro-board-tray";
 
-fn menu_labels(locale: &str, shortcut: &str) -> (String, String, String) {
+fn menu_labels(locale: &str, shortcut: &str) -> (String, String, String, String) {
     let trimmed = shortcut.trim();
     if locale == "vi" {
         let quick_capture = if trimmed.is_empty() {
@@ -18,6 +18,7 @@ fn menu_labels(locale: &str, shortcut: &str) -> (String, String, String) {
         };
         (
             "Mở Ferro Board".to_string(),
+            "Hiện/Ẩn Desktop Widget".to_string(),
             quick_capture,
             "Thoát hoàn toàn".to_string(),
         )
@@ -29,6 +30,7 @@ fn menu_labels(locale: &str, shortcut: &str) -> (String, String, String) {
         };
         (
             "Show Ferro Board".to_string(),
+            "Show/Hide Desktop Widget".to_string(),
             quick_capture,
             "Quit".to_string(),
         )
@@ -40,12 +42,16 @@ pub fn build_tray_menu(
     locale: &str,
     shortcut: &str,
 ) -> tauri::Result<Menu<tauri::Wry>> {
-    let (show_label, qc_label, quit_label) = menu_labels(locale, shortcut);
+    let (show_label, widget_label, qc_label, quit_label) = menu_labels(locale, shortcut);
     let show_item = MenuItem::with_id(app, "tray_show", show_label, true, None::<&str>)?;
+    let widget_item = MenuItem::with_id(app, "tray_widget", widget_label, true, None::<&str>)?;
     let qc_item = MenuItem::with_id(app, "tray_quick_capture", qc_label, true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let quit_item = MenuItem::with_id(app, "tray_quit", quit_label, true, None::<&str>)?;
-    Menu::with_items(app, &[&show_item, &qc_item, &separator, &quit_item])
+    Menu::with_items(
+        app,
+        &[&show_item, &widget_item, &qc_item, &separator, &quit_item],
+    )
 }
 
 pub fn show_main_window(app: &AppHandle) {
@@ -64,12 +70,28 @@ pub fn setup_tray(app: &AppHandle, locale: &str, shortcut: &str) -> tauri::Resul
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "tray_show" => show_main_window(app),
+            "tray_widget" => {
+                let app_clone = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = crate::widget::toggle_widget(&app_clone);
+                });
+            }
             "tray_quick_capture" => crate::quick_capture::show_quick_capture(app),
             "tray_quit" => {
                 if let Some(state) = app.try_state::<AppState>() {
                     state.is_quitting.store(true, Ordering::SeqCst);
                 }
                 crate::shutdown_background_services(app);
+                // Close both main and auxiliary windows cleanly so no background process lingers
+                for label in [
+                    crate::widget::WIDGET_WINDOW_LABEL,
+                    crate::quick_capture::QUICK_CAPTURE_WINDOW_LABEL,
+                    "main",
+                ] {
+                    if let Some(win) = app.get_webview_window(label) {
+                        let _ = win.close();
+                    }
+                }
                 app.exit(0);
             }
             _ => {}

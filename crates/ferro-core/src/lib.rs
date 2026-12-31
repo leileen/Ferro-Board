@@ -20,6 +20,7 @@ mod search;
 mod store;
 mod transfer;
 
+pub use apply::{Refusal as ApplyRefusal, Summary as ApplySummary};
 pub use attachments::AttachmentCopies;
 pub use error::CoreError;
 pub use external_import::{

@@ -18,7 +18,7 @@ export type DesignSystem = 'm3-expressive' | 'liquid-glass';
 
 export type ColorMode = 'light' | 'dark' | 'system';
 
-export type WorkspaceView = 'home' | 'overview' | 'board' | 'calendar' | 'insights' | 'cycles';
+export type WorkspaceView = 'home' | 'overview' | 'board' | 'calendar' | 'graph' | 'insights' | 'cycles';
 
 export type BoardLayout = 'kanban' | 'list';
 
@@ -660,6 +660,7 @@ export interface AppSettings {
   notifications: NotificationSettings;
   updater: UpdaterSettings;
   localAi: LocalAiSettings;
+  widget: WidgetSettings;
 }
 
 export interface LoadedSettings {
@@ -677,4 +678,194 @@ export interface AutostartStatus {
   supported: boolean;
   enabled: boolean;
   exePath: string;
+}
+
+// ── v0.1.5 Stage 1: Spatial Dependency Graph ────────────────────────────────
+
+export interface NodePosition {
+  x: number;
+  y: number;
+}
+
+export interface GraphNode {
+  id: string;
+  key: string;
+  title: string;
+  status: TaskStatus;
+  priority: Priority;
+  laneId: string;
+  dueDate: string | null;
+  x: number | null;
+  y: number | null;
+  isBlocked: boolean;
+}
+
+export interface GraphEdge {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  kind: 'blocks' | 'relates' | string;
+}
+
+export interface ProjectGraphData {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+export interface CriticalPathResult {
+  nodeIds: string[];
+  edgeIds: string[];
+  length: number;
+}
+
+// ── v0.1.5 Stage 2: Local Workflow Automations ──────────────────────────────
+
+export type AutomationTrigger =
+  | { kind: 'all_subtasks_done' }
+  | { kind: 'task_moved_to_lane'; laneId?: string | null; status?: TaskStatus | null }
+  | { kind: 'task_created_in_lane'; laneId?: string | null; status?: TaskStatus | null }
+  | { kind: 'priority_or_label_changed'; priority?: Priority | null; labelId?: string | null };
+
+export type AutomationAction =
+  | { kind: 'move_to_lane'; targetLaneId?: string | null; targetStatus?: TaskStatus | null }
+  | { kind: 'stop_active_timer' }
+  | { kind: 'assign_active_cycle' }
+  | { kind: 'set_priority'; priority: Priority }
+  | { kind: 'add_label'; labelId: string }
+  | { kind: 'send_notification'; message: string };
+
+export interface AutomationRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  projectId?: string | null;
+  trigger: AutomationTrigger;
+  action: AutomationAction;
+  lastRunAt?: number | null;
+  runCount?: number;
+}
+
+export interface AutomationLogEntry {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  taskId: string;
+  taskTitle: string;
+  actionSummary: string;
+  executedAt: number;
+  depth: number;
+  status: string;
+  error?: string | null;
+}
+
+export type AutomationUndoHint =
+  | { kind: 'move_to_lane'; taskId: string; laneId: string }
+  | { kind: 'set_priority'; taskId: string; priority: Priority };
+
+export interface AutomationExecutedEvent {
+  ruleId: string;
+  ruleName: string;
+  taskId: string;
+  taskTitle: string;
+  actionSummary: string;
+  undoAction?: AutomationUndoHint | null;
+}
+
+// ── v0.1.5 Stage 3: Time-Blocking Timeline ──────────────────────────────────
+
+export interface TimeBlock {
+  id: string;
+  taskId: string;
+  date: string;
+  startMinute: number;
+  durationMinutes: number;
+}
+
+export interface DailyPlannedVsActual {
+  date: string;
+  plannedMinutes: number;
+  actualMinutes: number;
+}
+
+export interface PlannedVsActualSummary {
+  startDate: string;
+  endDate: string;
+  plannedMinutes: number;
+  actualMinutes: number;
+  blockCount: number;
+  byDate: DailyPlannedVsActual[];
+}
+
+// ── v0.1.5 Stage 4: Zero-Server Sync ────────────────────────────────────────
+
+export interface SyncPeerInfo {
+  deviceId: string;
+  lastSeenAt: number;
+  encrypted: boolean;
+  lineCount: number;
+}
+
+export interface SyncLogEntry {
+  at: number;
+  status: string;
+  message: string;
+}
+
+export interface SyncStatusDto {
+  enabled: boolean;
+  folderPath: string | null;
+  e2eEnabled: boolean;
+  hasPassphrase: boolean;
+  deviceId: string;
+  lastSyncedAt: number | null;
+  lastError: string | null;
+  peers: SyncPeerInfo[];
+  logs: SyncLogEntry[];
+}
+
+export interface SyncRunSummary {
+  pushedLines: number;
+  appliedLines: number;
+  skippedLines: number;
+  olderLines: number;
+  refusedLines: number;
+  peersSeen: number;
+  errors: string[];
+  feedFile: string | null;
+}
+
+// ── v0.1.5 Stage 5: Floating Desktop Widget ─────────────────────────────────
+
+export interface WidgetSettings {
+  openOnStartup: boolean;
+  alwaysOnTop: boolean;
+  opacityPercent: number;
+  x: number | null;
+  y: number | null;
+  width: number;
+  height: number;
+}
+
+export interface WidgetStatusDto {
+  visible: boolean;
+  alwaysOnTop: boolean;
+  opacityPercent: number;
+}
+
+export interface StateChangedPayload {
+  source: string;
+  reason: string;
+  dataVersion: number;
+  timestamp: number;
+}
+
+export interface FocusSyncPayload {
+  source: string;
+  taskId: string | null;
+  phase: 'work' | 'break';
+  status: 'idle' | 'running' | 'paused' | 'completed';
+  remainingSeconds: number;
+  workMinutes: number;
+  breakMinutes: number;
+  timestamp: number;
 }
