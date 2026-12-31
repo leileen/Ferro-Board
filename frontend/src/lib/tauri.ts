@@ -4,6 +4,11 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
 
 import type {
+  ActiveAgentClaim,
+  ActivityHeatmapReport,
+  AgentActivityEntry,
+  AiBreakdownResult,
+  AiSummaryResult,
   AppSettings,
   Attachment,
   AutostartStatus,
@@ -15,11 +20,14 @@ import type {
   ConnectorProjectInfo,
   ConnectorProposal,
   Cycle,
+  CycleBurndownReport,
   DbChangedPayload,
   DesignSystem,
   ExternalImportFormat,
   ExternalImportPreview,
   ExternalImportResult,
+  FolderBundleExportResult,
+  FolderBundleImportResult,
   GitCommit,
   HealthStatus,
   ImportMode,
@@ -28,18 +36,31 @@ import type {
   Lane,
   LinkKind,
   LoadedSettings,
+  LocalAiConnectionResult,
+  LocalAiSettings,
+  McpClient,
+  McpConfigPreview,
+  McpEnvironment,
+  McpInstallResult,
   Module,
   Pin,
   PinKind,
   Priority,
   Project,
+  RecurrenceFrequency,
+  RecurrenceRule,
+  RecurringSpawnResult,
   SearchResults,
   ShortcutStatus,
   SwimlaneMoveDto,
+  TaskBlockerInfo,
   TaskChange,
   TaskItem,
   TaskLabel,
+  TaskLinkView,
   TaskStatus,
+  TaskTemplate,
+  TimeAnalyticsReport,
   TimeEntry,
   UpdaterConfigStatus,
   WallpaperImportResult,
@@ -181,7 +202,7 @@ export async function sendDesktopNotification(
 export async function getUpdaterStatus(): Promise<UpdaterConfigStatus> {
   if (!isTauri()) {
     return {
-      currentVersion: '0.1.3',
+      currentVersion: '0.1.4',
       configured: false,
       endpoint:
         'https://github.com/leileen/Ferro-Board/releases/latest/download/latest.json',
@@ -858,4 +879,283 @@ export async function setCliPathInstalled(
   enabled: boolean,
 ): Promise<CliPathStatus> {
   return invoke<CliPathStatus>('set_cli_path_installed', { enabled });
+}
+
+// ── Stage 1: MCP Hub, Agent Activity & Local AI ─────────────────────────────
+
+export async function getMcpEnvironment(): Promise<McpEnvironment> {
+  if (!isTauri()) {
+    return {
+      exePath: 'ferroboard',
+      exeExists: false,
+      dbPath: 'OpenBoard.sqlite',
+      clients: [
+        {
+          client: 'cursor',
+          displayName: 'Cursor',
+          configPath: '~/.cursor/mcp.json',
+          exists: false,
+          configured: false,
+        },
+        {
+          client: 'claude',
+          displayName: 'Claude Desktop',
+          configPath: '%APPDATA%\\Claude\\claude_desktop_config.json',
+          exists: false,
+          configured: false,
+        },
+        {
+          client: 'windsurf',
+          displayName: 'Windsurf',
+          configPath: '~/.codeium/windsurf/mcp_config.json',
+          exists: false,
+          configured: false,
+        },
+        {
+          client: 'vscode',
+          displayName: 'VS Code',
+          configPath: '%APPDATA%\\Code\\User\\mcp.json',
+          exists: false,
+          configured: false,
+        },
+      ],
+    };
+  }
+  return invoke<McpEnvironment>('get_mcp_environment');
+}
+
+export async function generateMcpConfig(
+  client: McpClient,
+): Promise<McpConfigPreview> {
+  return invoke<McpConfigPreview>('generate_mcp_config', { client });
+}
+
+export async function installMcpConfig(
+  client: McpClient,
+): Promise<McpInstallResult> {
+  return invoke<McpInstallResult>('install_mcp_config', { client });
+}
+
+export async function listActiveAgentClaims(): Promise<ActiveAgentClaim[]> {
+  if (!isTauri()) return [];
+  return invoke<ActiveAgentClaim[]>('list_active_agent_claims');
+}
+
+export async function listAgentActivity(
+  limit = 50,
+  onlyAgents = true,
+): Promise<AgentActivityEntry[]> {
+  if (!isTauri()) return [];
+  return invoke<AgentActivityEntry[]>('list_agent_activity', {
+    limit,
+    onlyAgents,
+  });
+}
+
+export async function releaseAgentClaim(taskId: string): Promise<TaskItem> {
+  return invoke<TaskItem>('release_agent_claim', { taskId });
+}
+
+export async function testLocalAiConnection(
+  config: LocalAiSettings,
+): Promise<LocalAiConnectionResult> {
+  return invoke<LocalAiConnectionResult>('test_local_ai_connection', { config });
+}
+
+export async function aiBreakdownTask(
+  taskId: string,
+  config?: LocalAiSettings,
+): Promise<AiBreakdownResult> {
+  return invoke<AiBreakdownResult>('ai_breakdown_task', {
+    taskId,
+    config: config ?? null,
+  });
+}
+
+export async function aiWeeklySummary(params: {
+  projectId?: string | null;
+  cycleId?: string | null;
+  config?: LocalAiSettings;
+}): Promise<AiSummaryResult> {
+  return invoke<AiSummaryResult>('ai_weekly_summary', {
+    projectId: params.projectId ?? null,
+    cycleId: params.cycleId ?? null,
+    config: params.config ?? null,
+  });
+}
+
+// ── Stage 2: Task Dependencies & Folder Bundle ──────────────────────────────
+
+export async function listTaskLinks(taskId: string): Promise<TaskLinkView[]> {
+  if (!isTauri()) return [];
+  return invoke<TaskLinkView[]>('list_task_links', { taskId });
+}
+
+export async function addTaskLink(
+  fromId: string,
+  toId: string,
+  linkType: 'blocks' | 'blocked_by' | 'relates',
+): Promise<ItemLink> {
+  return invoke<ItemLink>('add_task_link', { fromId, toId, linkType });
+}
+
+export async function removeTaskLink(linkId: string): Promise<void> {
+  return invoke<void>('remove_task_link', { linkId });
+}
+
+export async function listTaskBlockers(
+  taskId: string,
+): Promise<TaskBlockerInfo[]> {
+  if (!isTauri()) return [];
+  return invoke<TaskBlockerInfo[]>('list_task_blockers', { taskId });
+}
+
+export async function exportFolderBundle(
+  targetDir: string,
+): Promise<FolderBundleExportResult> {
+  return invoke<FolderBundleExportResult>('export_folder_bundle', {
+    targetDir,
+  });
+}
+
+export async function importFolderBundle(
+  sourceDir: string,
+  mode: ImportMode = 'merge',
+): Promise<FolderBundleImportResult> {
+  return invoke<FolderBundleImportResult>('import_folder_bundle', {
+    sourceDir,
+    mode,
+  });
+}
+
+// ── Stage 3: Task Templates & Recurring Tasks ───────────────────────────────
+
+export async function listTaskTemplates(): Promise<TaskTemplate[]> {
+  if (!isTauri()) return [];
+  return invoke<TaskTemplate[]>('list_task_templates');
+}
+
+export async function saveTaskTemplate(
+  template: TaskTemplate,
+): Promise<TaskTemplate[]> {
+  return invoke<TaskTemplate[]>('save_task_template', { template });
+}
+
+export async function deleteTaskTemplate(id: string): Promise<TaskTemplate[]> {
+  return invoke<TaskTemplate[]>('delete_task_template', { id });
+}
+
+export async function createTaskFromTemplate(params: {
+  laneId: string;
+  title: string;
+  templateId: string;
+  dueDate?: string | null;
+  priorityOverride?: Priority | null;
+}): Promise<TaskItem> {
+  return invoke<TaskItem>('create_task_from_template', {
+    laneId: params.laneId,
+    title: params.title,
+    templateId: params.templateId,
+    dueDate: params.dueDate ?? null,
+    priorityOverride: params.priorityOverride ?? null,
+  });
+}
+
+export async function listRecurrenceRules(): Promise<RecurrenceRule[]> {
+  if (!isTauri()) return [];
+  return invoke<RecurrenceRule[]>('list_recurrence_rules');
+}
+
+export async function getTaskRecurrence(
+  taskId: string,
+): Promise<RecurrenceRule | null> {
+  if (!isTauri()) return null;
+  return invoke<RecurrenceRule | null>('get_task_recurrence', { taskId });
+}
+
+export async function setTaskRecurrence(
+  taskId: string,
+  frequency: RecurrenceFrequency | null,
+  interval = 1,
+): Promise<RecurrenceRule | null> {
+  return invoke<RecurrenceRule | null>('set_task_recurrence', {
+    taskId,
+    frequency,
+    interval,
+  });
+}
+
+export async function undoRecurringSpawn(
+  spawnedTaskId: string,
+): Promise<void> {
+  return invoke<void>('undo_recurring_spawn', { spawnedTaskId });
+}
+
+export async function onRecurrenceSpawned(
+  callback: (payload: RecurringSpawnResult) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<RecurringSpawnResult>('recurrence:spawned', (event) => {
+    callback(event.payload);
+  });
+}
+
+// ── Stage 4: Insights & Analytics Dashboard ─────────────────────────────────
+
+/** Returns local UTC offset in minutes (positive east of UTC, e.g. +420 for UTC+7). */
+export function getLocalUtcOffsetMinutes(date = new Date()): number {
+  return -date.getTimezoneOffset();
+}
+
+export async function getCycleBurndown(
+  cycleId: string,
+  utcOffsetMinutes = getLocalUtcOffsetMinutes(),
+): Promise<CycleBurndownReport> {
+  return invoke<CycleBurndownReport>('get_cycle_burndown', {
+    cycleId,
+    utcOffsetMinutes,
+  });
+}
+
+export async function getTimeAnalytics(params?: {
+  projectId?: string | null;
+  rangeDays?: 7 | 30 | 90;
+  utcOffsetMinutes?: number;
+}): Promise<TimeAnalyticsReport> {
+  if (!isTauri()) {
+    return {
+      rangeDays: params?.rangeDays ?? 30,
+      totalSeconds: 0,
+      pomodoroSessions: 0,
+      completedThisWeek: 0,
+      byProject: [],
+      byLabel: [],
+    };
+  }
+  return invoke<TimeAnalyticsReport>('get_time_analytics', {
+    projectId: params?.projectId ?? null,
+    rangeDays: params?.rangeDays ?? 30,
+    utcOffsetMinutes: params?.utcOffsetMinutes ?? getLocalUtcOffsetMinutes(),
+  });
+}
+
+export async function getActivityHeatmap(params?: {
+  days?: number;
+  projectId?: string | null;
+  utcOffsetMinutes?: number;
+}): Promise<ActivityHeatmapReport> {
+  if (!isTauri()) {
+    return {
+      days: [],
+      currentStreak: 0,
+      longestStreak: 0,
+      totalCompleted: 0,
+      totalMinutes: 0,
+    };
+  }
+  return invoke<ActivityHeatmapReport>('get_activity_heatmap', {
+    days: params?.days ?? 180,
+    projectId: params?.projectId ?? null,
+    utcOffsetMinutes: params?.utcOffsetMinutes ?? getLocalUtcOffsetMinutes(),
+  });
 }

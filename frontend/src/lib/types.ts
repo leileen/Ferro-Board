@@ -18,7 +18,7 @@ export type DesignSystem = 'm3-expressive' | 'liquid-glass';
 
 export type ColorMode = 'light' | 'dark' | 'system';
 
-export type WorkspaceView = 'home' | 'overview' | 'board' | 'calendar' | 'cycles';
+export type WorkspaceView = 'home' | 'overview' | 'board' | 'calendar' | 'insights' | 'cycles';
 
 export type BoardLayout = 'kanban' | 'list';
 
@@ -394,6 +394,217 @@ export interface UpdaterSettings {
   autoCheckOnLaunch: boolean;
 }
 
+export type LocalAiProvider = 'ollama' | 'lmstudio';
+
+export interface LocalAiSettings {
+  enabled: boolean;
+  provider: LocalAiProvider;
+  baseUrl: string;
+  model: string;
+  timeoutSecs: number;
+}
+
+export type McpClient = 'cursor' | 'claude' | 'windsurf' | 'vscode';
+
+export interface McpClientStatus {
+  client: McpClient;
+  displayName: string;
+  configPath: string;
+  exists: boolean;
+  configured: boolean;
+}
+
+export interface McpEnvironment {
+  exePath: string;
+  exeExists: boolean;
+  dbPath: string;
+  clients: McpClientStatus[];
+}
+
+export interface McpConfigPreview {
+  client: McpClient;
+  configPath: string;
+  json: string;
+}
+
+export interface McpInstallResult {
+  client: McpClient;
+  configPath: string;
+  backupPath: string | null;
+  json: string;
+  alreadyConfigured: boolean;
+}
+
+export interface ActiveAgentClaim {
+  taskId: string;
+  taskKey: string;
+  title: string;
+  projectId: string;
+  projectName: string;
+  projectKey: string;
+  agent: string;
+  agentSession: AgentSession;
+  status: string;
+}
+
+export interface AgentActivityEntry {
+  seq: number;
+  changeId: string;
+  taskId: string;
+  taskKey: string;
+  taskTitle: string;
+  projectId: string;
+  projectName: string;
+  at: number;
+  field: string;
+  oldValue: string;
+  newValue: string;
+  actor: string;
+  outcome: string;
+}
+
+export interface LocalAiConnectionResult {
+  ok: boolean;
+  provider: string;
+  baseUrl: string;
+  models: string[];
+  message: string;
+}
+
+export interface AiBreakdownResult {
+  taskId: string;
+  subtasks: string[];
+  rawResponse: string;
+}
+
+export interface AiSummaryResult {
+  title: string;
+  markdown: string;
+  taskCount: number;
+  model: string;
+}
+
+export type TaskLinkDirection = 'blocks' | 'blocked_by' | 'relates' | 'evidence';
+
+export interface TaskLinkView {
+  id: string;
+  direction: TaskLinkDirection;
+  kind: LinkKind;
+  otherTaskId: string | null;
+  otherTaskKey: string | null;
+  otherTaskTitle: string | null;
+  otherTaskStatus: string | null;
+  targetRef: string | null;
+  createdAt: number;
+}
+
+export interface TaskBlockerInfo {
+  taskId: string;
+  taskKey: string;
+  title: string;
+  status: string;
+}
+
+export interface FolderBundleExportResult {
+  bundlePath: string;
+  projects: number;
+  tasks: number;
+  attachmentsCopied: number;
+  attachmentsMissing: number;
+}
+
+export interface FolderBundleImportResult {
+  projects: number;
+  tasks: number;
+  attachmentsCopied: number;
+  attachmentsMissing: number;
+  backupFilename: string;
+}
+
+export interface TaskTemplate {
+  id: string;
+  name: string;
+  descriptionMarkdown: string;
+  defaultPriority: Priority;
+  defaultLabels: string[];
+  defaultSubtasks: string[];
+  builtIn: boolean;
+}
+
+export type RecurrenceFrequency = 'daily' | 'weekly' | 'monthly';
+
+export interface RecurrenceRule {
+  taskId: string;
+  frequency: RecurrenceFrequency;
+  interval: number;
+  anchorDay: number | null;
+  nextDueDate: string | null;
+  lastGeneratedForCompletionAt: number | null;
+}
+
+export interface RecurringSpawnResult {
+  spawnedFromTaskId: string;
+  spawnedTaskId: string;
+  spawnedTaskTitle: string;
+  nextDueDate: string;
+}
+
+export interface BurndownPoint {
+  date: string;
+  idealRemaining: number;
+  actualRemaining: number | null;
+}
+
+export interface CycleBurndownReport {
+  cycleId: string;
+  cycleName: string;
+  startDate: string;
+  endDate: string;
+  totalTasks: number;
+  completedTasks: number;
+  completionRate: number;
+  points: BurndownPoint[];
+}
+
+export interface ProjectTimeSlice {
+  projectId: string;
+  projectName: string;
+  projectKey: string;
+  color: string;
+  seconds: number;
+}
+
+export interface LabelTimeSlice {
+  labelId: string;
+  labelName: string;
+  color: string;
+  seconds: number;
+}
+
+export interface TimeAnalyticsReport {
+  rangeDays: number;
+  totalSeconds: number;
+  pomodoroSessions: number;
+  completedThisWeek: number;
+  byProject: ProjectTimeSlice[];
+  byLabel: LabelTimeSlice[];
+}
+
+export interface HeatmapDay {
+  date: string;
+  tasksCompleted: number;
+  minutesLogged: number;
+  level: number;
+}
+
+export interface ActivityHeatmapReport {
+  days: HeatmapDay[];
+  currentStreak: number;
+  longestStreak: number;
+  totalCompleted: number;
+  totalMinutes: number;
+}
+
 export interface UpdaterConfigStatus {
   currentVersion: string;
   configured: boolean;
@@ -448,6 +659,7 @@ export interface AppSettings {
   quickCapture: QuickCaptureSettings;
   notifications: NotificationSettings;
   updater: UpdaterSettings;
+  localAi: LocalAiSettings;
 }
 
 export interface LoadedSettings {

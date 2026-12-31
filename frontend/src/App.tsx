@@ -6,6 +6,8 @@ import { Button, Dialog, Input } from '@/design-system/primitives';
 import { FocusModeOverlay } from '@/features/focus/FocusModeOverlay';
 import { playSoftChime } from '@/features/focus/chime';
 import { ImportWizardDialog } from '@/features/import-wizard/ImportWizardDialog';
+import { AgentActivityDrawer } from '@/features/mcp-hub/AgentActivityDrawer';
+import { AiSummaryDialog } from '@/features/mcp-hub/AiSummaryDialog';
 import { OnboardingDialog } from '@/features/onboarding/OnboardingDialog';
 import { QuickGuideDialog } from '@/features/quick-guide/QuickGuideDialog';
 import { ProjectSettingsDialog } from '@/features/settings/ProjectSettingsDialog';
@@ -14,16 +16,26 @@ import { ShortcutsDialog } from '@/features/shortcuts/ShortcutsDialog';
 import { TaskDetailPanel } from '@/features/task-panel/TaskDetailPanel';
 import { UpdateDialog } from '@/features/updater/UpdateDialog';
 import { useT } from '@/i18n';
-import { onDbChanged, sendDesktopNotification } from '@/lib/tauri';
+import {
+  createTaskFromTemplate,
+  listTaskTemplates,
+  onDbChanged,
+  onRecurrenceSpawned,
+  sendDesktopNotification,
+  undoRecurringSpawn,
+} from '@/lib/tauri';
+import type { TaskTemplate } from '@/lib/types';
 import { useFocusStore } from '@/stores/useFocusStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
+import { useToastStore } from '@/stores/useToastStore';
 import { useUpdaterStore } from '@/stores/useUpdaterStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { CommandPalette } from './components/shell/CommandPalette';
 import { Sidebar } from './components/shell/Sidebar';
 import { Titlebar } from './components/shell/Titlebar';
+import { ToastHost } from './components/shell/ToastHost';
 import { WorkspaceStage } from './components/shell/WorkspaceStage';
 
 const COMPACT_BREAKPOINT = 1100;
@@ -42,6 +54,7 @@ function AppShell() {
   const createTask = useWorkspaceStore((s) => s.createTask);
   const updateTask = useWorkspaceStore((s) => s.updateTask);
   const logTime = useWorkspaceStore((s) => s.logTime);
+  const refreshActiveProject = useWorkspaceStore((s) => s.refreshActiveProject);
 
   const activeOverlay = usePresentationStore((s) => s.activeOverlay);
   const openOverlay = usePresentationStore((s) => s.openOverlay);
@@ -67,6 +80,8 @@ function AppShell() {
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskLaneId, setNewTaskLaneId] = useState('');
   const [newTaskDueDate, setNewTaskDueDate] = useState('');
+  const [taskTemplates, setTaskTemplates] = useState<TaskTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
 
   const activeProject =
     projects.find((p) => p.id === activeProjectId) ?? null;
@@ -136,16 +151,38 @@ function AppShell() {
   }, [focusStatus, logTime, t]);
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
+    let unlistenDb: (() => void) | undefined;
+    let unlistenRec: (() => void) | undefined;
     void onDbChanged((payload) => {
       void handleExternalDbChange(payload.dataVersion);
     }).then((fn) => {
-      unlisten = fn;
+      unlistenDb = fn;
+    });
+    void onRecurrenceSpawned((payload) => {
+      void refreshActiveProject();
+      useToastStore.getState().pushToast({
+        tone: 'success',
+        message: t('recurrence.spawnedToast', {
+          title: payload.spawnedTaskTitle,
+          date: payload.nextDueDate,
+        }),
+        durationMs: 9000,
+        action: {
+          label: t('recurrence.undo'),
+          onClick: async () => {
+            await undoRecurringSpawn(payload.spawnedTaskId);
+            await refreshActiveProject();
+          },
+        },
+      });
+    }).then((fn) => {
+      unlistenRec = fn;
     });
     return () => {
-      unlisten?.();
+      unlistenDb?.();
+      unlistenRec?.();
     };
-  }, [handleExternalDbChange]);
+  }, [handleExternalDbChange, refreshActiveProject, t]);
 
   useEffect(() => {
     const onResize = () => {
@@ -166,6 +203,8 @@ function AppShell() {
       setNewTaskTitle('');
       setNewTaskLaneId(activeOverlay.laneId ?? lanes[0]?.id ?? '');
       setNewTaskDueDate(activeOverlay.dueDate ?? '');
+      setSelectedTemplateId('');
+      void listTaskTemplates().then(setTaskTemplates);
     } else if (activeOverlay?.kind === 'create-project') {
       setNewProjectName('');
     }
@@ -182,6 +221,19 @@ function AppShell() {
     event.preventDefault();
     const laneId = newTaskLaneId || lanes[0]?.id;
     if (!laneId || !newTaskTitle.trim()) return;
+    if (selectedTemplateId) {
+      const created = await createTaskFromTemplate({
+        laneId,
+        title: newTaskTitle.trim(),
+        templateId: selectedTemplateId,
+        dueDate: newTaskDueDate.trim() || null,
+      });
+      if (created) {
+        await refreshActiveProject();
+        closeOverlay();
+      }
+      return;
+    }
     const created = await createTask(laneId, newTaskTitle.trim(), false);
     if (created && newTaskDueDate.trim()) {
       await updateTask({ ...created, due_date: newTaskDueDate.trim() });
@@ -221,6 +273,9 @@ function AppShell() {
       <FocusModeOverlay />
       <ImportWizardDialog />
       <UpdateDialog />
+      <AgentActivityDrawer />
+      <AiSummaryDialog />
+      <ToastHost />
 
       <Dialog
         open={activeOverlay?.kind === 'create-project'}
@@ -290,6 +345,45 @@ function AppShell() {
             value={newTaskDueDate}
             onChange={(e) => setNewTaskDueDate(e.target.value)}
           />
+          {taskTemplates.length > 0 ? (
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="new-task-template"
+                className="text-xs font-medium"
+                style={{ color: 'var(--fb-on-surface-variant)' }}
+              >
+                {t('templates.fromTemplate')}
+              </label>
+              <select
+                id="new-task-template"
+                value={selectedTemplateId}
+                onChange={(e) => setSelectedTemplateId(e.target.value)}
+                className="fb-input h-9 px-3 text-sm"
+              >
+                <option value="">{t('templates.none')}</option>
+                {taskTemplates.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.name}
+                  </option>
+                ))}
+              </select>
+              {selectedTemplateId ? (
+                <p
+                  className="m-0 text-[11px]"
+                  style={{ color: 'var(--fb-on-surface-variant)' }}
+                >
+                  {(() => {
+                    const tpl = taskTemplates.find((item) => item.id === selectedTemplateId);
+                    if (!tpl) return null;
+                    return t('templates.previewHint', {
+                      priority: t(`priority.${tpl.defaultPriority}`),
+                      count: tpl.defaultSubtasks.length,
+                    });
+                  })()}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={closeOverlay}>
               {t('common.cancel')}

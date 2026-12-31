@@ -76,6 +76,14 @@ impl AppState {
     pub fn settings_path(&self) -> PathBuf {
         resolve_settings_path(&self.db_path)
     }
+
+    pub fn templates_path(&self) -> PathBuf {
+        self.data_dir().join("templates.json")
+    }
+
+    pub fn recurrence_path(&self) -> PathBuf {
+        self.data_dir().join("recurrence.json")
+    }
 }
 
 fn resolve_settings_path(db_path: &std::path::Path) -> PathBuf {

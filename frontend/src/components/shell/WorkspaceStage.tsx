@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { AlertCircle, Database, FolderPlus } from 'lucide-react';
 
 import {
@@ -18,6 +19,12 @@ import { useT } from '@/i18n';
 import type { Project } from '@/lib/types';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
+
+const InsightsView = lazy(() =>
+  import('@/features/insights/InsightsView').then((m) => ({
+    default: m.InsightsView,
+  })),
+);
 
 interface WorkspaceStageProps {
   activeProject: Project | null;
@@ -75,6 +82,16 @@ export function WorkspaceStage({ activeProject }: WorkspaceStageProps) {
           <HomeView />
         ) : activeView === 'overview' ? (
           <OverviewView />
+        ) : activeView === 'insights' ? (
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center p-8 text-xs" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                {t('common.loading')}
+              </div>
+            }
+          >
+            <InsightsView activeProject={activeProject} />
+          </Suspense>
         ) : !activeProject ? (
           <div className="flex flex-1 items-center justify-center p-6">
             <Card variant="elevated" className="w-full max-w-lg p-6">

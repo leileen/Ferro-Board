@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import {
+  BarChart3,
   CalendarDays,
   CalendarRange,
   Database,
@@ -36,6 +37,7 @@ const NAV_ITEMS: { id: WorkspaceView; labelKey: TranslationKey; icon: typeof Hom
   { id: 'overview', labelKey: 'nav.overview', icon: LayoutGrid },
   { id: 'board', labelKey: 'nav.board', icon: Kanban },
   { id: 'calendar', labelKey: 'nav.calendar', icon: CalendarDays },
+  { id: 'insights', labelKey: 'nav.insights', icon: BarChart3 },
   { id: 'cycles', labelKey: 'nav.cycles', icon: CalendarRange },
 ];
 

@@ -289,6 +289,36 @@ pub fn run() {
             commands::transfer::execute_external_import,
             commands::transfer::get_cli_path_status,
             commands::transfer::set_cli_path_installed,
+            // Stage 1: MCP Hub, Agent Feed & Local AI
+            commands::mcp::get_mcp_environment,
+            commands::mcp::generate_mcp_config,
+            commands::mcp::install_mcp_config,
+            commands::agent_feed::list_active_agent_claims,
+            commands::agent_feed::list_agent_activity,
+            commands::agent_feed::release_agent_claim,
+            commands::local_ai::test_local_ai_connection,
+            commands::local_ai::ai_breakdown_task,
+            commands::local_ai::ai_weekly_summary,
+            // Stage 2: Task Dependencies & Folder Bundle
+            commands::links::list_task_links,
+            commands::links::add_task_link,
+            commands::links::remove_task_link,
+            commands::links::list_task_blockers,
+            commands::transfer::export_folder_bundle,
+            commands::transfer::import_folder_bundle,
+            // Stage 3: Task Templates & Recurring Tasks
+            commands::templates::list_task_templates,
+            commands::templates::save_task_template,
+            commands::templates::delete_task_template,
+            commands::templates::create_task_from_template,
+            commands::recurrence::list_recurrence_rules,
+            commands::recurrence::get_task_recurrence,
+            commands::recurrence::set_task_recurrence,
+            commands::recurrence::undo_recurring_spawn,
+            // Stage 4: Insights & Analytics Dashboard
+            commands::insights::get_cycle_burndown,
+            commands::insights::get_time_analytics,
+            commands::insights::get_activity_heatmap,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Ferro Board");

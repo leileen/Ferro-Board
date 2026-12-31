@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, FolderKanban, Kanban, X, Zap } from 'lucide-react';
+import { Calendar, FileText, FolderKanban, Kanban, X, Zap } from 'lucide-react';
 
 import { FerroLogo } from '@/components/FerroLogo';
 import { ThemeProvider } from '@/design-system/ThemeProvider';
@@ -7,7 +7,7 @@ import { Badge, Button } from '@/design-system/primitives';
 import { useT } from '@/i18n';
 import { addDaysIso, todayIso } from '@/lib/format';
 import * as api from '@/lib/tauri';
-import type { Lane, Priority, Project } from '@/lib/types';
+import type { Lane, Priority, Project, TaskTemplate } from '@/lib/types';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 
 const LAST_PROJECT_KEY = 'ferro-board.quick-capture.last-project';
@@ -30,7 +30,9 @@ export function QuickCaptureApp() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [openPicker, setOpenPicker] = useState<'project' | 'lane' | null>(null);
+  const [openPicker, setOpenPicker] = useState<'project' | 'lane' | 'template' | null>(null);
+  const [templates, setTemplates] = useState<TaskTemplate[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
 
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -73,6 +75,8 @@ export function QuickCaptureApp() {
         '';
       setSelectedProjectId(chosen);
       await loadLanesForProject(chosen);
+      const tpls = await api.listTaskTemplates();
+      setTemplates(tpls);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -161,15 +165,27 @@ export function QuickCaptureApp() {
     setSubmitting(true);
     setError(null);
     try {
-      await api.quickCaptureCreateTask(
-        laneId,
-        trimmed,
-        priority,
-        dueDate.trim() || null,
-      );
+      if (selectedTemplateId) {
+        await api.createTaskFromTemplate({
+          laneId,
+          title: trimmed,
+          templateId: selectedTemplateId,
+          dueDate: dueDate.trim() || null,
+          priorityOverride: priority !== 'none' ? priority : null,
+        });
+        await api.hideQuickCapture();
+      } else {
+        await api.quickCaptureCreateTask(
+          laneId,
+          trimmed,
+          priority,
+          dueDate.trim() || null,
+        );
+      }
       setTitle('');
       setPriority('none');
       setDueDate('');
+      setSelectedTemplateId('');
       setOpenPicker(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -371,6 +387,85 @@ export function QuickCaptureApp() {
                     </div>
                   ) : null}
                 </div>
+
+                {templates.length > 0 ? (
+                  <div className="relative">
+                    <Button
+                      variant={selectedTemplateId ? 'tonal' : 'secondary'}
+                      size="sm"
+                      onClick={() =>
+                        setOpenPicker((prev) =>
+                          prev === 'template' ? null : 'template',
+                        )
+                      }
+                    >
+                      <FileText size={12} />
+                      <span className="max-w-[140px] truncate">
+                        {templates.find((tpl) => tpl.id === selectedTemplateId)
+                          ?.name ?? t('templates.fromTemplate')}
+                      </span>
+                    </Button>
+                    {openPicker === 'template' ? (
+                      <div
+                        className="absolute top-9 left-0 z-30 flex max-h-40 min-w-[200px] flex-col gap-0.5 overflow-y-auto p-1"
+                        style={{
+                          background: 'var(--fb-surface-container-lowest)',
+                          border: '1px solid var(--fb-outline-variant)',
+                          borderRadius: 'var(--fb-radius-control)',
+                          boxShadow: 'var(--fb-elevation-2, 0 8px 24px rgba(0,0,0,0.22))',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTemplateId('');
+                            setOpenPicker(null);
+                            focusInput();
+                          }}
+                          className="fb-btn flex w-full cursor-pointer items-center px-2.5 py-1.5 text-left text-xs"
+                          style={{
+                            background: !selectedTemplateId
+                              ? 'var(--fb-primary-container)'
+                              : 'transparent',
+                            color: !selectedTemplateId
+                              ? 'var(--fb-on-primary-container)'
+                              : 'var(--fb-on-surface)',
+                            border: 'none',
+                            borderRadius: 'var(--fb-radius-badge)',
+                          }}
+                        >
+                          {t('templates.none')}
+                        </button>
+                        {templates.map((tpl) => (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTemplateId(tpl.id);
+                              setOpenPicker(null);
+                              focusInput();
+                            }}
+                            className="fb-btn flex w-full cursor-pointer items-center px-2.5 py-1.5 text-left text-xs"
+                            style={{
+                              background:
+                                tpl.id === selectedTemplateId
+                                  ? 'var(--fb-primary-container)'
+                                  : 'transparent',
+                              color:
+                                tpl.id === selectedTemplateId
+                                  ? 'var(--fb-on-primary-container)'
+                                  : 'var(--fb-on-surface)',
+                              border: 'none',
+                              borderRadius: 'var(--fb-radius-badge)',
+                            }}
+                          >
+                            <span className="truncate font-medium">{tpl.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
 
               {/* Priority pills */}

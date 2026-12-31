@@ -209,6 +209,41 @@ impl Default for UpdaterSettings {
     }
 }
 
+fn default_local_ai_provider() -> String {
+    "ollama".to_string()
+}
+fn default_local_ai_base_url() -> String {
+    "http://127.0.0.1:11434".to_string()
+}
+fn default_local_ai_model() -> String {
+    "llama3.2".to_string()
+}
+fn default_local_ai_timeout_secs() -> u64 {
+    30
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LocalAiSettings {
+    pub enabled: bool,
+    pub provider: String,
+    pub base_url: String,
+    pub model: String,
+    pub timeout_secs: u64,
+}
+
+impl Default for LocalAiSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            provider: default_local_ai_provider(),
+            base_url: default_local_ai_base_url(),
+            model: default_local_ai_model(),
+            timeout_secs: default_local_ai_timeout_secs(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AppSettings {
@@ -226,6 +261,7 @@ pub struct AppSettings {
     pub quick_capture: QuickCaptureSettings,
     pub notifications: NotificationSettings,
     pub updater: UpdaterSettings,
+    pub local_ai: LocalAiSettings,
 }
 
 impl Default for AppSettings {
@@ -245,6 +281,7 @@ impl Default for AppSettings {
             quick_capture: QuickCaptureSettings::default(),
             notifications: NotificationSettings::default(),
             updater: UpdaterSettings::default(),
+            local_ai: LocalAiSettings::default(),
         }
     }
 }
@@ -543,6 +580,30 @@ mod tests {
         assert!(partial.settings.notifications.timer_reminder);
         assert_eq!(partial.settings.notifications.timer_threshold_minutes, 120);
         assert!(partial.settings.updater.auto_check_on_launch);
+        assert!(!partial.settings.local_ai.enabled);
+        assert_eq!(partial.settings.local_ai.provider, "ollama");
+        assert_eq!(partial.settings.local_ai.base_url, "http://127.0.0.1:11434");
+        assert_eq!(partial.settings.local_ai.model, "llama3.2");
+        assert_eq!(partial.settings.local_ai.timeout_secs, 30);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn v014_local_ai_settings_round_trip() {
+        let dir = temp_dir("v014-local-ai");
+        let path = dir.join("settings.json");
+
+        let mut s = AppSettings::default();
+        s.local_ai.enabled = true;
+        s.local_ai.provider = "lmstudio".into();
+        s.local_ai.base_url = "http://127.0.0.1:1234".into();
+        s.local_ai.model = "qwen2.5-7b-instruct".into();
+        s.local_ai.timeout_secs = 45;
+
+        save_settings(&path, &s).unwrap();
+        let loaded = load_settings(&path).unwrap();
+        assert_eq!(loaded.settings, s);
 
         let _ = fs::remove_dir_all(&dir);
     }

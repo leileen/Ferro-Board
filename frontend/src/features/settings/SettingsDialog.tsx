@@ -53,6 +53,9 @@ import { useUpdaterStore } from '@/stores/useUpdaterStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { ConnectorsPanel } from '../connectors/ConnectorsPanel';
+import { LocalAiSettingsPanel } from '../mcp-hub/LocalAiSettingsPanel';
+import { McpConfigPanel } from '../mcp-hub/McpConfigPanel';
+import { TemplatesSettingsPanel } from '../templates/TemplatesSettingsPanel';
 import { AccentColorPicker } from './AccentColorPicker';
 
 const WORK_FIELD_OPTIONS: { id: WorkFieldId; labelKey: TranslationKey }[] = [
@@ -255,6 +258,44 @@ export function SettingsDialog() {
     openOverlay({ kind: 'import-wizard' });
   };
 
+  const handleExportFolderBundle = async () => {
+    const dir = await api.pickFolder();
+    if (!dir) return;
+    try {
+      const res = await api.exportFolderBundle(dir);
+      setStatusMsg(
+        t('bundle.exportSuccess', {
+          projects: res.projects,
+          tasks: res.tasks,
+          attachments: res.attachmentsCopied,
+          path: res.bundlePath,
+        }),
+      );
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleImportFolderBundle = async () => {
+    const dir = await api.pickFolder();
+    if (!dir) return;
+    try {
+      const res = await api.importFolderBundle(dir, 'merge');
+      await refreshActiveProject();
+      setBackups(await api.listBackups());
+      setStatusMsg(
+        t('bundle.importSuccess', {
+          projects: res.projects,
+          tasks: res.tasks,
+          attachments: res.attachmentsCopied,
+          backup: res.backupFilename,
+        }),
+      );
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const highlightStyle = (match: boolean): React.CSSProperties =>
     match
       ? {
@@ -270,7 +311,7 @@ export function SettingsDialog() {
       open={isOpen}
       onClose={closeOverlay}
       title={t('settings.title')}
-      maxWidth="48rem"
+      maxWidth="58rem"
     >
       <div className="flex flex-col gap-4">
         <div className="relative flex items-center">
@@ -287,6 +328,13 @@ export function SettingsDialog() {
               const q = next.toLowerCase();
               if (q.includes('path') || q.includes('mcp') || q.includes('cli'))
                 setTab('cli');
+              else if (
+                q.includes('ollama') ||
+                q.includes('lm studio') ||
+                q.includes('local ai') ||
+                q.includes('llm')
+              )
+                setTab('local-ai');
               else if (
                 q.includes('backup') ||
                 q.includes('export') ||
@@ -332,6 +380,11 @@ export function SettingsDialog() {
               )
                 setTab('general');
               else if (
+                q.includes('template') ||
+                q.includes('mẫu')
+              )
+                setTab('templates');
+              else if (
                 q.includes('board') ||
                 q.includes('backlog') ||
                 q.includes('density')
@@ -367,6 +420,8 @@ export function SettingsDialog() {
               {t('settings.tab.connectors')}
             </TabsTrigger>
             <TabsTrigger value="cli">{t('settings.tab.cli')}</TabsTrigger>
+            <TabsTrigger value="local-ai">{t('settings.tab.localAi')}</TabsTrigger>
+            <TabsTrigger value="templates">{t('settings.tab.templates')}</TabsTrigger>
             <TabsTrigger value="backups">{t('settings.tab.backups')}</TabsTrigger>
           </TabsList>
 
@@ -1412,6 +1467,18 @@ export function SettingsDialog() {
                   </Button>
                 </div>
               </Card>
+
+              <McpConfigPanel onStatus={setStatusMsg} />
+            </TabsContent>
+
+            {/* Local AI */}
+            <TabsContent value="local-ai" className="mt-0 flex flex-col gap-3">
+              <LocalAiSettingsPanel />
+            </TabsContent>
+
+            {/* Templates */}
+            <TabsContent value="templates" className="mt-0 flex flex-col gap-3">
+              <TemplatesSettingsPanel onStatus={setStatusMsg} />
             </TabsContent>
 
             {/* Backups & Data */}
@@ -1518,6 +1585,38 @@ export function SettingsDialog() {
                     <Upload size={13} />
                     {t('settings.importExternal')}
                   </Button>
+                </div>
+
+                <div
+                  className="mt-3 flex flex-col gap-2 pt-3"
+                  style={{
+                    borderTop: '1px solid var(--fb-divider-color, var(--fb-outline-variant))',
+                  }}
+                >
+                  <p
+                    className="m-0 text-[11px]"
+                    style={{ color: 'var(--fb-on-surface-variant)' }}
+                  >
+                    {t('bundle.desc')}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      onClick={() => void handleExportFolderBundle()}
+                    >
+                      <FolderOpen size={13} />
+                      {t('bundle.exportBtn')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void handleImportFolderBundle()}
+                    >
+                      <Upload size={13} />
+                      {t('bundle.importBtn')}
+                    </Button>
+                  </div>
                 </div>
               </Card>
             </TabsContent>

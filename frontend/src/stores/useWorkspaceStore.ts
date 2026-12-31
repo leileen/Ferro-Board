@@ -9,6 +9,8 @@ import type {
   Pin,
   PinKind,
   Project,
+  RecurrenceFrequency,
+  RecurrenceRule,
   SwimlaneMoveDto,
   TaskItem,
   TaskLabel,
@@ -34,6 +36,7 @@ interface WorkspaceStore {
   cycles: Cycle[];
   timeEntries: TimeEntry[];
   blockedTaskIds: string[];
+  recurrenceRules: Record<string, RecurrenceRule>;
   allTasks: TaskItem[];
   activeView: WorkspaceView;
   health: HealthStatus | null;
@@ -103,6 +106,11 @@ interface WorkspaceStore {
   archiveTask: (id: string, recordUndo?: boolean) => Promise<void>;
   restoreTask: (id: string) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
+  setTaskRecurrence: (
+    taskId: string,
+    frequency: RecurrenceFrequency | null,
+    interval?: number,
+  ) => Promise<void>;
 
   // Time Tracking
   startTimer: (taskId: string, note?: string) => Promise<void>;
@@ -149,10 +157,19 @@ async function loadProjectDetails(projectId: string) {
   };
 }
 
+function rulesToRecord(rules: RecurrenceRule[]): Record<string, RecurrenceRule> {
+  const map: Record<string, RecurrenceRule> = {};
+  for (const r of rules) {
+    map[r.taskId] = r;
+  }
+  return map;
+}
+
 export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   projects: [],
   activeProjectId: null,
   ...EMPTY_DETAILS,
+  recurrenceRules: {},
   allTasks: [],
   activeView: 'board',
   health: null,
@@ -208,10 +225,11 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   bootstrap: async () => {
     set({ isLoading: true, error: null });
     try {
-      const [health, projects, allTasks] = await Promise.all([
+      const [health, projects, allTasks, recRules] = await Promise.all([
         api.healthCheck(),
         api.listProjects(false),
         api.listAllTasks(),
+        api.listRecurrenceRules(),
       ]);
       const activeProjectId = projects[0]?.id ?? null;
       const details = activeProjectId
@@ -222,6 +240,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         health,
         projects,
         allTasks,
+        recurrenceRules: rulesToRecord(recRules),
         activeProjectId,
         ...details,
         isLoading: false,
@@ -247,10 +266,11 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
 
   refreshActiveProject: async () => {
     try {
-      const [health, projects, allTasks] = await Promise.all([
+      const [health, projects, allTasks, recRules] = await Promise.all([
         api.healthCheck(),
         api.listProjects(false),
         api.listAllTasks(),
+        api.listRecurrenceRules(),
       ]);
       const currentId = get().activeProjectId;
       const nextId =
@@ -263,6 +283,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         health,
         projects,
         allTasks,
+        recurrenceRules: rulesToRecord(recRules),
         activeProjectId: nextId,
         ...details,
         lastSyncAt: Date.now(),
@@ -710,6 +731,20 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         allTasks: state.allTasks.filter((t) => t.id !== id),
         timeEntries: state.timeEntries.filter((e) => e.task_id !== id),
       }));
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  setTaskRecurrence: async (taskId, frequency, interval = 1) => {
+    try {
+      const saved = await api.setTaskRecurrence(taskId, frequency, interval);
+      set((state) => {
+        const next = { ...state.recurrenceRules };
+        if (saved) next[taskId] = saved;
+        else delete next[taskId];
+        return { recurrenceRules: next };
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : String(err) });
     }

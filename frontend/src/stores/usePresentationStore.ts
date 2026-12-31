@@ -14,7 +14,9 @@ export type OverlayState =
   | { kind: 'shortcuts' }
   | { kind: 'focus-mode'; taskId?: string }
   | { kind: 'import-wizard' }
-  | { kind: 'update-dialog' };
+  | { kind: 'update-dialog' }
+  | { kind: 'agent-activity' }
+  | { kind: 'ai-summary'; projectId?: string; cycleId?: string };
 
 interface PresentationStore {
   /** Mutex: at most one modal, sheet, or command palette may be open at a time. */

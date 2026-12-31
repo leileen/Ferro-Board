@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 
 import { paletteHex } from '@/design-system/spaceTheme';
 import {
   Badge,
+  Button,
   Card,
   CardContent,
   CardDescription,
@@ -14,6 +16,7 @@ import {
 } from '@/design-system/primitives';
 import { useT } from '@/i18n';
 import { todayIso } from '@/lib/format';
+import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 type OverviewMode = 'tiles' | 'map' | 'story' | 'cards';
@@ -24,6 +27,7 @@ export function OverviewView() {
   const allTasks = useWorkspaceStore((s) => s.allTasks);
   const selectProject = useWorkspaceStore((s) => s.selectProject);
   const setActiveView = useWorkspaceStore((s) => s.setActiveView);
+  const openOverlay = usePresentationStore((s) => s.openOverlay);
   const [mode, setMode] = useState<OverviewMode>('tiles');
 
   const today = todayIso();
@@ -63,14 +67,24 @@ export function OverviewView() {
             {t('overview.title')}
           </h1>
 
-          <Tabs value={mode} onValueChange={(v) => setMode(v as OverviewMode)}>
-            <TabsList>
-              <TabsTrigger value="tiles">{t('overview.mode.tiles')}</TabsTrigger>
-              <TabsTrigger value="map">{t('overview.mode.map')}</TabsTrigger>
-              <TabsTrigger value="story">{t('overview.mode.story')}</TabsTrigger>
-              <TabsTrigger value="cards">{t('overview.mode.cards')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="tonal"
+              size="sm"
+              onClick={() => openOverlay({ kind: 'ai-summary' })}
+            >
+              <Sparkles size={13} />
+              {t('localAi.weeklyReportBtn')}
+            </Button>
+            <Tabs value={mode} onValueChange={(v) => setMode(v as OverviewMode)}>
+              <TabsList>
+                <TabsTrigger value="tiles">{t('overview.mode.tiles')}</TabsTrigger>
+                <TabsTrigger value="map">{t('overview.mode.map')}</TabsTrigger>
+                <TabsTrigger value="story">{t('overview.mode.story')}</TabsTrigger>
+                <TabsTrigger value="cards">{t('overview.mode.cards')}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
         </div>
 
         {mode === 'tiles' ? (

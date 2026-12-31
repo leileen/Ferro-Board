@@ -18,6 +18,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Plus,
+  Repeat,
 } from 'lucide-react';
 
 import { useTheme } from '@/design-system/ThemeProvider';
@@ -69,6 +70,7 @@ interface DraggableTaskPillProps {
   projectKey: string;
   dotColor: string;
   compact?: boolean;
+  isRecurring?: boolean;
   onOpen: () => void;
   isOverlay?: boolean;
 }
@@ -78,6 +80,7 @@ function DraggableTaskPill({
   projectKey,
   dotColor,
   compact = false,
+  isRecurring = false,
   onOpen,
   isOverlay = false,
 }: DraggableTaskPillProps) {
@@ -121,7 +124,14 @@ function DraggableTaskPill({
           {projectKey}-{task.number}
         </span>
       ) : null}
-      <span className="truncate">{task.title}</span>
+      <span className="min-w-0 flex-1 truncate">{task.title}</span>
+      {isRecurring ? (
+        <Repeat
+          size={10}
+          className="shrink-0 opacity-75"
+          aria-label="Recurring task"
+        />
+      ) : null}
     </button>
   );
 }
@@ -132,6 +142,7 @@ interface CalendarDayCellProps {
   projectKey: string;
   projectColor: string;
   isWeekMode: boolean;
+  recurrenceIds: Set<string>;
   onAddTask: (isoDate: string) => void;
   onOpenTask: (taskId: string) => void;
 }
@@ -142,6 +153,7 @@ function CalendarDayCell({
   projectKey,
   projectColor,
   isWeekMode,
+  recurrenceIds,
   onAddTask,
   onOpenTask,
 }: CalendarDayCellProps) {
@@ -210,6 +222,7 @@ function CalendarDayCell({
             projectKey={projectKey}
             dotColor={taskDotColor(task, projectColor)}
             compact={!isWeekMode}
+            isRecurring={recurrenceIds.has(task.id)}
             onOpen={() => onOpenTask(task.id)}
           />
         ))}
@@ -302,6 +315,7 @@ export function CalendarView({ project }: CalendarViewProps) {
   const lanes = useWorkspaceStore((s) => s.lanes);
   const tasks = useWorkspaceStore((s) => s.tasks);
   const cycles = useWorkspaceStore((s) => s.cycles);
+  const recurrenceRules = useWorkspaceStore((s) => s.recurrenceRules);
   const updateTask = useWorkspaceStore((s) => s.updateTask);
   const beginMutation = useWorkspaceStore((s) => s.beginMutation);
   const endMutation = useWorkspaceStore((s) => s.endMutation);
@@ -313,6 +327,10 @@ export function CalendarView({ project }: CalendarViewProps) {
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 
   const todayIsoStr = useMemo(() => toLocalIsoDate(new Date()), []);
+  const recurrenceIds = useMemo(
+    () => new Set(Object.keys(recurrenceRules)),
+    [recurrenceRules],
+  );
   const projectColor = project.theme_colors[0] ?? paletteHex(project.color);
 
   const sensors = useSensors(
@@ -582,6 +600,7 @@ export function CalendarView({ project }: CalendarViewProps) {
                           projectKey={project.key}
                           projectColor={projectColor}
                           isWeekMode={mode === 'week'}
+                          recurrenceIds={recurrenceIds}
                           onAddTask={(dueDate) =>
                             openOverlay({
                               kind: 'create-task',

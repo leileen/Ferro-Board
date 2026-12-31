@@ -54,8 +54,13 @@ Switch instantaneously between **Material 3 Expressive** (borderless tonal surfa
 - **Local-First & AI-Ready**
   - Stored locally in **SQLite WAL** with zero cloud lock-in and automatic daily **JSON v17** backups (retaining the latest 14 snapshots).
   - **Live Reload** watches `PRAGMA data_version` and uses a `ReloadGuard` mutation lock so background CLI or AI agent updates refresh the UI without interrupting drags or edits.
-  - Ships with the **`ferroboard` CLI** and built-in **MCP Server** (`ferroboard mcp`) so AI agents (Claude, Cursor, etc.) and scripts can inspect and update boards directly.
-  - Import/export **OpenBoard JSON v17**, plus **Jira / Linear CSV** and **GitHub JSON** importers.
+  - Ships with the **`ferroboard` CLI** and built-in **MCP Server** (`ferroboard mcp`) so AI agents (Claude, Cursor, Windsurf, VS Code) and scripts can inspect and update boards directly.
+  - **MCP Hub & Agent Activity Feed (v0.1.4):** 1-Click MCP config generator & safe `.bak` merge installer (merging only `ferro-board` with properly escaped Windows paths + Copy JSON), topbar active claim badge, and live Agent Activity drawer with **Release Claim** & 1-click **Undo**.
+  - **Local AI Helper (v0.1.4):** 100% private & offline Ollama / LM Studio integration via Rust `reqwest` backend (zero WebView2 CORS issues, explicit timeout, graceful offline handling) supporting **AI Task Breakdown** and **AI Weekly / Cycle Reports**.
+  - Import/export **OpenBoard JSON v17**, **Folder Bundles** (`data.json` + `attachments/` with pre-import auto-backup & path traversal protection), plus **Jira / Linear CSV** and **GitHub JSON** importers.
+  - **Task Dependencies (v0.1.4):** `Blocks`, `Blocked by`, and `Relates to` links with Rust DFS cycle detection, `Blocked` card badges, and non-blocking drag-to-In-Progress warning toasts.
+  - **Task Templates & Recurring Tasks (v0.1.4):** Stored outside the 20 core SQLite tables (`templates.json` / `recurrence.json`) to preserve 100% v17 compatibility, with idempotent `spawned_from_task_id` deduplication and safe month-end clamping (29/30/31).
+  - **Insights & Analytics Dashboard (v0.1.4):** Lazy-loaded pure SVG dashboard featuring KPI summary cards, Cycle Burndown, Time Distribution (by Project & Label), and 6-month Activity Heatmap — all aggregated in Rust using your local timezone.
   - **Connectors** runtime with OS keychain-backed secret storage (`keyring`).
 
 - **Onboarding, Quick Guide & Localization**

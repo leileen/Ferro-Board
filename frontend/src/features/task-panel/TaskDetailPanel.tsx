@@ -4,15 +4,19 @@ import {
   Archive,
   Clock,
   ExternalLink,
+  FilePlus2,
   FolderOpen,
   GitCommitHorizontal,
   History,
+  Link2,
   Paperclip,
   Pin,
   PinOff,
   Play,
   Plus,
+  Repeat,
   RotateCcw,
+  Sparkles,
   Square,
   Timer,
   Trash2,
@@ -42,9 +46,11 @@ import type {
   Attachment,
   CommitDetails,
   Priority,
+  RecurrenceFrequency,
   TaskChange,
   TaskItem,
   TaskKind,
+  TaskLinkView,
   TimeEntry,
 } from '@/lib/types';
 import {
@@ -52,6 +58,7 @@ import {
   useProjectBoardPrefs,
 } from '@/stores/useBoardPrefsStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
+import { useToastStore } from '@/stores/useToastStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 const MarkdownEditor = lazy(() =>
@@ -88,6 +95,8 @@ export function TaskDetailPanel() {
   const logTime = useWorkspaceStore((s) => s.logTime);
   const deleteTimeEntry = useWorkspaceStore((s) => s.deleteTimeEntry);
   const refreshActiveProject = useWorkspaceStore((s) => s.refreshActiveProject);
+  const recurrenceRules = useWorkspaceStore((s) => s.recurrenceRules);
+  const setTaskRecurrence = useWorkspaceStore((s) => s.setTaskRecurrence);
   const beginMutation = useWorkspaceStore((s) => s.beginMutation);
   const endMutation = useWorkspaceStore((s) => s.endMutation);
 
@@ -118,7 +127,14 @@ export function TaskDetailPanel() {
 
   const [subtasks, setSubtasks] = useState<TaskItem[]>([]);
   const [newSubtask, setNewSubtask] = useState('');
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiSuggestions, setAiSuggestions] = useState<string[]>([]);
+  const [aiSelected, setAiSelected] = useState<Record<number, boolean>>({});
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [links, setLinks] = useState<TaskLinkView[]>([]);
+  const [linkType, setLinkType] = useState<'blocks' | 'blocked_by' | 'relates'>('blocks');
+  const [linkSearch, setLinkSearch] = useState('');
+  const [linkTargetId, setLinkTargetId] = useState('');
   const [isFileDragOver, setIsFileDragOver] = useState(false);
   const [history, setHistory] = useState<TaskChange[]>([]);
   const [durationInput, setDurationInput] = useState('');
@@ -155,16 +171,22 @@ export function TaskDetailPanel() {
     setModuleId(task.module_id ?? '');
     setCommitInput(task.commit_id ?? '');
     setCommitInfo(null);
+    setAiSuggestions([]);
+    setAiSelected({});
+    setLinkSearch('');
+    setLinkTargetId('');
     setLocalError(null);
 
     void Promise.all([
       api.listSubtasks(task.id),
       api.listAttachments(task.id),
       api.listTaskHistory(task.id),
-    ]).then(([subs, atts, hist]) => {
+      api.listTaskLinks(task.id),
+    ]).then(([subs, atts, hist, taskLinks]) => {
       setSubtasks(subs);
       setAttachments(atts);
       setHistory(hist);
+      setLinks(taskLinks);
     });
   }, [task?.id]);
 
@@ -275,6 +297,50 @@ export function TaskDetailPanel() {
     }
   };
 
+  const handleAiBreakdown = async () => {
+    if (!task) return;
+    setAiLoading(true);
+    setLocalError(null);
+    try {
+      const res = await api.aiBreakdownTask(task.id);
+      setAiSuggestions(res.subtasks);
+      const initial: Record<number, boolean> = {};
+      res.subtasks.forEach((_, i) => {
+        initial[i] = true;
+      });
+      setAiSelected(initial);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleCommitAiSuggestions = async () => {
+    if (!task) return;
+    const chosen = aiSuggestions.filter((_, idx) => aiSelected[idx]);
+    if (chosen.length === 0) return;
+    setLocalError(null);
+    try {
+      const createdList: TaskItem[] = [];
+      for (const itemTitle of chosen) {
+        const created = await api.createTaskWithParent(
+          task.lane_id,
+          itemTitle,
+          task.id,
+          false,
+        );
+        createdList.push(created);
+      }
+      setSubtasks((prev) => [...prev, ...createdList]);
+      setAiSuggestions([]);
+      setAiSelected({});
+      await refreshActiveProject();
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const handlePickAttachment = async () => {
     if (!task) return;
     const filePath = await api.pickFile();
@@ -294,6 +360,80 @@ export function TaskDetailPanel() {
     setAttachments(await api.listAttachments(task.id));
     setHistory(await api.listTaskHistory(task.id));
   };
+
+  const handleAddLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!task || !linkTargetId) return;
+    setLocalError(null);
+    try {
+      await api.addTaskLink(task.id, linkTargetId, linkType);
+      setLinkTargetId('');
+      setLinkSearch('');
+      const [nextLinks, nextHist] = await Promise.all([
+        api.listTaskLinks(task.id),
+        api.listTaskHistory(task.id),
+      ]);
+      setLinks(nextLinks);
+      setHistory(nextHist);
+      await refreshActiveProject();
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const activeRecurrence = task ? recurrenceRules[task.id] ?? null : null;
+
+  const handleSaveAsTemplate = async () => {
+    if (!task) return;
+    setLocalError(null);
+    try {
+      const labelNames = labels
+        .filter((l) => task.label_ids.includes(l.id))
+        .map((l) => l.name);
+      await api.saveTaskTemplate({
+        id: '',
+        name: title.trim() || task.title,
+        descriptionMarkdown: notes,
+        defaultPriority: priority,
+        defaultLabels: labelNames,
+        defaultSubtasks: subtasks.map((s) => s.title),
+        builtIn: false,
+      });
+      useToastStore.getState().pushToast({
+        tone: 'success',
+        message: t('templates.savedFromTask', { name: title.trim() || task.title }),
+      });
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleRemoveLink = async (linkId: string) => {
+    if (!task) return;
+    setLocalError(null);
+    try {
+      await api.removeTaskLink(linkId);
+      const [nextLinks, nextHist] = await Promise.all([
+        api.listTaskLinks(task.id),
+        api.listTaskHistory(task.id),
+      ]);
+      setLinks(nextLinks);
+      setHistory(nextHist);
+      await refreshActiveProject();
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const linkCandidates = task
+    ? tasks.filter((item) => {
+        if (item.id === task.id || item.archived_at) return false;
+        const q = linkSearch.trim().toLowerCase();
+        if (!q) return true;
+        const keyStr = `${project?.key ?? 'TASK'}-${item.number}`.toLowerCase();
+        return item.title.toLowerCase().includes(q) || keyStr.includes(q);
+      })
+    : [];
 
   const handleLogManualTime = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -430,6 +570,9 @@ export function TaskDetailPanel() {
               <TabsTrigger value="attachments">
                 {t('task.attachments')} ({attachments.length})
               </TabsTrigger>
+              <TabsTrigger value="links">
+                {t('task.links')} ({links.length})
+              </TabsTrigger>
               <TabsTrigger value="time">{t('task.time')}</TabsTrigger>
               <TabsTrigger value="history">{t('task.history')}</TabsTrigger>
             </TabsList>
@@ -564,6 +707,56 @@ export function TaskDetailPanel() {
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  <div className="col-span-2 grid grid-cols-3 gap-2">
+                    <div className="col-span-2 flex flex-col gap-1">
+                      <label
+                        htmlFor="td-recurrence"
+                        className="flex items-center gap-1 text-xs font-medium"
+                        style={{ color: 'var(--fb-on-surface-variant)' }}
+                      >
+                        <Repeat size={11} />
+                        {t('recurrence.label')}
+                      </label>
+                      <select
+                        id="td-recurrence"
+                        value={activeRecurrence?.frequency ?? ''}
+                        onChange={(e) => {
+                          const val = e.target.value as '' | RecurrenceFrequency;
+                          void setTaskRecurrence(
+                            task.id,
+                            val || null,
+                            activeRecurrence?.interval ?? 1,
+                          );
+                        }}
+                        className="fb-input h-9 px-2.5 text-xs"
+                      >
+                        <option value="">{t('recurrence.none')}</option>
+                        <option value="daily">{t('recurrence.daily')}</option>
+                        <option value="weekly">{t('recurrence.weekly')}</option>
+                        <option value="monthly">{t('recurrence.monthly')}</option>
+                      </select>
+                    </div>
+                    <Input
+                      label={t('recurrence.interval')}
+                      type="number"
+                      min={1}
+                      max={30}
+                      disabled={!activeRecurrence}
+                      value={String(activeRecurrence?.interval ?? 1)}
+                      onChange={(e) => {
+                        if (!activeRecurrence) return;
+                        const n = Number.parseInt(e.target.value, 10);
+                        if (!Number.isNaN(n) && n >= 1) {
+                          void setTaskRecurrence(
+                            task.id,
+                            activeRecurrence.frequency,
+                            Math.min(30, n),
+                          );
+                        }
+                      }}
+                    />
                   </div>
                 </div>
 
@@ -712,7 +905,15 @@ export function TaskDetailPanel() {
                   ) : null}
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex items-center justify-between gap-2 pt-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleSaveAsTemplate()}
+                  >
+                    <FilePlus2 size={13} />
+                    {t('templates.saveFromTask')}
+                  </Button>
                   <Button variant="primary" type="submit" disabled={saving}>
                     {saving ? t('common.saving') : t('task.saveChanges')}
                   </Button>
@@ -734,7 +935,76 @@ export function TaskDetailPanel() {
                     <Plus size={14} />
                     {t('common.add')}
                   </Button>
+                  <Button
+                    variant="tonal"
+                    size="sm"
+                    disabled={aiLoading}
+                    onClick={() => void handleAiBreakdown()}
+                  >
+                    <Sparkles size={13} />
+                    {aiLoading
+                      ? t('localAi.breakingDown')
+                      : t('localAi.breakdownBtn')}
+                  </Button>
                 </form>
+
+                {aiSuggestions.length > 0 ? (
+                  <div
+                    className="flex flex-col gap-2 p-3 text-xs"
+                    style={{
+                      background: 'var(--fb-surface-container)',
+                      border: '1px solid var(--fb-primary)',
+                      borderRadius: 'var(--fb-radius-control)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 font-semibold">
+                        <Sparkles size={12} style={{ color: 'var(--fb-primary)' }} />
+                        {t('localAi.suggestionsTitle')}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => setAiSuggestions([])}
+                      >
+                        {t('localAi.dismissSuggestions')}
+                      </Button>
+                    </div>
+                    <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                      {aiSuggestions.map((item, idx) => (
+                        <li key={`${idx}-${item}`} className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(aiSelected[idx])}
+                            onChange={(e) =>
+                              setAiSelected((prev) => ({
+                                ...prev,
+                                [idx]: e.target.checked,
+                              }))
+                            }
+                            style={{ accentColor: 'var(--fb-primary)' }}
+                          />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="flex justify-end">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => void handleCommitAiSuggestions()}
+                        disabled={
+                          aiSuggestions.filter((_, i) => aiSelected[i]).length === 0
+                        }
+                      >
+                        {t('localAi.addSelected', {
+                          count: aiSuggestions.filter((_, i) => aiSelected[i]).length,
+                        })}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
 
                 {subtasks.length > 0 ? (
                   <div className="flex flex-col gap-1">
@@ -925,6 +1195,149 @@ export function TaskDetailPanel() {
                         </div>
                       </li>
                     ))}
+                  </ul>
+                )}
+              </div>
+            </TabsContent>
+
+            {/* Links / Dependencies */}
+            <TabsContent value="links">
+              <div className="flex flex-col gap-3">
+                <form
+                  onSubmit={(e) => void handleAddLink(e)}
+                  className="flex flex-col gap-2 rounded-[var(--fb-radius-control)] p-3"
+                  style={{
+                    background: 'var(--fb-surface-container-low)',
+                    border: '1px solid var(--fb-card-border)',
+                  }}
+                >
+                  <span
+                    className="text-xs font-semibold"
+                    style={{ color: 'var(--fb-on-surface)' }}
+                  >
+                    {t('links.addTitle')}
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    <select
+                      aria-label="Link type"
+                      value={linkType}
+                      onChange={(e) =>
+                        setLinkType(
+                          e.target.value as 'blocks' | 'blocked_by' | 'relates',
+                        )
+                      }
+                      className="fb-input h-8 px-2 text-xs"
+                    >
+                      <option value="blocks">{t('links.blocks')}</option>
+                      <option value="blocked_by">{t('links.blockedBy')}</option>
+                      <option value="relates">{t('links.relates')}</option>
+                    </select>
+                    <input
+                      value={linkSearch}
+                      onChange={(e) => setLinkSearch(e.target.value)}
+                      placeholder={t('links.searchPlaceholder')}
+                      className="fb-input h-8 min-w-[140px] flex-1 px-2.5 text-xs"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <select
+                      aria-label="Target task"
+                      value={linkTargetId}
+                      onChange={(e) => setLinkTargetId(e.target.value)}
+                      className="fb-input h-8 min-w-0 flex-1 px-2 text-xs"
+                    >
+                      <option value="">—</option>
+                      {linkCandidates.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {project?.key}-{item.number} · {item.title}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      type="submit"
+                      disabled={!linkTargetId}
+                    >
+                      <Link2 size={13} />
+                      {t('links.addBtn')}
+                    </Button>
+                  </div>
+                </form>
+
+                {links.length === 0 ? (
+                  <p className="text-xs" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                    {t('links.empty')}
+                  </p>
+                ) : (
+                  <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                    {links.map((link) => {
+                      const badgeVariant =
+                        link.direction === 'blocked_by' &&
+                        link.otherTaskStatus !== 'done'
+                          ? 'danger'
+                          : link.direction === 'blocks'
+                            ? 'warning'
+                            : 'outline';
+                      const label =
+                        link.direction === 'blocks'
+                          ? t('links.blocks')
+                          : link.direction === 'blocked_by'
+                            ? t('links.blockedBy')
+                            : link.direction === 'relates'
+                              ? t('links.relates')
+                              : t('links.evidence');
+                      return (
+                        <li
+                          key={link.id}
+                          className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                          style={{
+                            background: 'var(--fb-surface-container)',
+                            borderRadius: 'var(--fb-radius-input)',
+                          }}
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <Badge variant={badgeVariant} className="shrink-0 px-1.5 py-0 text-[10px]">
+                              {label}
+                            </Badge>
+                            {link.otherTaskId ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openOverlay({
+                                    kind: 'task-sheet',
+                                    taskId: link.otherTaskId!,
+                                  })
+                                }
+                                className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-medium"
+                                style={{
+                                  color: 'var(--fb-on-surface)',
+                                  textDecoration:
+                                    link.otherTaskStatus === 'done'
+                                      ? 'line-through'
+                                      : 'none',
+                                }}
+                              >
+                                {link.otherTaskKey} · {link.otherTaskTitle}
+                              </button>
+                            ) : (
+                              <span className="truncate font-mono text-[11px]">
+                                {link.targetRef}
+                              </span>
+                            )}
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 shrink-0"
+                            aria-label={t('common.remove')}
+                            onClick={() => void handleRemoveLink(link.id)}
+                          >
+                            <Trash2 size={12} />
+                          </Button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>

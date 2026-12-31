@@ -1106,6 +1106,29 @@ pub(crate) fn task_changes(conn: &Connection, task_id: Option<&str>) -> Result<V
     Ok(changes)
 }
 
+/// Most recent task changes across all tasks, newest first.
+pub(crate) fn recent_task_changes(conn: &Connection, limit: u32) -> Result<Vec<TaskChange>, CoreError> {
+    let changes = conn
+        .prepare_cached(
+            "SELECT task_id, at, field, old_value, new_value, actor, outcome, seq
+             FROM task_change ORDER BY at DESC, seq DESC LIMIT ?1",
+        )?
+        .query_map([limit], |row| {
+            Ok(TaskChange {
+                task_id: row.get(0)?,
+                at: row.get(1)?,
+                field: row.get(2)?,
+                old_value: row.get(3)?,
+                new_value: row.get(4)?,
+                actor: row.get(5)?,
+                outcome: row.get(6)?,
+                seq: row.get(7)?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(changes)
+}
+
 /// Sidebar pins. One column per kind of item, so deleting the item deletes its pin.
 fn add_pins(conn: &Connection) -> Result<(), CoreError> {
     conn.execute_batch(

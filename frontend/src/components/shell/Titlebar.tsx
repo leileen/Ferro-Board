@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Bot,
   Copy,
   Layers,
   Minus,
@@ -21,6 +22,7 @@ import {
   closeWindow,
   isTauri,
   isWindowMaximized,
+  listActiveAgentClaims,
   minimizeWindow,
   toggleMaximizeWindow,
 } from '@/lib/tauri';
@@ -50,7 +52,22 @@ export function Titlebar({
   const focusRemaining = useFocusStore((s) => s.remainingSeconds);
   const focusClock = `${String(Math.floor(focusRemaining / 60)).padStart(2, '0')}:${String(focusRemaining % 60).padStart(2, '0')}`;
   const [maximized, setMaximized] = useState(false);
+  const [activeClaimCount, setActiveClaimCount] = useState(0);
   const inTauri = isTauri();
+
+  useEffect(() => {
+    let active = true;
+    void listActiveAgentClaims()
+      .then((claims) => {
+        if (active) setActiveClaimCount(claims.length);
+      })
+      .catch(() => {
+        // non-fatal
+      });
+    return () => {
+      active = false;
+    };
+  }, [externalSyncCount]);
 
   useEffect(() => {
     if (!inTauri) return;
@@ -173,6 +190,23 @@ export function Titlebar({
             {t('titlebar.synced', { count: externalSyncCount })}
           </Badge>
         ) : null}
+
+        <Tooltip content={t('agentFeed.topbarTooltip', { count: activeClaimCount })}>
+          <Button
+            variant={activeClaimCount > 0 ? 'tonal' : 'ghost'}
+            size={activeClaimCount > 0 ? 'sm' : 'icon'}
+            className={
+              activeClaimCount > 0
+                ? 'tabular-nums h-7 px-2 text-[11px]'
+                : 'h-7 w-7'
+            }
+            onClick={() => openOverlay({ kind: 'agent-activity' })}
+            aria-label={t('agentFeed.title')}
+          >
+            <Bot size={14} />
+            {activeClaimCount > 0 ? <span>{activeClaimCount}</span> : null}
+          </Button>
+        </Tooltip>
 
         <Tooltip content={t('focus.title')}>
           <Button

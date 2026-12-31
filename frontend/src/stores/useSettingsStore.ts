@@ -11,6 +11,7 @@ import type {
   DesignSystem,
   GlassStylePreset,
   LiquidGlassSettings,
+  LocalAiSettings,
   NotificationSettings,
   QuickCaptureSettings,
   ShortcutStatus,
@@ -71,6 +72,13 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   },
   updater: {
     autoCheckOnLaunch: true,
+  },
+  localAi: {
+    enabled: false,
+    provider: 'ollama',
+    baseUrl: 'http://127.0.0.1:11434',
+    model: 'llama3.2',
+    timeoutSecs: 30,
   },
 };
 
@@ -154,6 +162,22 @@ function mergeSettings(raw?: Partial<AppSettings> | null): AppSettings {
         raw.updater?.autoCheckOnLaunch ??
         DEFAULT_APP_SETTINGS.updater.autoCheckOnLaunch,
     },
+    localAi: {
+      enabled: Boolean(raw.localAi?.enabled),
+      provider: raw.localAi?.provider === 'lmstudio' ? 'lmstudio' : 'ollama',
+      baseUrl:
+        typeof raw.localAi?.baseUrl === 'string' && raw.localAi.baseUrl.trim()
+          ? raw.localAi.baseUrl.trim()
+          : DEFAULT_APP_SETTINGS.localAi.baseUrl,
+      model:
+        typeof raw.localAi?.model === 'string' && raw.localAi.model.trim()
+          ? raw.localAi.model.trim()
+          : DEFAULT_APP_SETTINGS.localAi.model,
+      timeoutSecs:
+        typeof raw.localAi?.timeoutSecs === 'number'
+          ? Math.min(180, Math.max(5, Math.round(raw.localAi.timeoutSecs)))
+          : DEFAULT_APP_SETTINGS.localAi.timeoutSecs,
+    },
   };
 }
 
@@ -186,6 +210,7 @@ function extractAppSettings(state: SettingsStore): AppSettings {
     quickCapture: state.quickCapture,
     notifications: state.notifications,
     updater: state.updater,
+    localAi: state.localAi,
   };
 }
 
@@ -254,6 +279,7 @@ interface SettingsStore extends AppSettings {
   setQuickCaptureSettings: (patch: Partial<QuickCaptureSettings>) => Promise<void>;
   setNotificationSettings: (patch: Partial<NotificationSettings>) => void;
   setUpdaterSettings: (patch: Partial<UpdaterSettings>) => void;
+  setLocalAiSettings: (patch: Partial<LocalAiSettings>) => void;
   refreshShortcutStatus: () => Promise<void>;
   saveNow: () => void;
 }
@@ -544,6 +570,16 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   setUpdaterSettings: (patch) => {
     set((state) => ({
       updater: { ...state.updater, ...patch },
+    }));
+    schedulePersist(extractAppSettings(get()), true);
+  },
+
+  setLocalAiSettings: (patch) => {
+    set((state) => ({
+      localAi: {
+        ...state.localAi,
+        ...patch,
+      },
     }));
     schedulePersist(extractAppSettings(get()), true);
   },

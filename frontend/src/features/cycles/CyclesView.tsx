@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarRange, Plus, Trash2 } from 'lucide-react';
+import { CalendarRange, Plus, Sparkles, Trash2 } from 'lucide-react';
 
 import {
   Badge,
@@ -106,15 +106,32 @@ export function CyclesView({ project }: CyclesViewProps) {
                         {cycle.name}
                         <Badge variant={status.variant}>{status.label}</Badge>
                       </CardTitle>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        aria-label={t('common.delete')}
-                        onClick={() => void deleteCycle(cycle.id)}
-                      >
-                        <Trash2 size={13} />
-                      </Button>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="tonal"
+                          size="sm"
+                          className="h-7 px-2 text-[11px]"
+                          onClick={() =>
+                            openOverlay({
+                              kind: 'ai-summary',
+                              projectId: project.id,
+                              cycleId: cycle.id,
+                            })
+                          }
+                        >
+                          <Sparkles size={12} />
+                          {t('localAi.cycleReportBtn')}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7"
+                          aria-label={t('common.delete')}
+                          onClick={() => void deleteCycle(cycle.id)}
+                        >
+                          <Trash2 size={13} />
+                        </Button>
+                      </div>
                     </div>
                     <CardDescription className="tabular-nums">
                       {cycle.start_date} → {cycle.end_date} · {doneCount}/{cycleTasks.length} {t('overview.done')} ({pct}%)

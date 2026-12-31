@@ -23,6 +23,7 @@ import { GripVertical, Plus, Trash2 } from 'lucide-react';
 
 import { Badge, Button, Tooltip } from '@/design-system/primitives';
 import { useT } from '@/i18n';
+import * as api from '@/lib/tauri';
 import type {
   BoardPrefs,
   Lane,
@@ -35,6 +36,7 @@ import type {
 } from '@/lib/types';
 import { useBoardSelectionStore } from '@/stores/useBoardSelectionStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
+import { useToastStore } from '@/stores/useToastStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { TaskCard } from './TaskCard';
@@ -270,6 +272,7 @@ export function KanbanBoard({
   const stopTimer = useWorkspaceStore((s) => s.stopTimer);
   const beginMutation = useWorkspaceStore((s) => s.beginMutation);
   const endMutation = useWorkspaceStore((s) => s.endMutation);
+  const recurrenceRules = useWorkspaceStore((s) => s.recurrenceRules);
   const openOverlay = usePresentationStore((s) => s.openOverlay);
 
   const selectedIds = useBoardSelectionStore((s) => s.selectedIds);
@@ -428,6 +431,14 @@ export function KanbanBoard({
         return;
       }
 
+      const draggedTaskObj = tasks.find((item) => item.id === dragged.taskId);
+      const targetLaneObj = lanes.find((l) => l.id === targetLaneId);
+      const movingBlockedToDoing =
+        Boolean(draggedTaskObj) &&
+        draggedTaskObj?.status !== 'doing' &&
+        targetLaneObj?.status === 'doing' &&
+        blockedSet.has(dragged.taskId);
+
       const targetRow = rows.find((r) => r.key === targetRowKey);
       if (prefs.swimlane !== 'none' && targetRow?.moveDto && targetRowKey !== dragged.rowKey) {
         let dto = targetRow.moveDto;
@@ -437,6 +448,23 @@ export function KanbanBoard({
         await moveTaskToSwimlane(dragged.taskId, targetLaneId, targetIndex, dto);
       } else {
         await moveTask(dragged.taskId, targetLaneId, targetIndex);
+      }
+
+      if (movingBlockedToDoing) {
+        void api
+          .listTaskBlockers(dragged.taskId)
+          .then((blockers) => {
+            if (blockers.length === 0) return;
+            const keys = blockers.map((b) => b.taskKey).join(', ');
+            useToastStore.getState().pushToast({
+              tone: 'warning',
+              message: t('links.blockedDragWarning', { blockers: keys }),
+              durationMs: 6000,
+            });
+          })
+          .catch(() => {
+            // Non-fatal toast helper
+          });
       }
     } finally {
       endMutation('drag');
@@ -530,6 +558,7 @@ export function KanbanBoard({
                             labels={labels}
                             module={modules.find((m) => m.id === task.module_id)}
                             blocked={blockedSet.has(task.id)}
+                            isRecurring={Boolean(recurrenceRules[task.id])}
                             timeEntries={timeEntries.filter((e) => e.task_id === task.id)}
                             prefs={prefs}
                             selected={selectedSet.has(task.id)}
@@ -658,6 +687,7 @@ export function KanbanBoard({
                                       (m) => m.id === task.module_id,
                                     )}
                                     blocked={blockedSet.has(task.id)}
+                                    isRecurring={Boolean(recurrenceRules[task.id])}
                                     timeEntries={timeEntries.filter(
                                       (e) => e.task_id === task.id,
                                     )}

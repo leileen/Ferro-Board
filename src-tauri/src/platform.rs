@@ -156,7 +156,7 @@ pub fn reveal_in_file_manager(path: &str) -> Result<(), String> {
     }
 }
 
-fn find_cli_binary() -> PathBuf {
+pub fn find_cli_binary() -> PathBuf {
     let bin_name = if cfg!(target_os = "windows") {
         "ferroboard.exe"
     } else {

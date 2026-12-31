@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertTriangle, Bot, Calendar, Check, Play, Square } from 'lucide-react';
+import { AlertTriangle, Bot, Calendar, Check, Play, Repeat, Square } from 'lucide-react';
 
 import { Badge } from '@/design-system/primitives';
 import type { BadgeVariant } from '@/design-system/primitives';
@@ -40,6 +40,7 @@ interface TaskCardProps {
   onToggleSelect?: () => void;
   onToggleTimer: () => void;
   isOverlay?: boolean;
+  isRecurring?: boolean;
 }
 
 export function TaskCard({
@@ -58,6 +59,7 @@ export function TaskCard({
   onToggleSelect,
   onToggleTimer,
   isOverlay = false,
+  isRecurring = false,
 }: TaskCardProps) {
   const t = useT();
   const {
@@ -234,6 +236,7 @@ export function TaskCard({
         (prefs.showModule && module) ||
         (prefs.showDueDate && task.due_date) ||
         blocked ||
+        isRecurring ||
         task.agent ? (
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             {blocked ? (
@@ -274,6 +277,17 @@ export function TaskCard({
               >
                 <Calendar size={10} />
                 {task.due_date}
+                {isRecurring ? (
+                  <Repeat size={10} aria-label="Recurring task" />
+                ) : null}
+              </span>
+            ) : isRecurring ? (
+              <span
+                className="inline-flex items-center"
+                style={{ color: 'var(--fb-on-surface-variant)' }}
+                title="Recurring task"
+              >
+                <Repeat size={10} aria-label="Recurring task" />
               </span>
             ) : null}
           </div>

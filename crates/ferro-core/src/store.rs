@@ -1467,6 +1467,21 @@ impl ProjectStore {
 }
 
 impl ProjectStore {
+    /// Every task across all projects (active and archived), read-only helper.
+    pub fn all_tasks(&self) -> Result<Vec<TaskItem>, CoreError> {
+        db::all_tasks(&self.connection())
+    }
+
+    /// Recent task change history across all tasks, newest first.
+    pub fn recent_task_changes(&self, limit: u32) -> Result<Vec<TaskChange>, CoreError> {
+        db::recent_task_changes(&self.connection(), limit)
+    }
+
+    /// Every time entry across all tasks, newest first.
+    pub fn all_time_entries(&self) -> Result<Vec<TimeEntry>, CoreError> {
+        db::time_entries(&self.connection(), None)
+    }
+
     /// Apply only the label edits from the dialog. Leave the machine-local repository
     /// and labels added by other clients alone.
     pub(crate) fn save_project_labels(

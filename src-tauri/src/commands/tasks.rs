@@ -6,7 +6,7 @@ use serde::Deserialize;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, State};
 
-use crate::commands::map_err;
+use crate::commands::{map_err, recurrence};
 use crate::platform;
 use crate::quick_capture;
 use crate::state::AppState;
@@ -150,35 +150,77 @@ pub fn update_task(state: State<'_, AppState>, task: TaskItem) -> Result<TaskIte
 
 #[tauri::command]
 pub fn move_task(
+    app: AppHandle,
     state: State<'_, AppState>,
     id: String,
     lane_id: String,
     index: u32,
 ) -> Result<TaskItem, String> {
-    state.store.move_task(id, lane_id, index).map_err(map_err)
+    let prev_status = state
+        .store
+        .task(id.clone())
+        .ok()
+        .flatten()
+        .map(|t| t.status);
+    let moved = state.store.move_task(id.clone(), lane_id, index).map_err(map_err)?;
+    if prev_status != Some(TaskStatus::Done) && moved.status == TaskStatus::Done
+        && let Ok(Some(spawned)) =
+            recurrence::handle_task_completed(&state.store, &state.recurrence_path(), &id)
+    {
+        let _ = app.emit("recurrence:spawned", &spawned);
+    }
+    Ok(moved)
 }
 
 #[tauri::command]
 pub fn move_task_to_swimlane(
+    app: AppHandle,
     state: State<'_, AppState>,
     id: String,
     lane_id: String,
     index: u32,
     swimlane: Option<SwimlaneMoveDto>,
 ) -> Result<TaskItem, String> {
-    state
+    let prev_status = state
         .store
-        .move_task_to_swimlane(id, lane_id, index, swimlane.map(Into::into))
-        .map_err(map_err)
+        .task(id.clone())
+        .ok()
+        .flatten()
+        .map(|t| t.status);
+    let moved = state
+        .store
+        .move_task_to_swimlane(id.clone(), lane_id, index, swimlane.map(Into::into))
+        .map_err(map_err)?;
+    if prev_status != Some(TaskStatus::Done) && moved.status == TaskStatus::Done
+        && let Ok(Some(spawned)) =
+            recurrence::handle_task_completed(&state.store, &state.recurrence_path(), &id)
+    {
+        let _ = app.emit("recurrence:spawned", &spawned);
+    }
+    Ok(moved)
 }
 
 #[tauri::command]
 pub fn set_task_status(
+    app: AppHandle,
     state: State<'_, AppState>,
     id: String,
     status: TaskStatus,
 ) -> Result<TaskItem, String> {
-    state.store.set_task_status(id, status).map_err(map_err)
+    let prev_status = state
+        .store
+        .task(id.clone())
+        .ok()
+        .flatten()
+        .map(|t| t.status);
+    let updated = state.store.set_task_status(id.clone(), status).map_err(map_err)?;
+    if prev_status != Some(TaskStatus::Done) && updated.status == TaskStatus::Done
+        && let Ok(Some(spawned)) =
+            recurrence::handle_task_completed(&state.store, &state.recurrence_path(), &id)
+    {
+        let _ = app.emit("recurrence:spawned", &spawned);
+    }
+    Ok(updated)
 }
 
 #[tauri::command]

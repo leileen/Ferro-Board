@@ -1,6 +1,6 @@
 [package]
 name = "ferro-board"
-version = "0.1.3"
+version = "0.1.4"
 description = "Ferro Board — Local-first Kanban workspace with Dual Design System"
 edition = "2024"
 license = "MIT"
@@ -21,8 +21,10 @@ tauri-plugin-notification = "2"
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
 window-vibrancy = "0.6"
 
 [target.'cfg(windows)'.dependencies]

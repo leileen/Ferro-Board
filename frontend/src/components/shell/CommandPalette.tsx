@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
   CalendarDays,
   CalendarRange,
   Compass,
@@ -259,6 +260,16 @@ export function CommandPalette() {
         icon: CalendarDays,
         action: () => {
           setActiveView('calendar');
+          closeOverlay();
+        },
+      },
+      {
+        id: 'view-insights',
+        group: 'Navigate',
+        label: t('nav.insights'),
+        icon: BarChart3,
+        action: () => {
+          setActiveView('insights');
           closeOverlay();
         },
       },
