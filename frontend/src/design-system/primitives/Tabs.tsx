@@ -59,13 +59,19 @@ export function Tabs({
 export interface TabsListProps {
   className?: string;
   wrap?: boolean;
+  measureKey?: string | number;
   children: ReactNode;
 }
 
-export function TabsList({ className = '', wrap = false, children }: TabsListProps) {
+export function TabsList({
+  className = '',
+  wrap = false,
+  measureKey,
+  children,
+}: TabsListProps) {
   const ctx = useTabsContext();
   const listRef = useRef<HTMLDivElement>(null);
-  const rect = useSlidingIndicator(listRef, ctx.value);
+  const rect = useSlidingIndicator(listRef, `${ctx.value}:${measureKey ?? ''}`);
 
   return (
     <div

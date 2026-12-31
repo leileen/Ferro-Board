@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.7-5856D6?logo=github&logoColor=white" alt="Latest Release v0.1.7" /></a>
+  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.8-5856D6?logo=github&logoColor=white" alt="Latest Release v0.1.8" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.91%2B-000000?logo=rust&logoColor=white" alt="Rust 1.91+" /></a>
   <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white" alt="Tauri v2" /></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=0A0A0A" alt="React 19" /></a>
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="#download-latest--tải-bản-mới-nhất-v017"><strong>⬇ Download v0.1.7</strong></a> ·
+  <a href="#download-latest--tải-bản-mới-nhất-v018"><strong>⬇ Download v0.1.8</strong></a> ·
   <a href="#visual-showcase--hình-ảnh-giao-diện"><strong>Screenshots</strong></a> ·
   <a href="#english"><strong>English</strong></a> ·
   <a href="#tiếng-việt"><strong>Tiếng Việt</strong></a> ·
@@ -30,19 +30,20 @@
 
 ---
 
-## Download Latest / Tải bản mới nhất (`v0.1.7`)
+## Download Latest / Tải bản mới nhất (`v0.1.8`)
 
-> **Latest Release:** [`v0.1.7`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.7) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime
+> **Latest Release:** [`v0.1.8`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.8) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime
 
 | File | Size | Description / Mô tả | Direct Link |
 | :--- | ---: | :--- | :---: |
-| **`Ferro-Board_0.1.7_x64-setup.exe`** | 4.95 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.7/Ferro-Board_0.1.7_x64-setup.exe) |
-| **`Ferro-Board_0.1.7_x64_en-US.msi`** | 6.62 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.7/Ferro-Board_0.1.7_x64_en-US.msi) |
-| **`ferroboard_0.1.7_x64.exe`** | 3.80 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.7/ferroboard_0.1.7_x64.exe) |
-| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.7/SHA256SUMS.txt) |
+| **`Ferro-Board_0.1.8_x64-setup.exe`** | 4.95 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.8/Ferro-Board_0.1.8_x64-setup.exe) |
+| **`Ferro-Board_0.1.8_x64_en-US.msi`** | 6.63 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.8/Ferro-Board_0.1.8_x64_en-US.msi) |
+| **`ferroboard_0.1.8_x64.exe`** | 3.80 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.8/ferroboard_0.1.8_x64.exe) |
+| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.8/SHA256SUMS.txt) |
 
 **Release History / Lịch sử phiên bản:**
-[`v0.1.7` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.7) ·
+[`v0.1.8` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.8) ·
+[`v0.1.7`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.7) ·
 [`v0.1.6`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.6) ·
 [`v0.1.5`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.5) ·
 [`v0.1.4`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.4) ·
@@ -57,6 +58,10 @@
 
 Switch instantaneously between **Material 3 Expressive** (borderless tonal surfaces, bold rounded geometry) and **Liquid Glass** (ambient mesh backdrop, translucent floating glass islands, specular rims) in both Light and Dark modes.  
 Chuyển đổi tức thì giữa **Material 3 Expressive** và **Liquid Glass** ở cả chế độ **Sáng** và **Tối**.
+
+| Home Bento Command Center — Liquid Glass Dark | Home Bento Command Center — M3 Expressive Light |
+| :---: | :---: |
+| ![Home Bento Command Center Liquid Glass Dark](docs/screenshots/home-bento-glass-dark.png) | ![Home Bento Command Center M3 Expressive Light](docs/screenshots/home-bento-m3-light.png) |
 
 | Material 3 Expressive — Light | Material 3 Expressive — Dark |
 | :---: | :---: |
@@ -88,6 +93,19 @@ Chuyển đổi tức thì giữa **Material 3 Expressive** và **Liquid Glass**
   - **Pomodoro / Focus Mode (`F`):** Distraction-free timer overlay (`25/5`, `50/10`, Custom), subtasks checklist, offline Web Audio chime, and automatic time logging.
   - **Multi-Select Bulk Action Bar** (`Ctrl/Cmd+Click`, `Shift+Click`) and **Keyboard-First Navigation** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
   - **Global Quick Capture (`Ctrl+Shift+Space`)**, **System Tray** background mode, and **Desktop Notifications** (due dates & long-running timers).
+
+- **What's New in `v0.1.8`**
+  - **Home Bento Command Center (2-Column `65% / 35%`):** Redesigned Home screen eliminating the "overdue wall", box-in-box borders, and dead whitespace. Powered by CSS container queries (`@container home-bento`), automatically collapsing to 1 column below `1040px` (including **Split View**).
+  - **Animated Greeting Header & Smart Quick Add Island:** Removed the duplicate Sidebar `Daily Review` button (kept prominently on the Home Header and `Ctrl+K`). Segmented mode pill (`Day | Week | Focus | Cards`) with a Sliding Lens that re-measures on language/theme/resize. Quick Add collapses cleanly to a single glass bar and expands on focus/typing to reveal IME-safe NLP preview chips (`smartTaskParser.ts`) + Toast Undo (`Ctrl+Z`).
+  - **Left Column — Action Stream:**
+    - **Project Context Filter Pills** (`All` + active projects with color dots & `tabular-nums` open counts) filtering the entire stream instantaneously.
+    - **Smart Overdue Triage Banner** (collapsed by default with red-orange gradient, affected-project count, **`Triage in Daily Review`**, and **`Expand`** revealing a grouped list + **`Move all to Today`** as **1 batch Undo step** with CAS Guard).
+    - **Top 3 Focus Today** mini-cards with `3.5px` left project color bars, pin/unpin focus, logged duration, and **`▶ Focus`** launching straight into the Pomodoro card.
+    - **Unified Grouped Task Container:** Zero box-in-box — a single Bento island with hairline row dividers, animated SVG checkmark (`stroke-dashoffset`), project dot next to title, **Double-click / `F2`** IME-safe inline rename guarded by `ReloadGuard`, and zero-layout-shift hover/focus-within quick actions (**`▶ Focus`**, **`Tomorrow`**, **`Priority`**).
+  - **Right Column — Living Context Rail (1s Timer Isolated):**
+    - **`HomePomodoroCard` (`React.memo`):** Directly synced to `useFocusStore` (zero parallel timers) with local-only `remainingSeconds` subscription so the left Action Stream NEVER re-renders every second.
+    - **`HomeMiniTimeline`:** Rolling 6-hour slice with live **Now Line** (pauses automatically when `document.hidden === true`) and click-on-empty-hour quick scheduling with Undo Toast.
+    - **`HomePulseCard`:** Active **Cycle SVG Ring**, local-timezone `X / Y done · Xh Ym focus`, GPU-composited **7-Day Sparkline** (`transform: scaleY` inside `overflow-hidden` rounded tracks), and interactive **MCP / AI Agent Status Pill**.
 
 - **What's New in `v0.1.7`**
   - **Smart Quick Add (VI/EN shared parser):** IME-safe natural-language parser (`smartTaskParser.ts`) shared across Main Window and Quick Capture (`Ctrl+Shift+Space`) supporting NFC normalization, accented/unaccented Vietnamese & English dates (`hôm nay`, `ngày mai`, `t2..t7`, `today`, `tomorrow`, `next week`), priorities (`!urgent`..`!low`, `!1..4`), existing `#Labels` (ignoring PR numbers like `#12`), and `@Project` tokens with dismissible preview chips.
@@ -205,6 +223,19 @@ Ferro Board builds its Rust domain core (`crates/ferro-core`) upon **[OpenBoard]
   - **Chế độ Tập trung / Pomodoro (`F`):** Hẹn giờ toàn màn hình (`25/5`, `50/10`, tùy chỉnh), checklist subtask, chuông Web Audio ngoại tuyến 100%, và tự động ghi thời gian.
   - **Chọn nhiều & Thanh thao tác hàng loạt** (`Ctrl/Cmd+Click`, `Shift+Click`) cùng **Điều hướng bàn phím** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
   - **Thêm nhanh toàn cục (`Ctrl+Shift+Space`)**, **Khay hệ thống (System Tray)**, và **Thông báo Desktop** (nhắc hạn & nhắc timer chạy lâu).
+
+- **Điểm mới trên `v0.1.8`**
+  - **Home Bento Command Center (2 cột `65% / 35%`):** Thiết kế lại toàn diện màn hình **Home**, triệt tiêu "bức tường Overdue", lỗi viền lồng viền (box-in-box) và khoảng trống thừa. Dùng CSS Container Queries (`@container home-bento`), tự động gộp về **1 cột** khi bề rộng `< 1040px` (kể cả khi bật **Split View**).
+  - **Greeting Header & Smart Quick Add Island:** Gỡ nút `Daily Review` bị lặp ở đáy Sidebar (giữ duy nhất trên Header Home và `Ctrl+K`). Segmented Pill (`Day | Week | Focus | Cards`) có viên kính trượt tự đo lại khi đổi ngôn ngữ/giao diện/resize. Thanh Quick Add mặc định thu gọn tinh tế (ẩn dòng Tip) và mượt mà mở rộng khi focus/gõ để hiện NLP preview chips an toàn IME kèm Toast **Hoàn tác (`Ctrl+Z`)**.
+  - **Cột trái — Action Stream:**
+    - **Project Context Filter Pills** (`Tất cả` + từng dự án kèm chấm màu & bộ đếm `tabular-nums`) lọc tức thì toàn bộ cột trái.
+    - **Smart Overdue Triage Banner** (mặc định thu gọn thành thanh cảnh báo gradient đỏ-cam, số dự án bị ảnh hưởng, nút **`Xử lý trong Tổng kết`** và **`Mở rộng`** kèm **`Dời tất cả về Hôm nay`** gom thành **1 bước Undo duy nhất** có CAS Guard).
+    - **Top 3 Trọng tâm hôm nay** với thanh màu dọc `3.5px`, ghim/bỏ ghim Focus, thời lượng đã log và nút **`▶ Tập trung`** nạp thẳng vào Pomodoro bên cột phải.
+    - **Unified Grouped Task Container:** Loại bỏ hoàn toàn box-in-box — gom vào 1 đảo Bento liền mạch phân tách bằng đường hairline mảnh, nút tick vẽ SVG (`stroke-dashoffset`), chấm màu dự án cạnh tiêu đề, **Nhấp đúp / `F2`** đổi tên inline an toàn IME có `ReloadGuard`, và thanh hành động hover/focus-within không nhảy chiều cao (**`▶ Tập trung`**, **`Ngày mai`**, **`Ưu tiên`**).
+  - **Cột phải — Living Context Rail (Tách biệt re-render 1s):**
+    - **`HomePomodoroCard` (`React.memo`):** Kết nối trực tiếp `useFocusStore` (không tạo timer song song), chỉ subscribe `remainingSeconds` cục bộ để không re-render toàn trang Home mỗi giây.
+    - **`HomeMiniTimeline`:** Lát cắt **6 giờ linh hoạt** với đường **Now Line** cập nhật mỗi `60s` (tự tạm dừng khi `document.hidden === true`) và click ô giờ trống để xếp nhanh việc ưu tiên kèm Undo Toast.
+    - **`HomePulseCard`:** Vòng tròn tiến độ **Chu kỳ đang chạy**, tổng kết `X / Y xong · Xh Ym tập trung` theo giờ địa phương, **Sparkline 7 ngày bằng GPU** (`transform: scaleY` giữ nguyên bo góc) và pill trạng thái **MCP / AI Agent**.
 
 - **Điểm mới trên `v0.1.7`**
   - **Smart Quick Add (Việt/Anh dùng chung):** Bộ phân tích ngôn ngữ tự nhiên thuần (`smartTaskParser.ts`) an toàn IME dùng chung cho cửa sổ chính và **Quick Capture (`Ctrl+Shift+Space`)**, chuẩn hóa NFC, hỗ trợ ngày tiếng Việt có/không dấu & tiếng Anh (`hôm nay`, `ngày mai`, `t2..t7`, `today`, `tomorrow`, `next week`), độ ưu tiên (`!urgent`..`!low`, `!1..4`), nhãn `#Label` đã tồn tại (không bắt nhầm `#12` trong `"Review PR #12"`), và `@Project` kèm chip preview bấm `×` để giữ chữ thường.

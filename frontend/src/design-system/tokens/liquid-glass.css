@@ -181,6 +181,16 @@
   --fb-duration-normal: 280ms;
   --fb-duration-lens: 260ms;
   --fb-press-scale: 0.975;
+
+  /* Home Bento Command Center (Liquid Glass Light) */
+  --fb-bento-card-bg: var(--fb-lane-bg);
+  --fb-bento-card-border: var(--fb-lane-border);
+  --fb-bento-radius: 22px;
+  --fb-bento-shadow: var(--fb-lane-shadow);
+  --fb-bento-blur: var(--fb-card-blur);
+  --fb-bento-hairline: var(--fb-divider-color);
+  --fb-overdue-bg: linear-gradient(135deg, rgba(255, 59, 48, 0.13), rgba(255, 149, 0, 0.11));
+  --fb-overdue-border: rgba(222, 51, 42, 0.24);
 }
 
 [data-design-system="liquid-glass"][data-theme="dark"] {
@@ -295,6 +305,16 @@
   --fb-shadow-elevated: inset 0 1px 0.5px rgba(255, 255, 255, var(--glass-rim-hover-alpha, 0.34)), 0 16px 36px rgba(0, 0, 0, 0.48);
   --fb-shadow-dialog: inset 0 1px 0.5px rgba(255, 255, 255, 0.28), 0 28px 76px rgba(0, 0, 0, 0.68);
   --fb-shadow-sheet: inset 1px 0 0 rgba(255, 255, 255, 0.18), inset 0 1px 0.5px rgba(255, 255, 255, 0.24), -14px 0 48px rgba(0, 0, 0, 0.58);
+
+  /* Home Bento Command Center (Liquid Glass Dark) */
+  --fb-bento-card-bg: var(--fb-lane-bg);
+  --fb-bento-card-border: var(--fb-lane-border);
+  --fb-bento-radius: 22px;
+  --fb-bento-shadow: var(--fb-lane-shadow);
+  --fb-bento-blur: var(--fb-card-blur);
+  --fb-bento-hairline: var(--fb-divider-color);
+  --fb-overdue-bg: linear-gradient(135deg, rgba(255, 69, 58, 0.20), rgba(255, 159, 10, 0.16));
+  --fb-overdue-border: rgba(255, 91, 82, 0.30);
 }
 
 /* Scoped inner surfaces for ALL Modals, Dialogs & Drawers in Liquid Glass
@@ -329,6 +349,7 @@
     --fb-scrim-blur: none;
     --fb-lane-blur: none;
     --fb-card-blur: none;
+    --fb-bento-blur: none;
     --fb-toolbar-group-blur: none;
     --fb-titlebar-bg: #f2f2f7;
     --fb-sidebar-bg: #f2f2f7;
@@ -365,6 +386,7 @@
     --fb-scrim-blur: none;
     --fb-lane-blur: none;
     --fb-card-blur: none;
+    --fb-bento-blur: none;
     --fb-toolbar-group-blur: none;
     --fb-titlebar-bg: #ffffff;
     --fb-sidebar-bg: #f2f2f7;

@@ -19,7 +19,6 @@ import {
   Plus,
   Settings,
   Star,
-  Sunrise,
   Trash2,
 } from 'lucide-react';
 
@@ -370,24 +369,11 @@ export function Sidebar({ open, isCompact, onCloseCompact }: SidebarProps) {
         </section>
       </div>
 
-      {/* Footer: Daily Review + Settings + Shortcuts + DB status */}
+      {/* Footer: Settings + Shortcuts + DB status */}
       <div
         className="flex flex-col gap-1 px-2.5 py-2.5"
         style={{ borderTop: '1px solid var(--fb-divider-color, transparent)' }}
       >
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 w-full justify-start px-2 text-xs"
-          onClick={() => {
-            openOverlay({ kind: 'daily-review' });
-            if (isCompact) onCloseCompact();
-          }}
-        >
-          <Sunrise size={14} />
-          {t('dailyReview.openBtn')}
-        </Button>
-
         <div className="flex items-center justify-between gap-1">
           <Button
             variant="ghost"

@@ -34,6 +34,7 @@ export function FocusModeOverlay() {
   const closeOverlay = usePresentationStore((s) => s.closeOverlay);
 
   const tasks = useWorkspaceStore((s) => s.tasks);
+  const allTasks = useWorkspaceStore((s) => s.allTasks);
   const projects = useWorkspaceStore((s) => s.projects);
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId);
   const logTime = useWorkspaceStore((s) => s.logTime);
@@ -113,9 +114,13 @@ export function FocusModeOverlay() {
 
   const isGlass = designSystem === 'liquid-glass';
   const activeTask = taskId
-    ? tasks.find((item) => item.id === taskId) ?? null
+    ? tasks.find((item) => item.id === taskId) ??
+      allTasks.find((item) => item.id === taskId) ??
+      null
     : null;
-  const activeProject = projects.find((p) => p.id === activeProjectId);
+  const activeProject = activeTask
+    ? projects.find((p) => p.id === activeTask.project_id)
+    : projects.find((p) => p.id === activeProjectId);
   const totalPhaseSeconds =
     (phase === 'work' ? workMinutes : breakMinutes) * 60;
   const progress =

@@ -177,6 +177,16 @@
   --fb-duration-normal: 280ms;
   --fb-duration-lens: 260ms;
   --fb-press-scale: 0.965;
+
+  /* Home Bento Command Center (M3 Expressive Light) */
+  --fb-bento-card-bg: var(--m3-surface-container-low);
+  --fb-bento-card-border: transparent;
+  --fb-bento-radius: 26px;
+  --fb-bento-shadow: var(--fb-shadow-card);
+  --fb-bento-blur: none;
+  --fb-bento-hairline: color-mix(in oklab, var(--fb-outline-variant) 42%, transparent);
+  --fb-overdue-bg: linear-gradient(135deg, #fde8e6, #fff0dc);
+  --fb-overdue-border: transparent;
 }
 
 [data-design-system="m3-expressive"][data-theme="dark"] {
@@ -269,6 +279,16 @@
   --fb-shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.42);
   --fb-shadow-dialog: 0 24px 64px rgba(0, 0, 0, 0.62);
   --fb-shadow-sheet: -14px 0 46px rgba(0, 0, 0, 0.58);
+
+  /* Home Bento Command Center (M3 Expressive Dark) */
+  --fb-bento-card-bg: var(--m3-surface-container);
+  --fb-bento-card-border: transparent;
+  --fb-bento-radius: 26px;
+  --fb-bento-shadow: var(--fb-shadow-card);
+  --fb-bento-blur: none;
+  --fb-bento-hairline: color-mix(in oklab, var(--fb-outline-variant) 35%, transparent);
+  --fb-overdue-bg: linear-gradient(135deg, rgba(168, 42, 34, 0.34), rgba(143, 78, 0, 0.28));
+  --fb-overdue-border: transparent;
 }
 
 /* M3 Expressive subtle wallpaper peek: preserves borderless tonal clarity while letting wallpaper breathe */

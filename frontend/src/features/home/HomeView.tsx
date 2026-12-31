@@ -1,404 +1,400 @@
-import { useMemo, useState } from 'react';
-import { Check, Plus, RotateCcw, Sunrise } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { SmartTaskInput } from '@/components/SmartTaskInput';
-import {
-  Badge,
-  Button,
-  Card,
-  CardDescription,
-  CardHeader,
-  RollingNumber,
-  Tabs,
-  TabsList,
-  TabsTrigger,
-} from '@/design-system/primitives';
-import { useT, type TranslationKey } from '@/i18n';
+import { useLocaleStore, useT } from '@/i18n';
 import { addDaysIso, todayIso } from '@/lib/format';
-import type { SmartTaskParseResult } from '@/lib/smartTaskParser';
 import * as api from '@/lib/tauri';
-import type { TaskItem } from '@/lib/types';
+import type {
+  OriginRect,
+  Priority,
+  TaskItem,
+  TaskLabel,
+} from '@/lib/types';
+import { useFocusStore } from '@/stores/useFocusStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
-import { useSettingsStore } from '@/stores/useSettingsStore';
+import { useToastStore } from '@/stores/useToastStore';
+import { useUndoStore } from '@/stores/useUndoStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
-type HomeMode = 'day' | 'week' | 'focus' | 'cards';
+import { HomeHeader } from './HomeHeader';
+import { HomeMiniTimeline } from './HomeMiniTimeline';
+import { HomeOverdueBanner } from './HomeOverdueBanner';
+import { HomePomodoroCard } from './HomePomodoroCard';
+import { HomeProjectFilters } from './HomeProjectFilters';
+import { HomePulseCard } from './HomePulseCard';
+import { HomeQuickAdd } from './HomeQuickAdd';
+import { HomeTaskList } from './HomeTaskList';
+import { HomeTopFocus } from './HomeTopFocus';
+import {
+  buildHomeUndoExecutor,
+  buildMoveAllOverdueToTodayOps,
+  computeHomeTaskBuckets,
+  type HomeMode,
+} from './homeUtils';
 
 export function HomeView() {
   const t = useT();
+  const locale = useLocaleStore((s) => s.locale);
+
+  // Primitive/stable selectors only (React 19 + Zustand v5 safe).
+  // NEVER subscribe to useFocusStore.remainingSeconds here!
   const projects = useWorkspaceStore((s) => s.projects);
   const allTasks = useWorkspaceStore((s) => s.allTasks);
+  const timeEntries = useWorkspaceStore((s) => s.timeEntries);
+  const pins = useWorkspaceStore((s) => s.pins);
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId);
   const selectProject = useWorkspaceStore((s) => s.selectProject);
-  const createTask = useWorkspaceStore((s) => s.createTask);
+  const updateTask = useWorkspaceStore((s) => s.updateTask);
   const setTaskStatus = useWorkspaceStore((s) => s.setTaskStatus);
-  const lastUndo = useWorkspaceStore((s) => s.lastUndo);
-  const runUndo = useWorkspaceStore((s) => s.runUndo);
-  const clearUndo = useWorkspaceStore((s) => s.clearUndo);
+  const refreshActiveProject = useWorkspaceStore((s) => s.refreshActiveProject);
+  const beginMutation = useWorkspaceStore((s) => s.beginMutation);
+  const endMutation = useWorkspaceStore((s) => s.endMutation);
   const openOverlay = usePresentationStore((s) => s.openOverlay);
-  const profile = useSettingsStore((s) => s.profile);
+
+  // Only taskId & status — completely isolated from 1s Pomodoro ticks
+  const activeFocusTaskId = useFocusStore((s) => s.taskId);
+  const activeFocusStatus = useFocusStore((s) => s.status);
+  const activeFocusRunning = activeFocusStatus === 'running';
 
   const [mode, setMode] = useState<HomeMode>('day');
-  const [quickTitle, setQuickTitle] = useState('');
-  const [quickParsed, setQuickParsed] = useState<SmartTaskParseResult | null>(null);
-  const [quickResetKey, setQuickResetKey] = useState(0);
-  const [quickProjectId, setQuickProjectId] = useState(
-    activeProjectId ?? projects[0]?.id ?? '',
-  );
-  const updateTask = useWorkspaceStore((s) => s.updateTask);
-  const labels = useWorkspaceStore((s) => s.labels);
+  const [selectedProjectFilter, setSelectedProjectFilter] = useState<
+    string | null
+  >(null);
+  const [allLabels, setAllLabels] = useState<TaskLabel[]>([]);
+  const [localPinnedFocus, setLocalPinnedFocus] = useState<string[]>([]);
 
   const today = todayIso();
   const weekEnd = addDaysIso(7);
-  const hour = new Date().getHours();
-  const greetingKey: TranslationKey =
-    hour >= 5 && hour < 12
-      ? 'home.greeting.morning'
-      : hour >= 12 && hour < 18
-        ? 'home.greeting.afternoon'
-        : 'home.greeting.evening';
-  const displayName = profile.displayName.trim();
-  const greeting = displayName
-    ? `${t(greetingKey)}, ${displayName}`
-    : t(greetingKey);
-  const fieldLabelKey = `workField.${profile.workField}` as TranslationKey;
-  const fieldHintKey = `workField.${profile.workField}.hint` as TranslationKey;
 
-  const openTasks = useMemo(
-    () => allTasks.filter((item) => item.status !== 'done' && !item.archived_at),
-    [allTasks],
-  );
+  // Load cross-project labels so rows show accurate label pills across all projects
+  useEffect(() => {
+    let alive = true;
+    const activeProjects = projects.filter((p) => !p.archived);
+    void Promise.all(
+      activeProjects.map((p) => api.listLabels(p.id).catch(() => [] as TaskLabel[])),
+    ).then((groups) => {
+      if (alive) setAllLabels(groups.flat());
+    });
+    return () => {
+      alive = false;
+    };
+  }, [projects]);
 
-  const overdue = useMemo(
-    () => openTasks.filter((item) => item.due_date && item.due_date < today),
-    [openTasks, today],
-  );
-  const dueToday = useMemo(
-    () => openTasks.filter((item) => item.due_date === today),
-    [openTasks, today],
-  );
-  const dueWeek = useMemo(
-    () =>
-      openTasks.filter(
-        (item) => item.due_date && item.due_date >= today && item.due_date <= weekEnd,
-      ),
-    [openTasks, today, weekEnd],
-  );
-  const inProgress = useMemo(
-    () => openTasks.filter((item) => item.status === 'doing'),
-    [openTasks],
-  );
-  const focusList = useMemo(
-    () =>
-      [...openTasks]
-        .filter(
-          (item) =>
-            item.priority === 'urgent' ||
-            item.priority === 'high' ||
-            item.status === 'doing' ||
-            (item.due_date && item.due_date <= today),
-        )
-        .slice(0, 8),
-    [openTasks, today],
-  );
+  const pinnedIds = useMemo(() => {
+    const set = new Set<string>(localPinnedFocus);
+    for (const p of pins) {
+      if (p.kind === 'task') set.add(p.item_id);
+    }
+    return set;
+  }, [localPinnedFocus, pins]);
 
   const projectMap = useMemo(
     () => new Map(projects.map((p) => [p.id, p])),
     [projects],
   );
 
-  const handleQuickAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const targetProject =
-      quickParsed?.projectId || quickProjectId || projects[0]?.id;
-    if (!targetProject || !quickTitle.trim()) return;
-    const lanes = await api.listLanes(targetProject);
-    const todoLane = lanes.find((l) => l.status === 'todo') ?? lanes[0];
-    if (!todoLane) return;
-    const cleanTitle = quickParsed?.cleanTitle || quickTitle.trim();
-    const created = await createTask(todoLane.id, cleanTitle, true, true);
-    if (created) {
-      if (quickParsed?.priority || quickParsed?.dueDate) {
-        await updateTask({
-          ...created,
-          priority: quickParsed.priority ?? created.priority,
-          due_date: quickParsed.dueDate ?? created.due_date,
-        });
+  const labelMap = useMemo(
+    () => new Map(allLabels.map((l) => [l.id, l])),
+    [allLabels],
+  );
+
+  const taskSecondsMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const entry of timeEntries) {
+      if (entry.seconds > 0) {
+        map.set(entry.task_id, (map.get(entry.task_id) ?? 0) + entry.seconds);
       }
-      if (quickParsed && quickParsed.labelIds.length > 0) {
-        await api.setTaskLabels(created.id, quickParsed.labelIds);
-      }
-      setQuickTitle('');
-      setQuickParsed(null);
-      setQuickResetKey((k) => k + 1);
     }
-  };
+    return map;
+  }, [timeEntries]);
 
-  const openTaskSheet = (task: TaskItem) => {
-    void selectProject(task.project_id).then(() => {
-      openOverlay({ kind: 'task-sheet', taskId: task.id });
-    });
-  };
+  const buckets = useMemo(
+    () =>
+      computeHomeTaskBuckets(allTasks, projects, {
+        selectedProjectId: selectedProjectFilter,
+        today,
+        weekEnd,
+        pinnedTaskIds: pinnedIds,
+      }),
+    [allTasks, projects, selectedProjectFilter, today, weekEnd, pinnedIds],
+  );
 
-  const renderTaskRow = (task: TaskItem) => {
-    const proj = projectMap.get(task.project_id);
-    return (
-      <div
-        key={task.id}
-        className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
-        style={{
-          background: 'var(--fb-card-bg)',
-          border: '1px solid var(--fb-card-border)',
-          borderRadius: 'var(--fb-radius-input)',
-        }}
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => void setTaskStatus(task.id, 'done', true)}
-            aria-label={`Mark ${task.title} done`}
-            className="fb-btn flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full"
-            style={{
-              background: 'transparent',
-              border: '1px solid var(--fb-outline)',
-              color: 'var(--fb-on-surface-variant)',
-            }}
-          >
-            <Check size={11} className="fb-check-draw" />
-          </button>
-          <button
-            type="button"
-            onClick={() => openTaskSheet(task)}
-            className="min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-xs font-medium"
-            style={{ color: 'var(--fb-on-surface)' }}
-          >
-            {task.title}
-          </button>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {proj ? (
-            <Badge variant="outline" className="tabular-nums text-[10px]">
-              {proj.key}-{task.number}
-            </Badge>
-          ) : null}
-          {task.due_date ? (
-            <span
-              className="tabular-nums text-[10px]"
-              style={{
-                color:
-                  task.due_date < today
-                    ? 'var(--fb-error)'
-                    : 'var(--fb-on-surface-variant)',
-              }}
-            >
-              {task.due_date}
-            </span>
-          ) : null}
-        </div>
-      </div>
+  const handleOpenTask = useCallback(
+    (task: TaskItem, originRect?: OriginRect) => {
+      void selectProject(task.project_id).then(() => {
+        openOverlay({ kind: 'task-sheet', taskId: task.id, originRect });
+      });
+    },
+    [selectProject, openOverlay],
+  );
+
+  const handleFocusTask = useCallback((task: TaskItem) => {
+    const store = useFocusStore.getState();
+    if (store.taskId === task.id && store.status === 'running') {
+      store.pause();
+    } else if (store.taskId === task.id && store.status === 'paused') {
+      store.resume();
+    } else {
+      store.start(task.id);
+    }
+  }, []);
+
+  const handleCompleteTask = useCallback(
+    (task: TaskItem) => {
+      void setTaskStatus(task.id, 'done', true).then((updated) => {
+        if (!updated) return;
+        const latestUndo = useUndoStore.getState().past.at(-1);
+        useToastStore.getState().pushToast({
+          tone: 'success',
+          message: t('home.completedToast', { title: task.title }),
+          durationMs: 6000,
+          action: latestUndo
+            ? {
+                label: t('common.undo'),
+                onClick: async () => {
+                  await useUndoStore
+                    .getState()
+                    .undoEntryById(
+                      latestUndo.id,
+                      buildHomeUndoExecutor(refreshActiveProject),
+                    );
+                },
+              }
+            : undefined,
+        });
+      });
+    },
+    [setTaskStatus, refreshActiveProject, t],
+  );
+
+  const handleMoveTomorrow = useCallback(
+    (task: TaskItem) => {
+      const tomorrow = addDaysIso(1);
+      void updateTask({ ...task, due_date: tomorrow }, true).then((updated) => {
+        if (!updated) return;
+        const latestUndo = useUndoStore.getState().past.at(-1);
+        useToastStore.getState().pushToast({
+          tone: 'info',
+          message: t('home.movedTomorrowToast', { title: task.title }),
+          durationMs: 6000,
+          action: latestUndo
+            ? {
+                label: t('common.undo'),
+                onClick: async () => {
+                  await useUndoStore
+                    .getState()
+                    .undoEntryById(
+                      latestUndo.id,
+                      buildHomeUndoExecutor(refreshActiveProject),
+                    );
+                },
+              }
+            : undefined,
+        });
+      });
+    },
+    [updateTask, refreshActiveProject, t],
+  );
+
+  const handleChangePriority = useCallback(
+    (task: TaskItem, priority: Priority) => {
+      void updateTask({ ...task, priority }, true);
+    },
+    [updateTask],
+  );
+
+  const handleRenameTask = useCallback(
+    (task: TaskItem, nextTitle: string) => {
+      void updateTask({ ...task, title: nextTitle }, true);
+    },
+    [updateTask],
+  );
+
+  const handleBeginRename = useCallback(() => {
+    beginMutation('home-inline-rename');
+  }, [beginMutation]);
+
+  const handleEndRename = useCallback(() => {
+    endMutation('home-inline-rename');
+  }, [endMutation]);
+
+  const handleMoveAllOverdueToToday = useCallback(async () => {
+    const { operations, updatedTasks } = buildMoveAllOverdueToTodayOps(
+      buckets.overdue,
+      today,
     );
-  };
+    if (updatedTasks.length === 0) return;
+
+    for (const nextTask of updatedTasks) {
+      await api.updateTask(nextTask, false);
+    }
+
+    const undoEntry = useUndoStore.getState().push({
+      label: t('home.movedAllToTodayToast', { count: updatedTasks.length }),
+      operations,
+    });
+
+    await refreshActiveProject();
+
+    useToastStore.getState().pushToast({
+      tone: 'success',
+      message: t('home.movedAllToTodayToast', { count: updatedTasks.length }),
+      durationMs: 9000,
+      action: undoEntry
+        ? {
+            label: t('common.undo'),
+            onClick: async () => {
+              await useUndoStore
+                .getState()
+                .undoEntryById(
+                  undoEntry.id,
+                  buildHomeUndoExecutor(refreshActiveProject),
+                );
+            },
+          }
+        : undefined,
+    });
+  }, [buckets.overdue, today, refreshActiveProject, t]);
+
+  const handleTogglePinFocus = useCallback((taskId: string) => {
+    setLocalPinnedFocus((prev) =>
+      prev.includes(taskId)
+        ? prev.filter((id) => id !== taskId)
+        : [...prev, taskId],
+    );
+  }, []);
+
+  const cardsTasks = useMemo(
+    () => [
+      ...buckets.topFocus,
+      ...buckets.todaySection.filter(
+        (item) => !buckets.topFocus.some((tf) => tf.id === item.id),
+      ),
+      ...buckets.upcomingSection.filter(
+        (item) => !buckets.topFocus.some((tf) => tf.id === item.id),
+      ),
+    ],
+    [buckets.topFocus, buckets.todaySection, buckets.upcomingSection],
+  );
+
+  const quickAddDefaultProject =
+    selectedProjectFilter ?? activeProjectId ?? projects[0]?.id ?? '';
 
   return (
-    <div className="flex-1 overflow-y-auto p-6">
-      <div className="mx-auto flex max-w-4xl flex-col gap-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1
-              className="fb-page-title m-0"
-              style={{ color: 'var(--fb-on-surface)' }}
-            >
-              {greeting}
-            </h1>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <p
-                className="tabular-nums m-0 text-xs"
-                style={{ color: 'var(--fb-on-surface-variant)' }}
-              >
-                {today} · {openTasks.length} {t('overview.open')}
-              </p>
-              <Badge variant="accent" dot className="text-[10px]">
-                {t(fieldLabelKey)}
-              </Badge>
-              <span
-                className="hidden text-[11px] sm:inline"
-                style={{ color: 'var(--fb-on-surface-variant)' }}
-              >
-                {t(fieldHintKey)}
-              </span>
-            </div>
-          </div>
+    <div className="fb-home-container flex-1 overflow-y-auto px-6 py-5">
+      <div className="flex flex-col gap-4">
+        <HomeHeader
+          today={today}
+          openCount={buckets.totalOpenCount}
+          mode={mode}
+          onModeChange={setMode}
+        />
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="tonal"
-              size="sm"
-              onClick={() => openOverlay({ kind: 'daily-review' })}
-            >
-              <Sunrise size={14} />
-              {t('dailyReview.openBtn')}
-            </Button>
-            <Tabs value={mode} onValueChange={(v) => setMode(v as HomeMode)}>
-              <TabsList>
-                <TabsTrigger value="day">{t('home.mode.day')}</TabsTrigger>
-                <TabsTrigger value="week">{t('home.mode.week')}</TabsTrigger>
-                <TabsTrigger value="focus">{t('home.mode.focus')}</TabsTrigger>
-                <TabsTrigger value="cards">{t('home.mode.cards')}</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
-        </div>
+        <HomeQuickAdd
+          projects={projects}
+          labels={allLabels}
+          defaultProjectId={quickAddDefaultProject}
+        />
 
-        {/* Quick-Add bar + Undo */}
-        <form
-          onSubmit={(e) => void handleQuickAdd(e)}
-          className="flex flex-wrap items-start gap-2"
-        >
-          <select
-            value={quickProjectId || projects[0]?.id || ''}
-            onChange={(e) => setQuickProjectId(e.target.value)}
-            className="fb-input h-9 px-2.5 text-xs"
-            aria-label="Project"
-          >
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <div className="min-w-[220px] flex-1">
-            <SmartTaskInput
-              value={quickTitle}
-              onChange={setQuickTitle}
-              onParsedChange={setQuickParsed}
-              labels={labels}
+        {/* Responsive 2-Column Bento Command Center (auto-stacks < 1040px) */}
+        <div className="fb-bento-grid">
+          {/* Left Column: Action Stream (65%) */}
+          <div className="flex min-w-0 flex-col gap-4">
+            <HomeProjectFilters
               projects={projects}
-              resetToken={quickResetKey}
-              placeholder={t('home.quickAdd')}
-              showHint
+              selectedProjectId={selectedProjectFilter}
+              totalOpenCount={buckets.totalOpenCount}
+              projectOpenCounts={buckets.projectOpenCounts}
+              onSelect={setSelectedProjectFilter}
             />
-          </div>
-          <Button variant="primary" size="sm" type="submit" disabled={projects.length === 0} className="h-9">
-            <Plus size={14} />
-            {t('common.add')}
-          </Button>
-        </form>
 
-        {lastUndo ? (
-          <div
-            className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs"
-            style={{
-              background: 'var(--fb-secondary-container)',
-              color: 'var(--fb-on-secondary-container)',
-              borderRadius: 'var(--fb-radius-input)',
-            }}
-          >
-            <span>{lastUndo.label}</span>
-            <div className="flex items-center gap-1.5">
-              <Button variant="tonal" size="sm" className="h-6 px-2 text-[11px]" onClick={() => void runUndo()}>
-                <RotateCcw size={11} />
-                {t('common.undo')}
-              </Button>
-              <Button variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={clearUndo}>
-                {t('common.dismiss')}
-              </Button>
-            </div>
-          </div>
-        ) : null}
-
-        {mode === 'day' ? (
-          <div className="flex flex-col gap-4">
-            {overdue.length > 0 ? (
-              <section className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <h2 className="m-0 text-xs font-semibold" style={{ color: 'var(--fb-error)' }}>
-                    {t('home.overdue')}
-                  </h2>
-                  <Badge variant="danger" className="tabular-nums">{overdue.length}</Badge>
-                </div>
-                {overdue.map(renderTaskRow)}
-              </section>
+            {mode !== 'focus' ? (
+              <HomeOverdueBanner
+                overdueTasks={buckets.overdue}
+                affectedProjects={buckets.affectedOverdueProjects}
+                projectMap={projectMap}
+                labelMap={labelMap}
+                today={today}
+                activeFocusTaskId={activeFocusTaskId}
+                activeFocusRunning={activeFocusRunning}
+                onTriageDailyReview={() => openOverlay({ kind: 'daily-review' })}
+                onMoveAllToToday={handleMoveAllOverdueToToday}
+                onComplete={handleCompleteTask}
+                onOpen={handleOpenTask}
+                onFocus={handleFocusTask}
+                onMoveTomorrow={handleMoveTomorrow}
+                onChangePriority={handleChangePriority}
+                onRename={handleRenameTask}
+                onBeginRename={handleBeginRename}
+                onEndRename={handleEndRename}
+              />
             ) : null}
 
-            <section className="flex flex-col gap-2">
-              <div className="flex items-center gap-2">
-                <h2 className="m-0 text-xs font-semibold">{t('home.dueToday')}</h2>
-                <Badge variant="accent" className="tabular-nums">{dueToday.length}</Badge>
-              </div>
-              {dueToday.length === 0 ? (
-                <p className="m-0 text-xs" style={{ color: 'var(--fb-on-surface-variant)' }}>
-                  {t('home.nothing')}
-                </p>
-              ) : (
-                dueToday.map(renderTaskRow)
-              )}
-            </section>
+            {mode !== 'cards' ? (
+              <HomeTopFocus
+                tasks={buckets.topFocus}
+                projectMap={projectMap}
+                today={today}
+                pinnedIds={pinnedIds}
+                taskSecondsMap={taskSecondsMap}
+                onOpen={handleOpenTask}
+                onTogglePin={handleTogglePinFocus}
+              />
+            ) : null}
 
-            <section className="flex flex-col gap-2">
-              <div className="flex items-center gap-2">
-                <h2 className="m-0 text-xs font-semibold">{t('home.inProgress')}</h2>
-                <Badge variant="warning" className="tabular-nums">{inProgress.length}</Badge>
-              </div>
-              {inProgress.map(renderTaskRow)}
-            </section>
+            <HomeTaskList
+              mode={mode}
+              todaySection={buckets.todaySection}
+              upcomingSection={buckets.upcomingSection}
+              focusQueue={buckets.focusQueue}
+              weekGroups={buckets.weekGroups}
+              cardsTasks={cardsTasks}
+              projectMap={projectMap}
+              labelMap={labelMap}
+              today={today}
+              locale={locale}
+              activeFocusTaskId={activeFocusTaskId}
+              activeFocusRunning={activeFocusRunning}
+              onComplete={handleCompleteTask}
+              onOpen={handleOpenTask}
+              onFocus={handleFocusTask}
+              onMoveTomorrow={handleMoveTomorrow}
+              onChangePriority={handleChangePriority}
+              onRename={handleRenameTask}
+              onBeginRename={handleBeginRename}
+              onEndRename={handleEndRename}
+            />
           </div>
-        ) : mode === 'week' ? (
-          <div className="flex flex-col gap-2">
-            <h2 className="m-0 text-xs font-semibold">{t('home.dueThisWeek')}</h2>
-            {dueWeek.length === 0 ? (
-              <p className="m-0 text-xs" style={{ color: 'var(--fb-on-surface-variant)' }}>
-                {t('home.nothing')}
-              </p>
-            ) : (
-              dueWeek.map(renderTaskRow)
-            )}
+
+          {/* Right Column: Living Context Rail (35%) */}
+          <div className="flex min-w-0 flex-col gap-3">
+            <HomePomodoroCard
+              allTasks={allTasks}
+              projectMap={projectMap}
+              suggestedTaskId={buckets.topFocus[0]?.id ?? null}
+              onOpenTask={handleOpenTask}
+            />
+
+            <HomeMiniTimeline
+              today={today}
+              allTasks={allTasks}
+              todayCandidates={
+                buckets.topFocus.length > 0
+                  ? [...buckets.topFocus, ...buckets.todaySection]
+                  : buckets.todaySection
+              }
+              projectMap={projectMap}
+              onOpenTask={handleOpenTask}
+            />
+
+            <HomePulseCard
+              today={today}
+              projects={projects}
+              allTasks={allTasks}
+              timeEntries={timeEntries}
+              todayDueCount={buckets.dueToday.length}
+            />
           </div>
-        ) : mode === 'focus' ? (
-          <div className="flex flex-col gap-2">
-            {focusList.length === 0 ? (
-              <p className="m-0 text-xs" style={{ color: 'var(--fb-on-surface-variant)' }}>
-                {t('home.nothing')}
-              </p>
-            ) : (
-              focusList.map(renderTaskRow)
-            )}
-          </div>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Card>
-              <CardHeader className="mb-0">
-                <CardDescription>{t('home.overdue')}</CardDescription>
-                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>
-                  <RollingNumber value={overdue.length} />
-                </p>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader className="mb-0">
-                <CardDescription>{t('home.dueToday')}</CardDescription>
-                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>
-                  <RollingNumber value={dueToday.length} />
-                </p>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader className="mb-0">
-                <CardDescription>{t('home.dueThisWeek')}</CardDescription>
-                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>
-                  <RollingNumber value={dueWeek.length} />
-                </p>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader className="mb-0">
-                <CardDescription>{t('home.inProgress')}</CardDescription>
-                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>
-                  <RollingNumber value={inProgress.length} />
-                </p>
-              </CardHeader>
-            </Card>
-          </div>
-        )}
+        </div>
       </div>
     </div>
   );

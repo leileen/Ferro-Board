@@ -779,3 +779,147 @@ select option {
   stroke-dashoffset: 1;
   animation: fb-line-draw-in 220ms var(--fb-ease-effects) forwards;
 }
+
+/* ── v0.1.8: Home Bento Command Center ─────────────────────────────────────── */
+
+.fb-home-container {
+  container-type: inline-size;
+  container-name: home-bento;
+}
+
+.fb-bento-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
+  gap: 20px;
+  align-items: start;
+  max-width: 1380px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+@container home-bento (max-width: 1039px) {
+  .fb-bento-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.fb-top-focus-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@container home-bento (max-width: 679px) {
+  .fb-top-focus-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.bento-card {
+  position: relative;
+  background: var(--fb-bento-card-bg, var(--fb-card-bg));
+  border: 1px solid var(--fb-bento-card-border, var(--fb-card-border));
+  border-radius: var(--fb-bento-radius, var(--fb-radius-card));
+  box-shadow: var(--fb-bento-shadow, var(--fb-shadow-card));
+  -webkit-backdrop-filter: var(--fb-bento-blur, none);
+  backdrop-filter: var(--fb-bento-blur, none);
+  transition:
+    background-color var(--fb-duration-fast) var(--fb-ease-effects),
+    border-color var(--fb-duration-fast) var(--fb-ease-effects),
+    box-shadow var(--fb-duration-normal) var(--fb-ease-effects);
+}
+
+.bento-grouped-list {
+  overflow: hidden;
+  padding: 0;
+}
+
+.bento-task-row {
+  position: relative;
+  background: transparent;
+  border: 0;
+  transition: background-color 140ms var(--fb-ease-effects);
+}
+
+.bento-task-row + .bento-task-row {
+  border-top: 1px solid var(--fb-bento-hairline, var(--fb-divider-color));
+}
+
+.bento-task-row:hover,
+.bento-task-row:focus-within {
+  background: var(--fb-state-hover);
+}
+
+.bento-row-actions {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms var(--fb-ease-effects);
+}
+
+.bento-task-row:hover .bento-row-actions,
+.bento-task-row:focus-within .bento-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.bento-task-row:hover .bento-row-meta,
+.bento-task-row:focus-within .bento-row-meta {
+  opacity: 0;
+}
+
+.bento-row-meta {
+  transition: opacity 140ms var(--fb-ease-effects);
+}
+
+.bento-overdue-banner {
+  position: relative;
+  background: var(--fb-overdue-bg, var(--fb-error-container));
+  border: 1px solid var(--fb-overdue-border, transparent);
+  border-radius: var(--fb-bento-radius, var(--fb-radius-card));
+  box-shadow: var(--fb-bento-shadow, var(--fb-shadow-card));
+  -webkit-backdrop-filter: var(--fb-bento-blur, none);
+  backdrop-filter: var(--fb-bento-blur, none);
+  overflow: hidden;
+  transition:
+    background-color var(--fb-duration-fast) var(--fb-ease-effects),
+    border-color var(--fb-duration-fast) var(--fb-ease-effects);
+}
+
+.bento-sparkline-track {
+  position: relative;
+  width: 100%;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--fb-state-hover);
+}
+
+.bento-sparkline-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: bottom;
+  transition: transform 320ms var(--fb-ease-effects);
+  will-change: transform;
+}
+
+.bento-quick-add-details {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 200ms var(--fb-ease-effects),
+    opacity 180ms var(--fb-ease-effects);
+}
+
+.bento-quick-add-details[data-expanded="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.bento-quick-add-details > div {
+  overflow: hidden;
+}

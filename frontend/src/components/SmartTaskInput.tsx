@@ -14,6 +14,8 @@ interface SmartTaskInputProps {
   onChange: (value: string) => void;
   onParsedChange?: (parsed: SmartTaskParseResult) => void;
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
+  onFocus?: (event: React.FocusEvent<HTMLInputElement>) => void;
+  onBlur?: (event: React.FocusEvent<HTMLInputElement>) => void;
   placeholder?: string;
   autoFocus?: boolean;
   inputRef?: React.RefObject<HTMLInputElement | null>;
@@ -33,6 +35,8 @@ export function SmartTaskInput({
   onChange,
   onParsedChange,
   onKeyDown,
+  onFocus,
+  onBlur,
   placeholder,
   autoFocus,
   inputRef,
@@ -112,6 +116,8 @@ export function SmartTaskInput({
           if (e.nativeEvent.isComposing || composingRef.current) return;
           onKeyDown?.(e);
         }}
+        onFocus={onFocus}
+        onBlur={onBlur}
         placeholder={placeholder}
         aria-label={ariaLabel}
         className={className}

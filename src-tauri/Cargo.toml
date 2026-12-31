@@ -1,6 +1,6 @@
 [package]
 name = "ferro-board"
-version = "0.1.7"
+version = "0.1.8"
 description = "Ferro Board — Local-first Kanban workspace with Dual Design System"
 edition = "2024"
 license = "MIT"
