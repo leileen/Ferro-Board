@@ -1,21 +1,59 @@
 <p align="center">
-  <img src="docs/logo.png" width="84" height="84" alt="Ferro Board Logo" />
+  <img src="docs/logo.png" width="88" height="88" alt="Ferro Board Logo" />
 </p>
 
 <h1 align="center">Ferro Board</h1>
 
-A fast, **local-first Kanban & Task Manager** built with **Rust**, **Tauri v2**, and **React 19** — inheriting the battle-tested `openboard-core` engine with a unified Dual Design System (**Material 3 Expressive** & **Liquid Glass**).
+<p align="center">
+  A fast, <strong>local-first Kanban &amp; Task Manager</strong> built with <strong>Rust</strong>, <strong>Tauri v2</strong>, and <strong>React 19</strong> — featuring a unified Dual Design System (<strong>Material 3 Expressive</strong> &amp; <strong>Liquid Glass</strong>), built-in <strong>MCP Hub</strong>, and offline <strong>Local AI Helper</strong>.
+</p>
 
-[![Rust](https://img.shields.io/badge/Rust-1.91%2B-000000?logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![Tauri v2](https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white)](https://v2.tauri.app/)
-[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=0A0A0A)](https://react.dev/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+<p align="center">
+  Trình quản lý công việc <strong>Kanban local-first</strong> tốc độ cao, xây dựng trên <strong>Rust</strong>, <strong>Tauri v2</strong> và <strong>React 19</strong> — hỗ trợ 2 hệ thống giao diện (<strong>Material 3 Expressive</strong> &amp; <strong>Liquid Glass</strong>), <strong>MCP Hub</strong> và <strong>Local AI Helper</strong> ngoại tuyến 100%.
+</p>
+
+<p align="center">
+  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.4-5856D6?logo=github&logoColor=white" alt="Latest Release v0.1.4" /></a>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.91%2B-000000?logo=rust&logoColor=white" alt="Rust 1.91+" /></a>
+  <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white" alt="Tauri v2" /></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=0A0A0A" alt="React 19" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="MIT License" /></a>
+</p>
+
+<p align="center">
+  <a href="#download-latest--tải-bản-mới-nhất-v014"><strong>⬇ Download v0.1.4</strong></a> ·
+  <a href="#visual-showcase--hình-ảnh-giao-diện"><strong>Screenshots</strong></a> ·
+  <a href="#english"><strong>English</strong></a> ·
+  <a href="#tiếng-việt"><strong>Tiếng Việt</strong></a> ·
+  <a href="https://github.com/leileen/Ferro-Board/releases"><strong>All Releases</strong></a>
+</p>
 
 ---
 
-## Visual Showcase
+## Download Latest / Tải bản mới nhất (`v0.1.4`)
 
-Switch instantaneously between **Material 3 Expressive** (borderless tonal surfaces, bold rounded geometry) and **Liquid Glass** (ambient mesh backdrop, translucent floating glass islands, specular rims) in both Light and Dark modes.
+> **Latest Release:** [`v0.1.4`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.4) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime
+
+| File | Size | Description / Mô tả | Direct Link |
+| :--- | ---: | :--- | :---: |
+| **`Ferro-Board_0.1.4_x64-setup.exe`** | 4.61 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.4/Ferro-Board_0.1.4_x64-setup.exe) |
+| **`Ferro-Board_0.1.4_x64_en-US.msi`** | 6.18 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.4/Ferro-Board_0.1.4_x64_en-US.msi) |
+| **`ferroboard_0.1.4_x64.exe`** | 3.80 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.4/ferroboard_0.1.4_x64.exe) |
+| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.4/SHA256SUMS.txt) |
+
+**Release History / Lịch sử phiên bản:**
+[`v0.1.4` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.4) ·
+[`v0.1.3`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.3) ·
+[`v0.1.2`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.2) ·
+[`v0.1.1`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.1) ·
+[`v0.1.0`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.0)
+
+---
+
+## Visual Showcase / Hình ảnh giao diện
+
+Switch instantaneously between **Material 3 Expressive** (borderless tonal surfaces, bold rounded geometry) and **Liquid Glass** (ambient mesh backdrop, translucent floating glass islands, specular rims) in both Light and Dark modes.  
+Chuyển đổi tức thì giữa **Material 3 Expressive** và **Liquid Glass** ở cả chế độ **Sáng** và **Tối**.
 
 | Material 3 Expressive — Light | Material 3 Expressive — Dark |
 | :---: | :---: |
@@ -25,133 +63,176 @@ Switch instantaneously between **Material 3 Expressive** (borderless tonal surfa
 | :---: | :---: |
 | ![Liquid Glass Light](docs/screenshots/liquid-glass-light.png) | ![Liquid Glass Dark](docs/screenshots/liquid-glass-dark.png) |
 
-### Guided Onboarding & Deep Personalization
-
-| Interactive Onboarding | Wallpaper, Blur & Glass Intensity |
+| Interactive Onboarding / Hướng dẫn khởi tạo | Wallpaper, Blur & Glass Intensity / Hình nền & Kính mờ |
 | :---: | :---: |
 | ![Onboarding Design System Picker](docs/screenshots/onboarding-design-system.png) | ![Settings Personalization](docs/screenshots/settings-personalization.png) |
 
 ---
 
-## Key Features
+## English
 
-- **Dual Design System**
+### Key Features
+
+- **Dual Design System & Deep Personalization**
   - Instant live toggle between **Material 3 Expressive** and **Liquid Glass** (`Light`, `Dark`, or `System`).
   - Dynamic **Accent Color** presets & custom hex with automated **WCAG AA** contrast guarantees, plus per-project **SpaceTheme** palettes.
-  - **6 offline SVG wallpapers** + custom local image import (copied safely into app storage, up to 25 MB) with real-time **Blur**, **Dim / Scrim**, and **Opacity** sliders.
+  - **6 offline SVG wallpapers** + custom local image import (up to 25 MB) with real-time **Blur**, **Dim / Scrim**, and **Opacity** sliders.
   - Optical **Liquid Glass Intensity** presets (`Clear`, `Standard`, `Tinted`) with live blur, surface translucency, and specular rim controls.
 
-- **Complete Task Management**
-  - Multiple workspace views: **Home** (personalized daily focus), **Overview** (cross-project progress), **Board** (**Kanban**, **Swimlanes**, and **List** views), and **Cycles** (time-boxed sprints).
-  - Rich Task Detail Panel: **Subtasks**, **Time Tracking** (live timer + manual duration logs), **Attachments** (drag-and-drop up to 100 MB), **Task Links & Dependencies**, **Change History** with restore, and **Git Commit Resolution**.
-  - Smooth drag-and-drop across lanes and swimlanes powered by `@dnd-kit`.
-  - Fast **Command Palette** (`Ctrl+K` / `Cmd+K`) to search items, jump between views/projects, and run actions.
+- **Complete Task Management & Power User Speed**
+  - Multiple workspace views: **Home**, **Overview**, **Board** (**Kanban**, **Swimlanes**, **List**), **Calendar** (Month/Week + Cycle strips + drag-and-drop rescheduling), **Insights**, and **Cycles**.
+  - **Rich Task Detail Panel:** Subtasks, Time Tracking (live timer + manual logs), Attachments (drag-and-drop up to 100 MB), Task Links & Dependencies, Change History with restore, and Git Commit Resolution.
+  - **Pomodoro / Focus Mode (`F`):** Distraction-free timer overlay (`25/5`, `50/10`, Custom), subtasks checklist, offline Web Audio chime, and automatic time logging.
+  - **Multi-Select Bulk Action Bar** (`Ctrl/Cmd+Click`, `Shift+Click`) and **Keyboard-First Navigation** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
+  - **Global Quick Capture (`Ctrl+Shift+Space`)**, **System Tray** background mode, and **Desktop Notifications** (due dates & long-running timers).
 
-- **IME-Friendly Markdown Live Preview**
-  - Built on **CodeMirror 6** with live preview and raw Markdown toggle.
-  - Tested for reliable IME composition (including **Vietnamese** Telex/VNI and CJK input).
+- **Task Dependencies, Templates & Recurring Tasks (`v0.1.4`)**
+  - **Dependencies (`Blocks` / `Blocked by` / `Relates to`):** Rust **DFS cycle detection** prevents self-links and circular chains, renders `Blocked` badges on Kanban cards, and shows non-blocking warning toasts when dragging blocked tasks to `In Progress`.
+  - **Task Templates (`templates.json`):** 3 built-in bilingual templates (*Bug Report*, *Feature Spec*, *Content Plan*), CRUD management, *Save as Template* from any task, Create Task dropdown, and inline Quick Capture popover.
+  - **Recurring Tasks (`recurrence.json`):** Daily / Weekly / Monthly schedules with idempotent `spawned_from_task_id` deduplication, safe month-end clamping (`29/30/31` & leap years), Undo toast on spawn, and Repeat (`↻`) icons on cards & calendar pills.
 
-- **Local-First & AI-Ready**
-  - Stored locally in **SQLite WAL** with zero cloud lock-in and automatic daily **JSON v17** backups (retaining the latest 14 snapshots).
-  - **Live Reload** watches `PRAGMA data_version` and uses a `ReloadGuard` mutation lock so background CLI or AI agent updates refresh the UI without interrupting drags or edits.
-  - Ships with the **`ferroboard` CLI** and built-in **MCP Server** (`ferroboard mcp`) so AI agents (Claude, Cursor, Windsurf, VS Code) and scripts can inspect and update boards directly.
-  - **MCP Hub & Agent Activity Feed (v0.1.4):** 1-Click MCP config generator & safe `.bak` merge installer (merging only `ferro-board` with properly escaped Windows paths + Copy JSON), topbar active claim badge, and live Agent Activity drawer with **Release Claim** & 1-click **Undo**.
-  - **Local AI Helper (v0.1.4):** 100% private & offline Ollama / LM Studio integration via Rust `reqwest` backend (zero WebView2 CORS issues, explicit timeout, graceful offline handling) supporting **AI Task Breakdown** and **AI Weekly / Cycle Reports**.
-  - Import/export **OpenBoard JSON v17**, **Folder Bundles** (`data.json` + `attachments/` with pre-import auto-backup & path traversal protection), plus **Jira / Linear CSV** and **GitHub JSON** importers.
-  - **Task Dependencies (v0.1.4):** `Blocks`, `Blocked by`, and `Relates to` links with Rust DFS cycle detection, `Blocked` card badges, and non-blocking drag-to-In-Progress warning toasts.
-  - **Task Templates & Recurring Tasks (v0.1.4):** Stored outside the 20 core SQLite tables (`templates.json` / `recurrence.json`) to preserve 100% v17 compatibility, with idempotent `spawned_from_task_id` deduplication and safe month-end clamping (29/30/31).
-  - **Insights & Analytics Dashboard (v0.1.4):** Lazy-loaded pure SVG dashboard featuring KPI summary cards, Cycle Burndown, Time Distribution (by Project & Label), and 6-month Activity Heatmap — all aggregated in Rust using your local timezone.
-  - **Connectors** runtime with OS keychain-backed secret storage (`keyring`).
+- **MCP Hub, Agent Activity & Local AI Helper (`v0.1.4`)**
+  - **1-Click MCP Config** (`Settings → CLI & MCP`) for **Cursor**, **Claude Desktop**, **Windsurf**, and **VS Code** — creates a `.bak` backup before overwriting, merges only `ferro-board`, rejects malformed JSON, escapes Windows paths via `serde_json`, injects `FERROBOARD_STORE`, and includes **Copy JSON**.
+  - **Agent Activity Feed:** Topbar bot icon with active-claim badge, slide-over drawer showing active AI claims (**Release Claim**) and external CLI/MCP mutations with 1-click **Undo (`restore_change`)**.
+  - **Local AI Helper** (`Settings → Local AI`) powered by Rust `reqwest` for **Ollama** & **LM Studio** — 100% private/offline, avoids WebView2 CORS issues, explicit timeout, graceful offline errors, **AI Task Breakdown**, and **AI Weekly / Cycle Markdown Reports**.
 
-- **Onboarding, Quick Guide & Localization**
-  - 4-step **Onboarding** wizard followed by a 5-step interactive **Quick Guide** (re-openable anytime from **Settings → General** or `Ctrl+K`).
-  - Full **English / Vietnamese** (`en` / `vi`) bilingual UI with verified key parity.
-  - Optional **Launch at Startup** on Windows desktop builds.
+- **Insights & Analytics Dashboard (`v0.1.4`)**
+  - **Lazy-loaded pure SVG** dashboard (`InsightsView` chunk: `14.37 kB` / `4.11 kB` gzip) with zero heavy chart libraries.
+  - Aggregated directly in Rust/SQLite using **UTC → Local Timezone** conversion: **4 KPI Summary Cards**, **Cycle Burndown** (ideal vs actual, exact integer Y-axis ticks), **Time Distribution** (by Project & Label), and **6-Month Activity Heatmap**.
 
----
+- **Local-First Storage, Folder Bundle & Migration**
+  - Stored locally in **SQLite WAL** (`%APPDATA%\FerroBoard\FerroBoard.sqlite`) — 100% compatible with `OpenBoard.sqlite` **JSON v17** (20 original core tables untouched).
+  - Automatic daily **JSON v17** backups (latest 14 kept) + **Live Reload** (`PRAGMA data_version` + `ReloadGuard`).
+  - **Safe Folder Bundle Export/Import** (`data.json` + `attachments/`) with manifest validation, path traversal protection (`..`, symlinks), and **automatic pre-import backup**.
+  - 3-step offline **Import Wizard** for **Jira CSV**, **Linear CSV**, and **GitHub Issues JSON**.
+  - **IME-Safe Markdown Live Preview** (CodeMirror 6 with dynamic lazy-loaded language grammars; reliable Vietnamese Telex/VNI & CJK input).
+  - **Connectors** runtime with OS keychain secret storage (`keyring`), **4-step Onboarding**, **5-step Quick Guide**, **In-App Auto-Updater**, and full **EN / VI** localization.
 
-## Architecture
-
-Ferro Board uses a clean 3-tier architecture where a single Rust core powers both the desktop app and the CLI / MCP Server:
+### Architecture
 
 ```text
 ┌────────────────────────────────────────────────────────────────┐
 │  frontend/  (React 19 · TypeScript · Tailwind v4 · Zustand)    │
 │  Dual Design System · CodeMirror 6 · @dnd-kit · i18n (EN / VI) │
+│  Lazy InsightsView (Pure SVG) · MCP Hub · Templates & Toast    │
 └──────────────────────────────┬─────────────────────────────────┘
                                │  Tauri v2 IPC + db:changed events
 ┌──────────────────────────────▼─────────────────────────────────┐
 │  src-tauri/  (Tauri v2 Shell)                                  │
-│  Window vibrancy · Settings JSON · Daily backups · DB watcher  │
-│  Autostart (Windows) · File dialogs · Command handlers         │
+│  Window vibrancy · Settings / Templates / Recurrence JSON      │
+│  Rust reqwest Local AI · MCP .bak merger · Safe Folder Bundle  │
+│  Tray · Quick Capture · Notifications · Backups · Updater      │
 └──────────────────────────────┬─────────────────────────────────┘
                                │  Rust crate dependency
 ┌──────────────────────────────▼─────────────────────────────────┐
 │  crates/ferro-core/  (Headless Rust Core + CLI + MCP Server)   │
-│  SQLite WAL · Domain model · History · HLC/LWW · Connectors    │
-│  ferroboard / openboard binaries · JSON v17 import/export      │
+│  SQLite WAL (20 core tables untouched) · History · HLC/LWW     │
+│  ferroboard / ferroboard-thin binaries · JSON v17 & Connectors │
 └────────────────────────────────────────────────────────────────┘
 ```
 
----
+### Getting Started
 
-## Getting Started
-
-### Prerequisites
-
+#### Prerequisites
 - **Rust** `1.91+` ([rustup.rs](https://rustup.rs/))
 - **Node.js** `20+` and `npm`
-- **Tauri v2 platform prerequisites:**
-  - **Windows:** Microsoft Edge **WebView2** Runtime (pre-installed on Windows 10/11) and Visual Studio C++ Build Tools.
-  - **macOS / Linux:** Standard [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/).
+- **Windows:** Microsoft Edge **WebView2** Runtime (pre-installed on Windows 10/11) and Visual Studio C++ Build Tools (or standard [Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) on macOS/Linux).
 
-### Development
+#### Development, Testing & Production Build
 
 ```bash
 # 1. Install frontend dependencies
 npm --prefix frontend install
 
-# 2. Launch the Tauri desktop app in dev mode (with hot reload)
+# 2. Launch Tauri desktop app in dev mode (with hot reload)
 npx @tauri-apps/cli@2 dev
-```
 
-### Testing & Type Checking
-
-```bash
-# Run all Rust tests (ferro-core, ferro-board, openboard_thin)
+# 3. Run all Rust tests & frontend checks
 cargo test --workspace
-
-# Type-check frontend TypeScript
 npm --prefix frontend run typecheck
-
-# Run frontend unit tests (Vitest)
 npm --prefix frontend run test
-```
-
-### Production Build
-
-```bash
-# Build frontend bundle only
 npm --prefix frontend run build
 
-# Build the desktop application (add --no-bundle to skip installers)
-npx @tauri-apps/cli@2 build
-
-# Run the standalone CLI / MCP Server
-cargo run -p ferro-core --bin ferroboard -- --help
+# 4. Build standalone CLI / MCP binary
+cargo build --release -p ferro-core --bin ferroboard
 cargo run -p ferro-core --bin ferroboard -- mcp
+
+# 5. Build desktop installers (.msi / -setup.exe)
+npx @tauri-apps/cli@2 build
 ```
 
-### Signed Releases & Auto-Updater
+> **Signed Releases & Auto-Updater:** See [docs/RELEASE.md](docs/RELEASE.md) for the 3-step Ed25519 signing setup (`tauri signer generate` & `TAURI_SIGNING_PRIVATE_KEY`).
 
-Ferro Board `v0.1.3` includes **Calendar View**, **Pomodoro / Focus Mode** (offline Web Audio chime + automatic time tracking), **Jira / Linear / GitHub Import Wizard**, **Multi-Select Bulk Action Bar & Keyboard-First Navigation**, and **In-App Auto-Updater** (`tauri-plugin-updater`).
+### Credits & License
 
-See [docs/RELEASE.md](docs/RELEASE.md) for the 3-step signing setup with `tauri signer generate` and `TAURI_SIGNING_PRIVATE_KEY`.
+Ferro Board builds its Rust domain core (`crates/ferro-core`) upon **[OpenBoard](https://github.com/igorsyrbu/openboard)** (`igorsyrbu/openboard`), originally released under the MIT License. All original copyright notices are preserved. Licensed under the [MIT License](LICENSE).
 
 ---
 
-## Credits & License
+## Tiếng Việt
 
-Ferro Board builds its Rust domain core (`crates/ferro-core`) upon **[OpenBoard](https://github.com/igorsyrbu/openboard)** (`igorsyrbu/openboard`), originally released under the MIT License. All original copyright notices are preserved.
+### Tính năng nổi bật
 
-Licensed under the [MIT License](LICENSE).
+- **Hệ thống giao diện kép & Cá nhân hóa sâu**
+  - Chuyển đổi tức thì giữa **Material 3 Expressive** và **Liquid Glass** ở chế độ **Sáng**, **Tối**, hoặc **Theo hệ thống**.
+  - Bộ preset **Màu nhấn (Accent Color)** & mã hex tùy chỉnh đảm bảo độ tương phản **WCAG AA**, kèm bảng màu **SpaceTheme** riêng cho từng dự án.
+  - **6 hình nền SVG ngoại tuyến** + nhập ảnh từ máy (tối đa 25 MB) với thanh trượt **Làm mờ (Blur)**, **Lớp phủ tối (Dim)** và **Độ mờ (Opacity)** thời gian thực.
+  - Preset **Cường độ kính mờ** (`Clear`, `Standard`, `Tinted`) tùy chỉnh độ mờ quang học, độ trong suốt và viền phản sáng trực tiếp.
+
+- **Quản lý công việc toàn diện & Tốc độ Power User**
+  - Đầy đủ chế độ xem: **Trang chủ (Home)**, **Tổng quan (Overview)**, **Bảng (Board)** (**Kanban**, **Swimlanes**, **List**), **Lịch (Calendar)** (Tháng/Tuần + thanh Chu kỳ + kéo thả đổi hạn), **Thống kê (Insights)** và **Chu kỳ (Cycles)**.
+  - **Bảng chi tiết công việc:** Subtasks, Bấm giờ (Timer trực tiếp + nhập tay), File đính kèm (kéo thả tới 100 MB), Liên kết phụ thuộc, Lịch sử thay đổi có hoàn tác, và Liên kết Git Commit.
+  - **Chế độ Tập trung / Pomodoro (`F`):** Hẹn giờ toàn màn hình (`25/5`, `50/10`, tùy chỉnh), checklist subtask, chuông Web Audio ngoại tuyến 100%, và tự động ghi thời gian.
+  - **Chọn nhiều & Thanh thao tác hàng loạt** (`Ctrl/Cmd+Click`, `Shift+Click`) cùng **Điều hướng bàn phím** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
+  - **Thêm nhanh toàn cục (`Ctrl+Shift+Space`)**, **Khay hệ thống (System Tray)**, và **Thông báo Desktop** (nhắc hạn & nhắc timer chạy lâu).
+
+- **Phụ thuộc công việc, Mẫu việc & Lặp lại (`v0.1.4`)**
+  - **Phụ thuộc (`Chặn` / `Bị chặn bởi` / `Liên quan`):** Thuật toán **DFS phát hiện chu trình** ở Rust chặn tự liên kết và vòng lặp phụ thuộc, hiển thị badge đỏ **`Bị chặn`** trên thẻ Kanban và hiện Toast cảnh báo nhẹ khi kéo thẻ bị chặn sang `In Progress`.
+  - **Mẫu công việc (`templates.json`):** Có sẵn 3 mẫu song ngữ (*Báo cáo lỗi*, *Đặc tả tính năng*, *Kế hoạch nội dung*), CRUD đầy đủ, nút **Lưu làm mẫu** từ thẻ hiện có, dropdown trong hộp thoại **Công việc mới** và popover trong **Quick Capture**.
+  - **Công việc lặp lại (`recurrence.json`):** Hỗ trợ Hàng ngày / Hàng tuần / Hàng tháng, lưu dấu `spawned_from_task_id` chống đẻ trùng khi tick Done/Undo nhiều lần, tự kẹp ngày cuối tháng an toàn (`29/30/31` & năm nhuận), Toast kèm nút **Hoàn tác**, và icon lặp lại (`↻`) trên thẻ & Lịch.
+
+- **MCP Hub, Theo dõi AI Agent & Local AI Helper (`v0.1.4`)**
+  - **Cài đặt MCP 1-Click** (`Cài đặt → CLI & MCP`) cho **Cursor**, **Claude Desktop**, **Windsurf**, **VS Code** — luôn tạo bản sao lưu `.bak` trước khi ghi, chỉ gộp key `ferro-board`, từ chối ghi đè JSON lỗi, escape đúng đường dẫn Windows qua `serde_json`, gắn `FERROBOARD_STORE` và có nút **Copy JSON**.
+  - **Trạm theo dõi AI Agent:** Biểu tượng bot trên Topbar kèm badge số claim đang giữ, drawer hiển thị claim hiện tại (**Giải phóng Claim**) và dòng thời gian thay đổi từ CLI/MCP kèm nút **Hoàn tác (`restore_change`)**.
+  - **Local AI Helper** (`Cài đặt → Local AI`) gọi HTTP qua backend Rust `reqwest` cho **Ollama** & **LM Studio** — riêng tư/ngoại tuyến 100%, không bị lỗi CORS trên WebView2, có timeout rõ ràng, xử lý lỗi offline thân thiện, hỗ trợ **Chẻ nhỏ subtask bằng AI** và **Báo cáo tiến độ tuần / Cycle dạng Markdown**.
+
+- **Thống kê & Phân tích (`v0.1.4`)**
+  - Trang **Thống kê (`InsightsView`)** tải trễ bằng `React.lazy` + `Suspense` (**chunk riêng `14.37 kB` / gzip `4.11 kB`**), vẽ bằng **SVG thuần siêu nhẹ**, không cài thư viện chart nặng.
+  - Tổng hợp trực tiếp từ Rust/SQLite và quy đổi **UTC → múi giờ máy**: **4 thẻ KPI**, **Biểu đồ Burndown Cycle** (đường lý tưởng vs thực tế, mốc trục Y số nguyên), **Phân bổ thời gian** (theo dự án & nhãn), và **Biểu đồ nhiệt 6 tháng**.
+
+- **Local-First, Gói thư mục & Nhập dữ liệu**
+  - Lưu trữ cục bộ bằng **SQLite WAL** (`%APPDATA%\FerroBoard\FerroBoard.sqlite`) — bảo toàn 100% 20 bảng gốc và tương thích **JSON v17**.
+  - Tự động sao lưu **JSON v17** hằng ngày (giữ 14 bản mới nhất) và **Live Reload** (`PRAGMA data_version` + `ReloadGuard`).
+  - **Xuất / Nhập gói thư mục an toàn** (`data.json` + `attachments/`): kiểm tra manifest, chặn path traversal (`..`, symlink) và **tự động sao lưu trước khi nhập**.
+  - **Trình hướng dẫn nhập dữ liệu 3 bước** ngoại tuyến cho **Jira CSV**, **Linear CSV** và **GitHub Issues JSON**.
+  - **Trình soạn thảo Markdown an toàn IME** (CodeMirror 6 tải động ngôn ngữ tô màu code; hỗ trợ tốt gõ tiếng Việt Telex/VNI & CJK).
+  - **Trình kết nối (Connectors)** lưu bí mật bằng OS keychain (`keyring`), **Onboarding 4 bước**, **Hướng dẫn nhanh 5 bước**, **Tự động cập nhật (Auto-Updater)**, và song ngữ **Anh / Việt** đầy đủ.
+
+### Bắt đầu nhanh (Dành cho lập trình viên)
+
+```bash
+# 1. Cài dependencies cho frontend
+npm --prefix frontend install
+
+# 2. Chạy ứng dụng desktop ở chế độ dev (hot reload)
+npx @tauri-apps/cli@2 dev
+
+# 3. Chạy kiểm thử Rust & Frontend
+cargo test --workspace
+npm --prefix frontend run typecheck
+npm --prefix frontend run test
+npm --prefix frontend run build
+
+# 4. Build binary CLI / MCP độc lập
+cargo build --release -p ferro-core --bin ferroboard
+cargo run -p ferro-core --bin ferroboard -- mcp
+
+# 5. Đóng gói bộ cài Windows (.msi / -setup.exe)
+npx @tauri-apps/cli@2 build
+```
+
+> **Phát hành có chữ ký & Auto-Updater:** Xem hướng dẫn 3 bước tại [docs/RELEASE.md](docs/RELEASE.md).
+
+### Ghi công & Giấy phép
+
+Ferro Board xây dựng lõi Rust (`crates/ferro-core`) dựa trên **[OpenBoard](https://github.com/igorsyrbu/openboard)** (`igorsyrbu/openboard`, giấy phép MIT). Mọi thông báo bản quyền gốc đều được giữ nguyên. Phát hành theo [Giấy phép MIT](LICENSE).
