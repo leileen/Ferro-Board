@@ -39,6 +39,7 @@ import type {
   HealthStatus,
   ImportMode,
   ImportSummary,
+  InsightsBundle,
   ItemLink,
   Lane,
   LinkKind,
@@ -217,7 +218,7 @@ export async function sendDesktopNotification(
 export async function getUpdaterStatus(): Promise<UpdaterConfigStatus> {
   if (!isTauri()) {
     return {
-      currentVersion: '0.1.4',
+      currentVersion: '0.1.6',
       configured: false,
       endpoint:
         'https://github.com/leileen/Ferro-Board/releases/latest/download/latest.json',
@@ -898,19 +899,32 @@ export async function setCliPathInstalled(
 
 // ── Stage 1: MCP Hub, Agent Activity & Local AI ─────────────────────────────
 
-export async function getMcpEnvironment(): Promise<McpEnvironment> {
+export async function getMcpEnvironment(
+  customPaths?: Record<string, string>,
+): Promise<McpEnvironment> {
   if (!isTauri()) {
     return {
-      exePath: 'ferroboard',
+      exePath: 'ferroboard.exe',
       exeExists: false,
       dbPath: 'OpenBoard.sqlite',
       clients: [
         {
-          client: 'cursor',
-          displayName: 'Cursor',
-          configPath: '~/.cursor/mcp.json',
+          client: 'codex',
+          displayName: 'OpenAI Codex CLI',
+          configPath: customPaths?.codex || '~/.codex/config.toml',
           exists: false,
           configured: false,
+          format: 'toml',
+          supportsCustomPath: false,
+        },
+        {
+          client: 'antigravity',
+          displayName: 'Antigravity',
+          configPath: customPaths?.antigravity || '~/.gemini/antigravity/mcp_config.json',
+          exists: false,
+          configured: false,
+          format: 'json',
+          supportsCustomPath: true,
         },
         {
           client: 'claude',
@@ -918,6 +932,27 @@ export async function getMcpEnvironment(): Promise<McpEnvironment> {
           configPath: '%APPDATA%\\Claude\\claude_desktop_config.json',
           exists: false,
           configured: false,
+          format: 'json',
+          supportsCustomPath: false,
+        },
+        {
+          client: 'claude-code',
+          displayName: 'Claude Code CLI',
+          configPath: '~/.claude.json',
+          exists: false,
+          configured: false,
+          format: 'json',
+          supportsCustomPath: false,
+          cliCommand: 'claude mcp add ferro-board -- "ferroboard.exe" mcp',
+        },
+        {
+          client: 'cursor',
+          displayName: 'Cursor',
+          configPath: '~/.cursor/mcp.json',
+          exists: false,
+          configured: false,
+          format: 'json',
+          supportsCustomPath: false,
         },
         {
           client: 'windsurf',
@@ -925,6 +960,8 @@ export async function getMcpEnvironment(): Promise<McpEnvironment> {
           configPath: '~/.codeium/windsurf/mcp_config.json',
           exists: false,
           configured: false,
+          format: 'json',
+          supportsCustomPath: false,
         },
         {
           client: 'vscode',
@@ -932,23 +969,60 @@ export async function getMcpEnvironment(): Promise<McpEnvironment> {
           configPath: '%APPDATA%\\Code\\User\\mcp.json',
           exists: false,
           configured: false,
+          format: 'json',
+          supportsCustomPath: false,
+        },
+        {
+          client: 'cline',
+          displayName: 'Cline / Roo Code',
+          configPath:
+            customPaths?.cline ||
+            '%APPDATA%\\Code\\User\\globalStorage\\saoudrizwan.claude-dev\\settings\\cline_mcp_settings.json',
+          exists: false,
+          configured: false,
+          format: 'json',
+          supportsCustomPath: true,
+        },
+        {
+          client: 'zed',
+          displayName: 'Zed',
+          configPath: '%APPDATA%\\Zed\\settings.json',
+          exists: false,
+          configured: false,
+          format: 'json',
+          supportsCustomPath: false,
         },
       ],
     };
   }
-  return invoke<McpEnvironment>('get_mcp_environment');
+  return invoke<McpEnvironment>('get_mcp_environment', {
+    customPaths: customPaths ?? null,
+  });
 }
 
 export async function generateMcpConfig(
   client: McpClient,
+  customPath?: string | null,
 ): Promise<McpConfigPreview> {
-  return invoke<McpConfigPreview>('generate_mcp_config', { client });
+  return invoke<McpConfigPreview>('generate_mcp_config', {
+    client,
+    customPath: customPath ?? null,
+  });
 }
 
 export async function installMcpConfig(
   client: McpClient,
+  customPath?: string | null,
 ): Promise<McpInstallResult> {
-  return invoke<McpInstallResult>('install_mcp_config', { client });
+  return invoke<McpInstallResult>('install_mcp_config', {
+    client,
+    customPath: customPath ?? null,
+  });
+}
+
+export async function openMcpConfigFolder(path: string): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('open_mcp_config_folder', { path });
 }
 
 export async function listActiveAgentClaims(): Promise<ActiveAgentClaim[]> {
@@ -1171,6 +1245,42 @@ export async function getActivityHeatmap(params?: {
   return invoke<ActivityHeatmapReport>('get_activity_heatmap', {
     days: params?.days ?? 180,
     projectId: params?.projectId ?? null,
+    utcOffsetMinutes: params?.utcOffsetMinutes ?? getLocalUtcOffsetMinutes(),
+  });
+}
+
+export async function getInsightsBundle(params?: {
+  projectId?: string | null;
+  rangeDays?: 7 | 30 | 90;
+  heatmapDays?: 180 | 365;
+  cycleId?: string | null;
+  utcOffsetMinutes?: number;
+}): Promise<InsightsBundle> {
+  if (!isTauri()) {
+    return {
+      timeReport: {
+        rangeDays: params?.rangeDays ?? 30,
+        totalSeconds: 0,
+        pomodoroSessions: 0,
+        completedThisWeek: 0,
+        byProject: [],
+        byLabel: [],
+      },
+      heatmap: {
+        days: [],
+        currentStreak: 0,
+        longestStreak: 0,
+        totalCompleted: 0,
+        totalMinutes: 0,
+      },
+      burndown: null,
+    };
+  }
+  return invoke<InsightsBundle>('get_insights_bundle', {
+    projectId: params?.projectId ?? null,
+    rangeDays: params?.rangeDays ?? 30,
+    heatmapDays: params?.heatmapDays ?? 180,
+    cycleId: params?.cycleId ?? null,
     utcOffsetMinutes: params?.utcOffsetMinutes ?? getLocalUtcOffsetMinutes(),
   });
 }

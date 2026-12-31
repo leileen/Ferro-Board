@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Flame,
   LayoutTemplate,
@@ -61,6 +61,164 @@ function bezierPath(x1: number, y1: number, x2: number, y2: number): string {
   return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
 }
 
+interface GraphNodeCardProps {
+  node: GraphNode;
+  pos: NodePosition;
+  isCritical: boolean;
+  dimmed: boolean;
+  isGlass: boolean;
+  criticalStroke: string;
+  onPointerDown: (event: React.PointerEvent, nodeId: string) => void;
+  onOpen: (nodeId: string) => void;
+  onStartConnect: (event: React.PointerEvent, nodeId: string) => void;
+}
+
+const GraphNodeCard = memo(function GraphNodeCard({
+  node,
+  pos,
+  isCritical,
+  dimmed,
+  isGlass,
+  criticalStroke,
+  onPointerDown,
+  onOpen,
+  onStartConnect,
+}: GraphNodeCardProps) {
+  const t = useT();
+  return (
+    <div
+      data-graph-node="true"
+      data-graph-node-id={node.id}
+      role="button"
+      tabIndex={0}
+      aria-label={`${node.key}: ${node.title}`}
+      onPointerDown={(e) => onPointerDown(e, node.id)}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        onOpen(node.id);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen(node.id);
+        }
+      }}
+      className="fb-card fb-graph-node group absolute flex flex-col justify-between p-3 text-left transition-opacity"
+      style={{
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`,
+        width: `${GRAPH_NODE_WIDTH}px`,
+        height: `${GRAPH_NODE_HEIGHT}px`,
+        cursor: 'move',
+        opacity: dimmed ? 0.52 : 1,
+        borderColor: isCritical
+          ? criticalStroke
+          : node.isBlocked
+            ? '#f59e0b'
+            : 'var(--fb-card-border)',
+        borderWidth: isCritical ? '2px' : '1px',
+        boxShadow: isCritical
+          ? isGlass
+            ? `0 0 0 2px ${criticalStroke}55, 0 8px 24px ${criticalStroke}28`
+            : `0 0 0 3px ${criticalStroke}30, var(--fb-shadow-elevated)`
+          : 'var(--fb-shadow-card)',
+      }}
+    >
+      {/* Input port (left) */}
+      <span
+        aria-hidden="true"
+        className="absolute -left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2"
+        style={{
+          background: 'var(--fb-surface-container-lowest)',
+          borderColor: isCritical ? criticalStroke : 'var(--fb-outline)',
+        }}
+      />
+
+      {/* Top metadata row */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="h-2 w-2 rounded-full"
+            style={{ background: PRIORITY_COLOR[node.priority] }}
+          />
+          <span
+            className="tabular-nums text-[10px] font-semibold"
+            style={{ color: 'var(--fb-on-surface-variant)' }}
+          >
+            {node.key}
+          </span>
+        </span>
+        <div className="flex items-center gap-1">
+          {isCritical ? (
+            <Badge
+              variant="danger"
+              className="px-1.5 py-0 text-[9px] font-semibold"
+            >
+              <Flame size={9} />
+              CP
+            </Badge>
+          ) : node.isBlocked ? (
+            <Badge variant="warning" className="px-1.5 py-0 text-[9px]">
+              {t('board.blocked')}
+            </Badge>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Title */}
+      <div
+        className="line-clamp-2 text-xs font-semibold leading-snug"
+        style={{
+          color: 'var(--fb-on-surface)',
+          textDecoration: node.status === 'done' ? 'line-through' : 'none',
+        }}
+      >
+        {node.title}
+      </div>
+
+      {/* Footer status row */}
+      <div className="flex items-center justify-between gap-2 text-[10px]">
+        <span
+          className="flex items-center gap-1 font-medium"
+          style={{ color: 'var(--fb-on-surface-variant)' }}
+        >
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ background: STATUS_DOT[node.status] ?? '#8d92ac' }}
+          />
+          {t(`status.${node.status}` as const)}
+        </span>
+        {node.dueDate ? (
+          <span
+            className="tabular-nums"
+            style={{ color: 'var(--fb-on-surface-variant)' }}
+          >
+            {node.dueDate.slice(0, 10)}
+          </span>
+        ) : null}
+      </div>
+
+      {/* Output port (right) — drag to connect "Blocks" */}
+      <button
+        type="button"
+        data-graph-port="true"
+        onPointerDown={(e) => onStartConnect(e, node.id)}
+        aria-label={t('graph.dragToBlock', { key: node.key })}
+        title={t('graph.dragToBlock', { key: node.key })}
+        className="absolute -right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border-2 transition-transform hover:scale-125"
+        style={{
+          background: isCritical ? criticalStroke : 'var(--fb-primary)',
+          borderColor: 'var(--fb-surface-container-lowest)',
+        }}
+      />
+    </div>
+  );
+});
+
 interface GraphViewProps {
   project: Project;
 }
@@ -112,6 +270,10 @@ export function GraphView({ project }: GraphViewProps) {
     origX: number;
     origY: number;
   } | null>(null);
+  const moveRafRef = useRef<number | null>(null);
+  const pendingViewportRef = useRef<{ x: number; y: number; zoom: number } | null>(null);
+  const pendingNodePosRef = useRef<{ nodeId: string; x: number; y: number } | null>(null);
+  const pendingConnectRef = useRef<{ x: number; y: number } | null>(null);
 
   const scheduleSaveLayout = useCallback(
     (nextPositions: Record<string, NodePosition>) => {
@@ -132,6 +294,9 @@ export function GraphView({ project }: GraphViewProps) {
     return () => {
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
+      }
+      if (moveRafRef.current !== null) {
+        window.cancelAnimationFrame(moveRafRef.current);
       }
     };
   }, []);
@@ -255,32 +420,57 @@ export function GraphView({ project }: GraphViewProps) {
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
+  const flushPendingMoves = useCallback(() => {
+    moveRafRef.current = null;
+    if (pendingConnectRef.current) {
+      const c = pendingConnectRef.current;
+      pendingConnectRef.current = null;
+      setConnecting((prev) => (prev ? { ...prev, cursorX: c.x, cursorY: c.y } : null));
+    }
+    if (pendingNodePosRef.current) {
+      const n = pendingNodePosRef.current;
+      pendingNodePosRef.current = null;
+      setPositions((prev) => ({ ...prev, [n.nodeId]: { x: n.x, y: n.y } }));
+    }
+    if (pendingViewportRef.current) {
+      const v = pendingViewportRef.current;
+      pendingViewportRef.current = null;
+      setViewport(v);
+    }
+  }, []);
+
   const handleCanvasPointerMove = (event: React.PointerEvent) => {
     if (connecting) {
-      const c = toCanvasCoords(event.clientX, event.clientY);
-      setConnecting((prev) => (prev ? { ...prev, cursorX: c.x, cursorY: c.y } : null));
+      pendingConnectRef.current = toCanvasCoords(event.clientX, event.clientY);
+      if (moveRafRef.current === null) {
+        moveRafRef.current = window.requestAnimationFrame(flushPendingMoves);
+      }
       return;
     }
     if (nodeDragRef.current && nodeDragRef.current.pointerId === event.pointerId) {
       const drag = nodeDragRef.current;
       const dx = (event.clientX - drag.startX) / viewport.zoom;
       const dy = (event.clientY - drag.startY) / viewport.zoom;
-      setPositions((prev) => ({
-        ...prev,
-        [drag.nodeId]: {
-          x: Math.round(drag.origX + dx),
-          y: Math.round(drag.origY + dy),
-        },
-      }));
+      pendingNodePosRef.current = {
+        nodeId: drag.nodeId,
+        x: Math.round(drag.origX + dx),
+        y: Math.round(drag.origY + dy),
+      };
+      if (moveRafRef.current === null) {
+        moveRafRef.current = window.requestAnimationFrame(flushPendingMoves);
+      }
       return;
     }
     if (panDragRef.current && panDragRef.current.pointerId === event.pointerId) {
       const pan = panDragRef.current;
-      setViewport((prev) => ({
-        ...prev,
+      pendingViewportRef.current = {
+        zoom: viewport.zoom,
         x: pan.origX + (event.clientX - pan.startX),
         y: pan.origY + (event.clientY - pan.startY),
-      }));
+      };
+      if (moveRafRef.current === null) {
+        moveRafRef.current = window.requestAnimationFrame(flushPendingMoves);
+      }
     }
   };
 
@@ -326,7 +516,7 @@ export function GraphView({ project }: GraphViewProps) {
     }
   };
 
-  const handleNodePointerDown = (event: React.PointerEvent, nodeId: string) => {
+  const handleNodePointerDown = useCallback((event: React.PointerEvent, nodeId: string) => {
     if (event.button !== 0) return;
     if ((event.target as HTMLElement).closest('[data-graph-port="true"]')) return;
     event.stopPropagation();
@@ -341,9 +531,13 @@ export function GraphView({ project }: GraphViewProps) {
       origY: pos.y,
     };
     containerRef.current?.setPointerCapture(event.pointerId);
-  };
+  }, [positions]);
 
-  const handleStartConnect = (event: React.PointerEvent, sourceId: string) => {
+  const handleOpenNode = useCallback((nodeId: string) => {
+    openOverlay({ kind: 'task-sheet', taskId: nodeId });
+  }, [openOverlay]);
+
+  const handleStartConnect = useCallback((event: React.PointerEvent, sourceId: string) => {
     event.stopPropagation();
     event.preventDefault();
     const pos = positions[sourceId] ?? { x: 0, y: 0 };
@@ -353,7 +547,7 @@ export function GraphView({ project }: GraphViewProps) {
       cursorY: pos.y + GRAPH_NODE_HEIGHT / 2,
     });
     containerRef.current?.setPointerCapture(event.pointerId);
-  };
+  }, [positions]);
 
   const handleDeleteSelectedEdge = async () => {
     if (!selectedEdgeId) return;
@@ -570,13 +764,6 @@ export function GraphView({ project }: GraphViewProps) {
                   >
                     <path d="M 0 0 L 10 4 L 0 8 z" fill={criticalStroke} />
                   </marker>
-                  <filter id="fb-cp-glow" x="-30%" y="-30%" width="160%" height="160%">
-                    <feGaussianBlur stdDeviation="3.5" result="blur" />
-                    <feMerge>
-                      <feMergeNode in="blur" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
-                  </filter>
                 </defs>
 
                 {edges.map((edge) => {
@@ -610,6 +797,17 @@ export function GraphView({ project }: GraphViewProps) {
                         stroke="transparent"
                         strokeWidth={16}
                       />
+                      {/* GPU-cheap soft halo underlay instead of expensive feGaussianBlur */}
+                      {isCritical ? (
+                        <path
+                          d={d}
+                          fill="none"
+                          stroke={criticalStroke}
+                          strokeOpacity={isGlass ? 0.28 : 0.2}
+                          strokeWidth={8}
+                          strokeLinecap="round"
+                        />
+                      ) : null}
                       <path
                         d={d}
                         fill="none"
@@ -620,7 +818,7 @@ export function GraphView({ project }: GraphViewProps) {
                               ? 'var(--fb-primary)'
                               : defaultEdgeStroke
                         }
-                        strokeWidth={isCritical ? 3.5 : isSelected ? 3 : 2}
+                        strokeWidth={isCritical ? 3 : isSelected ? 3 : 2}
                         strokeDasharray={isRelates ? '6 5' : undefined}
                         opacity={dimmed ? 0.25 : 1}
                         markerEnd={
@@ -630,7 +828,6 @@ export function GraphView({ project }: GraphViewProps) {
                               ? 'url(#fb-arrow-critical)'
                               : 'url(#fb-arrow-default)'
                         }
-                        filter={isCritical && isGlass ? 'url(#fb-cp-glow)' : undefined}
                       />
                     </g>
                   );
@@ -658,145 +855,19 @@ export function GraphView({ project }: GraphViewProps) {
                 const pos = positions[node.id] ?? { x: 48, y: 48 };
                 const isCritical = criticalNodeSet.has(node.id);
                 const dimmed = highlightCritical && !isCritical && criticalPath.length > 0;
-
                 return (
-                  <div
+                  <GraphNodeCard
                     key={node.id}
-                    data-graph-node="true"
-                    data-graph-node-id={node.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${node.key}: ${node.title}`}
-                    onPointerDown={(e) => handleNodePointerDown(e, node.id)}
-                    onDoubleClick={(e) => {
-                      e.stopPropagation();
-                      openOverlay({ kind: 'task-sheet', taskId: node.id });
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        openOverlay({ kind: 'task-sheet', taskId: node.id });
-                      }
-                    }}
-                    className="fb-card group absolute flex flex-col justify-between p-3 text-left transition-opacity"
-                    style={{
-                      position: 'absolute',
-                      left: `${pos.x}px`,
-                      top: `${pos.y}px`,
-                      width: `${GRAPH_NODE_WIDTH}px`,
-                      height: `${GRAPH_NODE_HEIGHT}px`,
-                      cursor: 'move',
-                      opacity: dimmed ? 0.55 : 1,
-                      borderColor: isCritical
-                        ? criticalStroke
-                        : node.isBlocked
-                          ? '#f59e0b'
-                          : 'var(--fb-card-border)',
-                      borderWidth: isCritical ? '2px' : '1px',
-                      boxShadow: isCritical
-                        ? isGlass
-                          ? `0 0 0 2px ${criticalStroke}55, 0 8px 28px ${criticalStroke}33`
-                          : `0 0 0 3px ${criticalStroke}30, var(--fb-shadow-elevated)`
-                        : 'var(--fb-shadow-card)',
-                    }}
-                  >
-                    {/* Input port (left) */}
-                    <span
-                      aria-hidden="true"
-                      className="absolute -left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2"
-                      style={{
-                        background: 'var(--fb-surface-container-lowest)',
-                        borderColor: isCritical
-                          ? criticalStroke
-                          : 'var(--fb-outline)',
-                      }}
-                    />
-
-                    {/* Top metadata row */}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5">
-                        <span
-                          aria-hidden="true"
-                          className="h-2 w-2 rounded-full"
-                          style={{ background: PRIORITY_COLOR[node.priority] }}
-                        />
-                        <span
-                          className="tabular-nums text-[10px] font-semibold"
-                          style={{ color: 'var(--fb-on-surface-variant)' }}
-                        >
-                          {node.key}
-                        </span>
-                      </span>
-                      <div className="flex items-center gap-1">
-                        {isCritical ? (
-                          <Badge
-                            variant="danger"
-                            className="px-1.5 py-0 text-[9px] font-semibold"
-                          >
-                            <Flame size={9} />
-                            CP
-                          </Badge>
-                        ) : node.isBlocked ? (
-                          <Badge
-                            variant="warning"
-                            className="px-1.5 py-0 text-[9px]"
-                          >
-                            {t('board.blocked')}
-                          </Badge>
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {/* Title */}
-                    <div
-                      className="line-clamp-2 text-xs font-semibold leading-snug"
-                      style={{
-                        color: 'var(--fb-on-surface)',
-                        textDecoration: node.status === 'done' ? 'line-through' : 'none',
-                      }}
-                    >
-                      {node.title}
-                    </div>
-
-                    {/* Footer status row */}
-                    <div className="flex items-center justify-between gap-2 text-[10px]">
-                      <span
-                        className="flex items-center gap-1 font-medium capitalize"
-                        style={{ color: 'var(--fb-on-surface-variant)' }}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="h-1.5 w-1.5 rounded-full"
-                          style={{ background: STATUS_DOT[node.status] ?? '#8d92ac' }}
-                        />
-                        {t(`status.${node.status}` as const)}
-                      </span>
-                      {node.dueDate ? (
-                        <span
-                          className="tabular-nums"
-                          style={{ color: 'var(--fb-on-surface-variant)' }}
-                        >
-                          {node.dueDate.slice(0, 10)}
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {/* Output port (right) — drag to connect "Blocks" */}
-                    <button
-                      type="button"
-                      data-graph-port="true"
-                      onPointerDown={(e) => handleStartConnect(e, node.id)}
-                      aria-label={t('graph.dragToBlock', { key: node.key })}
-                      title={t('graph.dragToBlock', { key: node.key })}
-                      className="absolute -right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 cursor-crosshair items-center justify-center rounded-full border-2 transition-transform hover:scale-125"
-                      style={{
-                        background: isCritical
-                          ? criticalStroke
-                          : 'var(--fb-primary)',
-                        borderColor: 'var(--fb-surface-container-lowest)',
-                      }}
-                    />
-                  </div>
+                    node={node}
+                    pos={pos}
+                    isCritical={isCritical}
+                    dimmed={dimmed}
+                    isGlass={isGlass}
+                    criticalStroke={criticalStroke}
+                    onPointerDown={handleNodePointerDown}
+                    onOpen={handleOpenNode}
+                    onStartConnect={handleStartConnect}
+                  />
                 );
               })}
             </div>

@@ -86,7 +86,7 @@ export function AgentActivityDrawer() {
             style={{
               background: 'var(--fb-error-container)',
               color: 'var(--fb-on-error-container)',
-              borderRadius: 'var(--fb-radius-control)',
+              borderRadius: 'var(--fb-radius-input)',
             }}
           >
             {error}
@@ -134,7 +134,7 @@ export function AgentActivityDrawer() {
                   className="flex items-center justify-between gap-3 px-3 py-2.5 text-xs"
                   style={{
                     background: 'var(--fb-surface-container)',
-                    borderRadius: 'var(--fb-radius-control)',
+                    borderRadius: 'var(--fb-radius-card)',
                     border: '1px solid var(--fb-card-border)',
                   }}
                 >

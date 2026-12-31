@@ -156,6 +156,22 @@ pub fn reveal_in_file_manager(path: &str) -> Result<(), String> {
     }
 }
 
+pub fn reveal_or_open_parent_dir(path: &str) -> Result<(), String> {
+    let target = Path::new(path);
+    let mut candidate = if target.is_dir() {
+        target
+    } else {
+        target.parent().unwrap_or(target)
+    };
+    while !candidate.exists() {
+        match candidate.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => candidate = parent,
+            _ => return Err(format!("Config folder does not exist: {path}")),
+        }
+    }
+    reveal_in_file_manager(&candidate.to_string_lossy())
+}
+
 pub fn find_cli_binary() -> PathBuf {
     let bin_name = if cfg!(target_os = "windows") {
         "ferroboard.exe"
@@ -179,6 +195,10 @@ pub fn find_cli_binary() -> PathBuf {
             let release_bin = parent.join("release").join(bin_name);
             if release_bin.exists() {
                 return release_bin;
+            }
+            let debug_bin = parent.join("debug").join(bin_name);
+            if debug_bin.exists() {
+                return debug_bin;
             }
         }
         return sibling;

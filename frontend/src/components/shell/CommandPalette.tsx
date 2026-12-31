@@ -418,7 +418,7 @@ export function CommandPalette() {
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={t('titlebar.searchPlaceholder')}
-          className="h-7 flex-1 bg-transparent text-sm outline-none focus-visible:outline-none"
+          className="fb-borderless-input h-7 flex-1 bg-transparent text-sm"
           style={{ color: 'var(--fb-on-surface)' }}
           aria-label="Command palette search"
         />

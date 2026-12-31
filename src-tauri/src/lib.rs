@@ -336,6 +336,7 @@ pub fn run() {
             commands::mcp::get_mcp_environment,
             commands::mcp::generate_mcp_config,
             commands::mcp::install_mcp_config,
+            commands::mcp::open_mcp_config_folder,
             commands::agent_feed::list_active_agent_claims,
             commands::agent_feed::list_agent_activity,
             commands::agent_feed::release_agent_claim,
@@ -362,6 +363,7 @@ pub fn run() {
             commands::insights::get_cycle_burndown,
             commands::insights::get_time_analytics,
             commands::insights::get_activity_heatmap,
+            commands::insights::get_insights_bundle,
             // v0.1.5 Stage 1: Spatial Dependency Graph
             commands::graph::get_project_graph,
             commands::graph::save_graph_layout,

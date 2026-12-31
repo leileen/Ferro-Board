@@ -204,12 +204,12 @@ export function QuickCaptureApp() {
         <div
           className="relative flex h-full w-full flex-col overflow-hidden"
           style={{
-            background: 'var(--fb-modal-bg, var(--fb-surface-container-lowest))',
+            background: 'var(--fb-overlay-bg, var(--fb-surface-container-lowest))',
             borderRadius: 'var(--fb-radius-dialog, 24px)',
             border: '1px solid var(--fb-outline-variant)',
-            boxShadow: 'var(--fb-elevation-3, 0 24px 64px rgba(0, 0, 0, 0.35))',
-            backdropFilter: 'var(--glass-modal-blur, none)',
-            WebkitBackdropFilter: 'var(--glass-modal-blur, none)',
+            boxShadow: 'var(--fb-shadow-dialog, 0 24px 64px rgba(0, 0, 0, 0.35))',
+            backdropFilter: 'var(--fb-overlay-blur, none)',
+            WebkitBackdropFilter: 'var(--fb-overlay-blur, none)',
           }}
         >
           {/* Draggable header */}
@@ -306,8 +306,8 @@ export function QuickCaptureApp() {
                       style={{
                         background: 'var(--fb-surface-container-lowest)',
                         border: '1px solid var(--fb-outline-variant)',
-                        borderRadius: 'var(--fb-radius-control)',
-                        boxShadow: 'var(--fb-elevation-2, 0 8px 24px rgba(0,0,0,0.22))',
+                        borderRadius: 'var(--fb-radius-input)',
+                        boxShadow: 'var(--fb-shadow-elevated, 0 8px 24px rgba(0,0,0,0.22))',
                       }}
                     >
                       {projects.map((p) => (
@@ -358,8 +358,8 @@ export function QuickCaptureApp() {
                       style={{
                         background: 'var(--fb-surface-container-lowest)',
                         border: '1px solid var(--fb-outline-variant)',
-                        borderRadius: 'var(--fb-radius-control)',
-                        boxShadow: 'var(--fb-elevation-2, 0 8px 24px rgba(0,0,0,0.22))',
+                        borderRadius: 'var(--fb-radius-input)',
+                        boxShadow: 'var(--fb-shadow-elevated, 0 8px 24px rgba(0,0,0,0.22))',
                       }}
                     >
                       {lanes.map((l) => (

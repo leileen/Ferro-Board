@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, memo, Suspense, useMemo, useState } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -151,7 +151,7 @@ interface CalendarDayCellProps {
   onOpenTask: (taskId: string) => void;
 }
 
-function CalendarDayCell({
+const CalendarDayCell = memo(function CalendarDayCell({
   day,
   tasks,
   projectKey,
@@ -241,7 +241,7 @@ function CalendarDayCell({
       </div>
     </div>
   );
-}
+});
 
 interface UnscheduledDropZoneProps {
   tasks: TaskItem[];
@@ -263,7 +263,7 @@ function UnscheduledDropZone({
     <aside
       ref={setNodeRef}
       aria-label={t('calendar.unscheduled')}
-      className="fb-lane flex w-64 shrink-0 flex-col overflow-hidden p-3"
+      className="fb-lane flex w-56 shrink-0 flex-col overflow-hidden p-3 xl:w-64"
       style={{
         background: isOver ? 'var(--fb-primary-container)' : undefined,
       }}
@@ -564,7 +564,7 @@ export function CalendarView({ project }: CalendarViewProps) {
               {WEEKDAY_KEYS.map((key) => (
                 <div
                   key={key}
-                  className="px-2 py-2 text-center text-[11px] font-semibold uppercase tracking-wide"
+                  className="px-2 py-2 text-center text-[11px] font-semibold"
                   style={{
                     color: 'var(--fb-on-surface-variant)',
                     borderRight:

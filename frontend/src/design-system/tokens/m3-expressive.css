@@ -142,16 +142,16 @@
   --fb-focus-ring: var(--fb-primary);
   --fb-focus-ring-soft: color-mix(in oklab, var(--fb-primary) 26%, transparent);
 
-  /* Expressive Bold Shapes */
+  /* Expressive Bold Shapes (concentric inner = outer - padding) */
   --fb-radius-control: 9999px;
   --fb-radius-control-hover: 18px;
   --fb-radius-control-active: 12px;
   --fb-radius-pill: 9999px;
   --fb-radius-group: 9999px;
   --fb-radius-badge: 9999px;
-  --fb-radius-input: 16px;
-  --fb-radius-card: 20px;
-  --fb-radius-lane: 26px;
+  --fb-radius-input: 12px;
+  --fb-radius-card: 16px;
+  --fb-radius-lane: 24px;
   --fb-radius-stage: 0px;
   --fb-radius-dialog: 28px;
   --fb-radius-sheet: 28px;
@@ -170,13 +170,13 @@
   --fb-lane-blur: none;
   --fb-card-blur: none;
 
-  /* M3 Expressive Spatial Spring (stiffness: 380, damping: 26, mass: 0.9) */
+  /* M3 Expressive Spatial Spring (snappy, cohesive feel) */
   --fb-ease-spatial: linear(0, 0.011, 0.043, 0.094, 0.161, 0.241, 0.33, 0.424, 0.52, 0.614, 0.703, 0.784, 0.856, 0.916, 0.965, 1.003, 1.029, 1.045, 1.052, 1.052, 1.046, 1.036, 1.025, 1.014, 1.005, 0.999, 0.996, 0.996, 0.997, 0.999, 1);
   --fb-ease-effects: cubic-bezier(0.2, 0, 0, 1);
-  --fb-duration-fast: 200ms;
-  --fb-duration-normal: 380ms;
-  --fb-duration-lens: 360ms;
-  --fb-press-scale: 0.96;
+  --fb-duration-fast: 150ms;
+  --fb-duration-normal: 280ms;
+  --fb-duration-lens: 260ms;
+  --fb-press-scale: 0.965;
 }
 
 [data-design-system="m3-expressive"][data-theme="dark"] {

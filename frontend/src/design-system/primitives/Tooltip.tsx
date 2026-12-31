@@ -15,8 +15,17 @@ export function Tooltip({ content, side = 'bottom', children }: TooltipProps) {
       className="relative inline-flex"
       onMouseEnter={() => setVisible(true)}
       onMouseLeave={() => setVisible(false)}
-      onFocus={() => setVisible(true)}
+      onPointerDownCapture={() => setVisible(false)}
+      onFocus={(e) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.matches?.(':focus-visible')) {
+          setVisible(true);
+        }
+      }}
       onBlur={() => setVisible(false)}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') setVisible(false);
+      }}
       aria-describedby={visible ? tooltipId : undefined}
     >
       {children}

@@ -144,9 +144,9 @@ export function CyclesView({ project }: CyclesViewProps) {
                       style={{ background: 'var(--fb-surface-container-highest)' }}
                     >
                       <div
-                        className="h-full rounded-full transition-all"
+                        className="h-full origin-left rounded-full transition-transform duration-200"
                         style={{
-                          width: `${pct}%`,
+                          transform: `scaleX(${pct / 100})`,
                           background: 'var(--fb-primary)',
                         }}
                       />
@@ -160,7 +160,7 @@ export function CyclesView({ project }: CyclesViewProps) {
                             className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs"
                             style={{
                               background: 'var(--fb-surface-container)',
-                              borderRadius: 'var(--fb-radius-badge)',
+                              borderRadius: 'var(--fb-radius-input)',
                             }}
                           >
                             <button

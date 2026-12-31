@@ -404,7 +404,18 @@ export interface LocalAiSettings {
   timeoutSecs: number;
 }
 
-export type McpClient = 'cursor' | 'claude' | 'windsurf' | 'vscode';
+export type McpConfigFormat = 'json' | 'toml';
+
+export type McpClient =
+  | 'codex'
+  | 'antigravity'
+  | 'claude'
+  | 'claude-code'
+  | 'cursor'
+  | 'windsurf'
+  | 'vscode'
+  | 'cline'
+  | 'zed';
 
 export interface McpClientStatus {
   client: McpClient;
@@ -412,6 +423,9 @@ export interface McpClientStatus {
   configPath: string;
   exists: boolean;
   configured: boolean;
+  format?: McpConfigFormat;
+  supportsCustomPath?: boolean;
+  cliCommand?: string | null;
 }
 
 export interface McpEnvironment {
@@ -425,6 +439,9 @@ export interface McpConfigPreview {
   client: McpClient;
   configPath: string;
   json: string;
+  content?: string;
+  format?: McpConfigFormat;
+  cliCommand?: string | null;
 }
 
 export interface McpInstallResult {
@@ -432,6 +449,8 @@ export interface McpInstallResult {
   configPath: string;
   backupPath: string | null;
   json: string;
+  content?: string;
+  format?: McpConfigFormat;
   alreadyConfigured: boolean;
 }
 
@@ -603,6 +622,12 @@ export interface ActivityHeatmapReport {
   longestStreak: number;
   totalCompleted: number;
   totalMinutes: number;
+}
+
+export interface InsightsBundle {
+  timeReport: TimeAnalyticsReport;
+  heatmap: ActivityHeatmapReport;
+  burndown: CycleBurndownReport | null;
 }
 
 export interface UpdaterConfigStatus {

@@ -78,6 +78,16 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
     block: TimeBlock;
     startY: number;
   } | null>(null);
+  const resizeRafRef = useRef<number | null>(null);
+  const pendingResizeRef = useRef<{ blockId: string; durationMinutes: number } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (resizeRafRef.current !== null) {
+        window.cancelAnimationFrame(resizeRafRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -254,7 +264,13 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
       15,
       Math.min(720, Math.round((block.durationMinutes + deltaMinutes) / 15) * 15),
     );
-    setResizing({ blockId: block.id, durationMinutes: nextDuration });
+    pendingResizeRef.current = { blockId: block.id, durationMinutes: nextDuration };
+    if (resizeRafRef.current !== null) return;
+    resizeRafRef.current = window.requestAnimationFrame(() => {
+      resizeRafRef.current = null;
+      const pending = pendingResizeRef.current;
+      if (pending) setResizing(pending);
+    });
   };
 
   const handleResizeEnd = async () => {
@@ -298,9 +314,9 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
             aria-label={t('timeBlock.progressLabel')}
           >
             <div
-              className="h-full rounded-full transition-all duration-300"
+              className="h-full origin-left rounded-full transition-transform duration-200"
               style={{
-                width: `${ratio}%`,
+                transform: `scaleX(${ratio / 100})`,
                 background: actualMins > plannedMins && plannedMins > 0
                   ? 'var(--fb-warning)'
                   : 'var(--fb-primary)',
@@ -332,7 +348,7 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
       <div className="flex min-h-0 flex-1 gap-3.5 overflow-hidden">
         {/* Left column: Backlog / Today's tasks */}
         <aside
-          className="fb-lane flex w-64 shrink-0 flex-col overflow-hidden p-3"
+          className="fb-lane flex w-56 shrink-0 flex-col overflow-hidden p-3 xl:w-64"
           aria-label={t('timeBlock.backlogTitle')}
         >
           <div className="mb-2.5 flex items-center justify-between px-1">
@@ -368,7 +384,10 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
                       );
                     }}
                     className="fb-card group flex cursor-grab items-center justify-between gap-2 p-2 active:cursor-grabbing"
-                    style={{ opacity: isScheduled ? 0.65 : 1 }}
+                    style={{
+                      opacity: isScheduled ? 0.65 : 1,
+                      borderRadius: 'var(--fb-radius-input)',
+                    }}
                   >
                     <button
                       type="button"
@@ -455,7 +474,7 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
                     key={hour}
                     className="tabular-nums absolute right-2 text-[10px] font-medium"
                     style={{
-                      top: `${idx * PIXELS_PER_HOUR - 6}px`,
+                      top: `${Math.max(2, idx * PIXELS_PER_HOUR - 6)}px`,
                       color: 'var(--fb-on-surface-variant)',
                     }}
                   >

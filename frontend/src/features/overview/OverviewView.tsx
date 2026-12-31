@@ -128,9 +128,9 @@ export function OverviewView() {
                     style={{ background: 'var(--fb-surface-container-highest)' }}
                   >
                     <div
-                      className="h-full rounded-full transition-all"
+                      className="h-full origin-left rounded-full transition-transform duration-200"
                       style={{
-                        width: `${pct}%`,
+                        transform: `scaleX(${pct / 100})`,
                         background:
                           project.theme_colors[0] ?? 'var(--fb-primary)',
                       }}
@@ -182,11 +182,11 @@ export function OverviewView() {
                       {project.notes || `${open} open items, ${doing} actively in progress, ${done} completed.`}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <Badge variant="accent" className="tabular-nums">{doing} doing</Badge>
-                    <Badge variant="success" className="tabular-nums">{done} done</Badge>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="accent" className="tabular-nums">{doing} {t('status.doing')}</Badge>
+                    <Badge variant="success" className="tabular-nums">{done} {t('overview.done')}</Badge>
                     {overdue > 0 ? (
-                      <Badge variant="danger" className="tabular-nums">{overdue} overdue</Badge>
+                      <Badge variant="danger" className="tabular-nums">{overdue} {t('overview.overdue')}</Badge>
                     ) : null}
                   </div>
                 </div>
@@ -204,25 +204,25 @@ export function OverviewView() {
                 <CardHeader>
                   <CardTitle>{project.name}</CardTitle>
                   <CardDescription className="tabular-nums">
-                    {total} total · {pct}% complete
+                    {total} {t('overview.total')} · {pct}% {t('overview.done')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="grid grid-cols-4 gap-2 text-center">
                   <div>
                     <p className="tabular-nums m-0 text-lg font-semibold">{open}</p>
-                    <p className="m-0 text-[10px]" style={{ color: 'var(--fb-on-surface-variant)' }}>Open</p>
+                    <p className="m-0 text-[10px] capitalize" style={{ color: 'var(--fb-on-surface-variant)' }}>{t('overview.open')}</p>
                   </div>
                   <div>
                     <p className="tabular-nums m-0 text-lg font-semibold">{doing}</p>
-                    <p className="m-0 text-[10px]" style={{ color: 'var(--fb-on-surface-variant)' }}>Doing</p>
+                    <p className="m-0 text-[10px]" style={{ color: 'var(--fb-on-surface-variant)' }}>{t('status.doing')}</p>
                   </div>
                   <div>
                     <p className="tabular-nums m-0 text-lg font-semibold">{done}</p>
-                    <p className="m-0 text-[10px]" style={{ color: 'var(--fb-on-surface-variant)' }}>Done</p>
+                    <p className="m-0 text-[10px] capitalize" style={{ color: 'var(--fb-on-surface-variant)' }}>{t('overview.done')}</p>
                   </div>
                   <div>
                     <p className="tabular-nums m-0 text-lg font-semibold">{overdue}</p>
-                    <p className="m-0 text-[10px]" style={{ color: 'var(--fb-on-surface-variant)' }}>Overdue</p>
+                    <p className="m-0 text-[10px] capitalize" style={{ color: 'var(--fb-on-surface-variant)' }}>{t('overview.overdue')}</p>
                   </div>
                 </CardContent>
               </Card>

@@ -96,6 +96,14 @@ pub struct ActivityHeatmapReport {
     pub total_minutes: u32,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InsightsBundle {
+    pub time_report: TimeAnalyticsReport,
+    pub heatmap: ActivityHeatmapReport,
+    pub burndown: Option<CycleBurndownReport>,
+}
+
 pub fn build_cycle_burndown(
     store: &ProjectStore,
     cycle_id: &str,
@@ -189,6 +197,28 @@ pub fn build_time_analytics(
     utc_offset_minutes: i32,
     today: NaiveDate,
 ) -> Result<TimeAnalyticsReport, String> {
+    let tasks = store.all_tasks().map_err(map_err)?;
+    let entries = store.all_time_entries().map_err(map_err)?;
+    build_time_analytics_from_snapshot(
+        store,
+        &tasks,
+        &entries,
+        project_id,
+        range_days,
+        utc_offset_minutes,
+        today,
+    )
+}
+
+fn build_time_analytics_from_snapshot(
+    store: &ProjectStore,
+    tasks: &[ferro_core::TaskItem],
+    entries: &[ferro_core::TimeEntry],
+    project_id: Option<&str>,
+    range_days: u32,
+    utc_offset_minutes: i32,
+    today: NaiveDate,
+) -> Result<TimeAnalyticsReport, String> {
     let clamped_range = match range_days {
         7 | 30 | 90 => range_days,
         _ => 30,
@@ -202,10 +232,9 @@ pub fn build_time_analytics(
         .map(|p| (p.id.clone(), p))
         .collect();
 
-    let tasks = store.all_tasks().map_err(map_err)?;
-    let task_map: HashMap<String, _> = tasks
-        .into_iter()
-        .map(|t| (t.id.clone(), t))
+    let task_map: HashMap<&str, &ferro_core::TaskItem> = tasks
+        .iter()
+        .map(|t| (t.id.as_str(), t))
         .collect();
 
     let mut label_meta: HashMap<String, (String, String)> = HashMap::new();
@@ -231,7 +260,6 @@ pub fn build_time_analytics(
         })
         .count() as u32;
 
-    let entries = store.all_time_entries().map_err(map_err)?;
     let mut total_seconds = 0i64;
     let mut pomodoro_sessions = 0u32;
     let mut by_project_map: HashMap<String, i64> = HashMap::new();
@@ -241,7 +269,7 @@ pub fn build_time_analytics(
         if entry.ended_at.is_none() || entry.seconds <= 0 {
             continue;
         }
-        let Some(task) = task_map.get(&entry.task_id) else {
+        let Some(task) = task_map.get(entry.task_id.as_str()) else {
             continue;
         };
         if let Some(pid) = project_id
@@ -314,17 +342,36 @@ pub fn build_activity_heatmap(
     utc_offset_minutes: i32,
     today: NaiveDate,
 ) -> Result<ActivityHeatmapReport, String> {
+    let tasks = store.all_tasks().map_err(map_err)?;
+    let entries = store.all_time_entries().map_err(map_err)?;
+    Ok(build_activity_heatmap_from_snapshot(
+        &tasks,
+        &entries,
+        days,
+        project_id,
+        utc_offset_minutes,
+        today,
+    ))
+}
+
+fn build_activity_heatmap_from_snapshot(
+    tasks: &[ferro_core::TaskItem],
+    entries: &[ferro_core::TimeEntry],
+    days: u32,
+    project_id: Option<&str>,
+    utc_offset_minutes: i32,
+    today: NaiveDate,
+) -> ActivityHeatmapReport {
     let span = days.clamp(30, 366);
     let start_day = today - Duration::days((span - 1) as i64);
 
-    let tasks = store.all_tasks().map_err(map_err)?;
-    let task_project: HashMap<String, String> = tasks
+    let task_project: HashMap<&str, &str> = tasks
         .iter()
-        .map(|t| (t.id.clone(), t.project_id.clone()))
+        .map(|t| (t.id.as_str(), t.project_id.as_str()))
         .collect();
 
     let mut completed_per_day: HashMap<NaiveDate, u32> = HashMap::new();
-    for task in &tasks {
+    for task in tasks {
         if task.archived_at.is_some() || task.status != TaskStatus::Done {
             continue;
         }
@@ -342,14 +389,13 @@ pub fn build_activity_heatmap(
         }
     }
 
-    let entries = store.all_time_entries().map_err(map_err)?;
     let mut seconds_per_day: HashMap<NaiveDate, i64> = HashMap::new();
     for entry in entries {
         if entry.ended_at.is_none() || entry.seconds <= 0 {
             continue;
         }
         if let Some(pid) = project_id
-            && task_project.get(&entry.task_id).map(String::as_str) != Some(pid)
+            && task_project.get(entry.task_id.as_str()).copied() != Some(pid)
         {
             continue;
         }
@@ -427,12 +473,52 @@ pub fn build_activity_heatmap(
         }
     }
 
-    Ok(ActivityHeatmapReport {
+    ActivityHeatmapReport {
         days: out_days,
         current_streak,
         longest_streak,
         total_completed,
         total_minutes,
+    }
+}
+
+pub fn build_insights_bundle(
+    store: &ProjectStore,
+    project_id: Option<&str>,
+    range_days: u32,
+    heatmap_days: u32,
+    cycle_id: Option<&str>,
+    utc_offset_minutes: i32,
+    today: NaiveDate,
+) -> Result<InsightsBundle, String> {
+    // Load tasks & time entries once for both time analytics and heatmap.
+    let tasks = store.all_tasks().map_err(map_err)?;
+    let entries = store.all_time_entries().map_err(map_err)?;
+    let time_report = build_time_analytics_from_snapshot(
+        store,
+        &tasks,
+        &entries,
+        project_id,
+        range_days,
+        utc_offset_minutes,
+        today,
+    )?;
+    let heatmap = build_activity_heatmap_from_snapshot(
+        &tasks,
+        &entries,
+        heatmap_days,
+        project_id,
+        utc_offset_minutes,
+        today,
+    );
+    let burndown = match cycle_id.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(cid) => build_cycle_burndown(store, cid, utc_offset_minutes, today).ok(),
+        None => None,
+    };
+    Ok(InsightsBundle {
+        time_report,
+        heatmap,
+        burndown,
     })
 }
 
@@ -478,6 +564,28 @@ pub fn get_activity_heatmap(
         &state.store,
         days.unwrap_or(180),
         project_id.as_deref(),
+        offset,
+        today,
+    )
+}
+
+#[tauri::command]
+pub fn get_insights_bundle(
+    state: State<'_, AppState>,
+    project_id: Option<String>,
+    range_days: Option<u32>,
+    heatmap_days: Option<u32>,
+    cycle_id: Option<String>,
+    utc_offset_minutes: Option<i32>,
+) -> Result<InsightsBundle, String> {
+    let offset = resolve_offset(utc_offset_minutes);
+    let today = local_today(offset);
+    build_insights_bundle(
+        &state.store,
+        project_id.as_deref(),
+        range_days.unwrap_or(30),
+        heatmap_days.unwrap_or(180),
+        cycle_id.as_deref(),
         offset,
         today,
     )
@@ -552,5 +660,19 @@ mod tests {
         assert_eq!(heatmap.days.len(), 180);
         assert!(heatmap.current_streak >= 1);
         assert_eq!(heatmap.total_completed, 1);
+
+        let bundle = build_insights_bundle(
+            &store,
+            Some(&proj.id),
+            30,
+            365,
+            Some(&cycle.id),
+            offset,
+            today,
+        )
+        .unwrap();
+        assert_eq!(bundle.time_report.total_seconds, 1500);
+        assert_eq!(bundle.heatmap.days.len(), 365);
+        assert_eq!(bundle.burndown.as_ref().unwrap().total_tasks, 2);
     }
 }

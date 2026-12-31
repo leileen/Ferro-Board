@@ -67,7 +67,7 @@ export function WorkspaceStage({ activeProject }: WorkspaceStageProps) {
           style={{
             background: 'var(--fb-error-container)',
             color: 'var(--fb-on-error-container)',
-            borderRadius: 'var(--fb-radius-control)',
+            borderRadius: 'var(--fb-radius-input)',
           }}
         >
           <span className="flex items-center gap-2">

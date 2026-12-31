@@ -117,7 +117,7 @@ export function TemplatesSettingsPanel({
       {editing ? (
         <form
           onSubmit={(e) => void handleSave(e)}
-          className="mb-3 flex flex-col gap-3 rounded-[var(--fb-radius-control)] p-3"
+          className="mb-3 flex flex-col gap-3 rounded-[var(--fb-radius-card)] p-3"
           style={{
             background: 'var(--fb-surface-container)',
             border: '1px solid var(--fb-primary)',

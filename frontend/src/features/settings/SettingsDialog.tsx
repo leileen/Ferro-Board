@@ -330,7 +330,18 @@ export function SettingsDialog() {
               const next = e.target.value;
               setQuery(next);
               const q = next.toLowerCase();
-              if (q.includes('path') || q.includes('mcp') || q.includes('cli'))
+              if (
+                q.includes('path') ||
+                q.includes('mcp') ||
+                q.includes('cli') ||
+                q.includes('codex') ||
+                q.includes('antigravity') ||
+                q.includes('zed') ||
+                q.includes('cline') ||
+                q.includes('roo') ||
+                q.includes('cursor') ||
+                q.includes('windsurf')
+              )
                 setTab('cli');
               else if (
                 q.includes('ollama') ||
@@ -406,7 +417,7 @@ export function SettingsDialog() {
             style={{
               background: 'var(--fb-primary-container)',
               color: 'var(--fb-on-primary-container)',
-              borderRadius: 'var(--fb-radius-control)',
+              borderRadius: 'var(--fb-radius-input)',
             }}
           >
             {statusMsg}
@@ -414,7 +425,7 @@ export function SettingsDialog() {
         ) : null}
 
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="flex w-full flex-wrap">
+          <TabsList wrap className="flex w-full">
             <TabsTrigger value="general">{t('settings.tab.general')}</TabsTrigger>
             <TabsTrigger value="appearance">
               {t('settings.tab.appearance')}

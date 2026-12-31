@@ -345,14 +345,14 @@ export function computeLiquidGlassVars(
 
   const tintStrength = isClear ? '0.02' : isTinted ? '0.12' : '0.05';
 
-  // Elevated modal/dialog/drawer surface (decoupled from low lane/sidebar alpha)
+  // Elevated modal/dialog/drawer surface (decoupled from low lane/sidebar alpha so text never bleeds through)
   const modalAlpha = isDark
     ? isClear
-      ? Math.max(0.74, Math.min(0.84, 0.70 + alpha * 0.12))
-      : Math.max(0.82, Math.min(0.92, 0.74 + alpha * 0.15))
+      ? Math.max(0.80, Math.min(0.88, 0.76 + alpha * 0.12))
+      : Math.max(0.86, Math.min(0.94, 0.78 + alpha * 0.15))
     : isClear
-      ? Math.max(0.78, Math.min(0.88, 0.74 + alpha * 0.12))
-      : Math.max(0.84, Math.min(0.94, 0.76 + alpha * 0.15));
+      ? Math.max(0.82, Math.min(0.90, 0.78 + alpha * 0.12))
+      : Math.max(0.88, Math.min(0.95, 0.80 + alpha * 0.15));
 
   const modalBg = isDark
     ? `rgba(24, 26, 34, ${modalAlpha.toFixed(3)})`
@@ -368,19 +368,19 @@ export function computeLiquidGlassVars(
 
     // Pre-computed layer alphas (avoids invalid min()/max()/calc() inside rgba())
     '--glass-bg-alpha': alpha.toFixed(3),
-    '--glass-sidebar-alpha': Math.max(0.22, alpha - 0.02).toFixed(3),
-    '--glass-lane-alpha': Math.max(0.2, alpha - 0.05).toFixed(3),
-    '--glass-card-alpha': Math.min(0.92, alpha + 0.14).toFixed(3),
-    '--glass-card-hover-alpha': Math.min(0.96, alpha + 0.24).toFixed(3),
-    '--glass-btn-alpha': Math.min(0.9, alpha + 0.08).toFixed(3),
-    '--glass-lens-alpha': Math.min(0.94, alpha + 0.22).toFixed(3),
+    '--glass-sidebar-alpha': Math.max(0.26, alpha - 0.02).toFixed(3),
+    '--glass-lane-alpha': Math.max(0.24, alpha - 0.05).toFixed(3),
+    '--glass-card-alpha': Math.min(0.92, Math.max(0.48, alpha + 0.14)).toFixed(3),
+    '--glass-card-hover-alpha': Math.min(0.96, Math.max(0.58, alpha + 0.24)).toFixed(3),
+    '--glass-btn-alpha': Math.min(0.9, Math.max(0.44, alpha + 0.08)).toFixed(3),
+    '--glass-lens-alpha': Math.min(0.94, Math.max(0.54, alpha + 0.22)).toFixed(3),
     '--glass-tab-track-alpha': Math.max(0.18, alpha - 0.12).toFixed(3),
-    '--glass-tab-active-alpha': Math.min(0.96, alpha + 0.28).toFixed(3),
+    '--glass-tab-active-alpha': Math.min(0.96, Math.max(0.58, alpha + 0.28)).toFixed(3),
     '--glass-rim-alpha': rim.toFixed(3),
-    '--glass-rim-border-alpha': (isDark ? Math.min(0.5, rim * 0.34) : Math.min(0.95, rim * 0.92)).toFixed(3),
-    '--glass-rim-hover-alpha': (isDark ? Math.min(0.62, rim * 0.56) : Math.min(1, rim * 1.25)).toFixed(3),
-    '--glass-rim-top-alpha': (isDark ? Math.min(0.52, rim * 0.42) : Math.min(1, rim * 1.2)).toFixed(3),
-    '--glass-rim-bottom-alpha': (isDark ? Math.min(0.24, rim * 0.12) : Math.min(0.8, rim * 0.45)).toFixed(3),
+    '--glass-rim-border-alpha': (isDark ? Math.min(0.28, rim * 0.28) : Math.min(0.88, rim * 0.88)).toFixed(3),
+    '--glass-rim-hover-alpha': (isDark ? Math.min(0.46, rim * 0.48) : Math.min(1, rim * 1.15)).toFixed(3),
+    '--glass-rim-top-alpha': (isDark ? Math.min(0.34, rim * 0.34) : Math.min(0.96, rim * 1.1)).toFixed(3),
+    '--glass-rim-bottom-alpha': (isDark ? Math.min(0.18, rim * 0.10) : Math.min(0.7, rim * 0.42)).toFixed(3),
 
     // Elevated modal/dialog/drawer tokens
     '--glass-modal-blur': 'blur(36px) saturate(180%)',

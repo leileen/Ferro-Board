@@ -54,9 +54,32 @@ export function ListView({
   const setFocusedTask = useBoardSelectionStore((s) => s.setFocusedTask);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const tasksByLane = useMemo(() => {
+    const map = new Map<string, TaskItem[]>();
+    for (const item of tasks) {
+      const list = map.get(item.lane_id);
+      if (list) list.push(item);
+      else map.set(item.lane_id, [item]);
+    }
+    return map;
+  }, [tasks]);
+  const modulesById = useMemo(() => {
+    const map = new Map<string, Module>();
+    for (const m of modules) map.set(m.id, m);
+    return map;
+  }, [modules]);
+  const timeEntriesByTask = useMemo(() => {
+    const map = new Map<string, TimeEntry[]>();
+    for (const e of timeEntries) {
+      const list = map.get(e.task_id);
+      if (list) list.push(e);
+      else map.set(e.task_id, [e]);
+    }
+    return map;
+  }, [timeEntries]);
   const orderedIds = useMemo(
-    () => lanes.flatMap((l) => tasks.filter((item) => item.lane_id === l.id).map((item) => item.id)),
-    [lanes, tasks],
+    () => lanes.flatMap((l) => (tasksByLane.get(l.id) ?? []).map((item) => item.id)),
+    [lanes, tasksByLane],
   );
 
   if (tasks.length === 0) {
@@ -74,7 +97,7 @@ export function ListView({
     <div className="flex-1 overflow-y-auto px-5 pb-6 pt-1">
       <div className="flex flex-col gap-5">
         {lanes.map((lane, laneIdx) => {
-          const laneTasks = tasks.filter((item) => item.lane_id === lane.id);
+          const laneTasks = tasksByLane.get(lane.id) ?? [];
           if (laneTasks.length === 0) return null;
           return (
             <section
@@ -95,11 +118,11 @@ export function ListView({
               </div>
               <div className="fb-card overflow-hidden">
                 {laneTasks.map((task, idx) => {
-                  const mod = modules.find((m) => m.id === task.module_id);
+                  const mod = task.module_id ? modulesById.get(task.module_id) : undefined;
                   const taskLabels = labels.filter((l) =>
                     task.label_ids.includes(l.id),
                   );
-                  const entries = timeEntries.filter((e) => e.task_id === task.id);
+                  const entries = timeEntriesByTask.get(task.id) ?? [];
                   const running = entries.some((e) => e.ended_at === null);
                   const totalSecs = entries
                     .filter((e) => e.ended_at !== null)

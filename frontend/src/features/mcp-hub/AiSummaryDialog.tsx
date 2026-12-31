@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, RefreshCw, Sparkles, WifiOff } from 'lucide-react';
+import { Check, Copy, Loader2, RefreshCw, WifiOff } from 'lucide-react';
 
 import { Badge, Button, Dialog } from '@/design-system/primitives';
 import { useT } from '@/i18n';
@@ -66,7 +66,7 @@ export function AiSummaryDialog() {
             className="flex items-center gap-2.5 px-4 py-8 text-xs"
             style={{ color: 'var(--fb-on-surface-variant)' }}
           >
-            <Sparkles size={15} className="animate-pulse" />
+            <Loader2 size={15} className="animate-spin" />
             <span>{t('localAi.summaryLoading')}</span>
           </div>
         ) : error ? (
@@ -77,7 +77,7 @@ export function AiSummaryDialog() {
               style={{
                 background: 'var(--fb-error-container)',
                 color: 'var(--fb-on-error-container)',
-                borderRadius: 'var(--fb-radius-control)',
+                borderRadius: 'var(--fb-radius-input)',
               }}
             >
               <WifiOff size={15} className="mt-0.5 shrink-0" />
@@ -118,7 +118,7 @@ export function AiSummaryDialog() {
               className="m-0 max-h-[50vh] overflow-auto whitespace-pre-wrap p-3.5 font-mono text-xs leading-relaxed"
               style={{
                 background: 'var(--fb-surface-container)',
-                borderRadius: 'var(--fb-radius-control)',
+                borderRadius: 'var(--fb-radius-card)',
                 border: '1px solid var(--fb-card-border)',
                 color: 'var(--fb-on-surface)',
               }}

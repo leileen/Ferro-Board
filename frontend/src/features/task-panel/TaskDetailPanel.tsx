@@ -466,7 +466,7 @@ export function TaskDetailPanel() {
       onClose={closeOverlay}
       title={task ? `${project?.key ?? 'TASK'}-${task.number}` : 'Task'}
       description={task ? task.title : undefined}
-      width="34rem"
+      width="38rem"
     >
       {task ? (
         <div className="flex flex-col gap-4">
@@ -554,7 +554,7 @@ export function TaskDetailPanel() {
               style={{
                 background: 'var(--fb-error-container)',
                 color: 'var(--fb-on-error-container)',
-                borderRadius: 'var(--fb-radius-control)',
+                borderRadius: 'var(--fb-radius-input)',
               }}
             >
               {localError}
@@ -563,18 +563,18 @@ export function TaskDetailPanel() {
 
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList className="w-full overflow-x-auto">
-              <TabsTrigger value="details">{t('task.details')}</TabsTrigger>
-              <TabsTrigger value="subtasks">
+              <TabsTrigger value="details" className="px-2">{t('task.details')}</TabsTrigger>
+              <TabsTrigger value="subtasks" className="px-2">
                 {t('task.subtasks')} ({subtasks.length})
               </TabsTrigger>
-              <TabsTrigger value="attachments">
+              <TabsTrigger value="attachments" className="px-2">
                 {t('task.attachments')} ({attachments.length})
               </TabsTrigger>
-              <TabsTrigger value="links">
+              <TabsTrigger value="links" className="px-2">
                 {t('task.links')} ({links.length})
               </TabsTrigger>
-              <TabsTrigger value="time">{t('task.time')}</TabsTrigger>
-              <TabsTrigger value="history">{t('task.history')}</TabsTrigger>
+              <TabsTrigger value="time" className="px-2">{t('task.time')}</TabsTrigger>
+              <TabsTrigger value="history" className="px-2">{t('task.history')}</TabsTrigger>
             </TabsList>
 
             {/* Details */}
@@ -954,7 +954,7 @@ export function TaskDetailPanel() {
                     style={{
                       background: 'var(--fb-surface-container)',
                       border: '1px solid var(--fb-primary)',
-                      borderRadius: 'var(--fb-radius-control)',
+                      borderRadius: 'var(--fb-radius-card)',
                     }}
                   >
                     <div className="flex items-center justify-between">
@@ -1027,13 +1027,12 @@ export function TaskDetailPanel() {
                       style={{ background: 'var(--fb-surface-container-highest)' }}
                     >
                       <div
-                        className="h-full rounded-full transition-all"
+                        className="h-full origin-left rounded-full transition-transform duration-200"
                         style={{
-                          width: `${Math.round(
-                            (subtasks.filter((s) => s.status === 'done').length /
-                              subtasks.length) *
-                              100,
-                          )}%`,
+                          transform: `scaleX(${
+                            subtasks.filter((s) => s.status === 'done').length /
+                            subtasks.length
+                          })`,
                           background: 'var(--fb-success)',
                         }}
                       />
@@ -1205,7 +1204,7 @@ export function TaskDetailPanel() {
               <div className="flex flex-col gap-3">
                 <form
                   onSubmit={(e) => void handleAddLink(e)}
-                  className="flex flex-col gap-2 rounded-[var(--fb-radius-control)] p-3"
+                  className="flex flex-col gap-2 rounded-[var(--fb-radius-card)] p-3"
                   style={{
                     background: 'var(--fb-surface-container-low)',
                     border: '1px solid var(--fb-card-border)',

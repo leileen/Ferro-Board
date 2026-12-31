@@ -197,7 +197,7 @@ export function LocalAiSettingsPanel() {
                 color: testResult.ok
                   ? 'var(--fb-on-primary-container)'
                   : 'var(--fb-on-error-container)',
-                borderRadius: 'var(--fb-radius-control)',
+                borderRadius: 'var(--fb-radius-input)',
               }}
             >
               {testResult.ok ? (

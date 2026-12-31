@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { AlertTriangle, Bot, Calendar, Check, Play, Repeat, Square } from 'lucide-react';
@@ -43,7 +43,7 @@ interface TaskCardProps {
   isRecurring?: boolean;
 }
 
-export function TaskCard({
+export const TaskCard = memo(function TaskCard({
   task,
   projectKey,
   labels,
@@ -295,4 +295,4 @@ export function TaskCard({
       </div>
     </div>
   );
-}
+});

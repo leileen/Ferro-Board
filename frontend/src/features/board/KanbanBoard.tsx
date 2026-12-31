@@ -365,6 +365,32 @@ export function KanbanBoard({
 
   const blockedSet = useMemo(() => new Set(blockedTaskIds), [blockedTaskIds]);
 
+  const modulesById = useMemo(() => {
+    const map = new Map<string, Module>();
+    for (const m of modules) map.set(m.id, m);
+    return map;
+  }, [modules]);
+
+  const timeEntriesByTask = useMemo(() => {
+    const map = new Map<string, TimeEntry[]>();
+    for (const e of timeEntries) {
+      const list = map.get(e.task_id);
+      if (list) list.push(e);
+      else map.set(e.task_id, [e]);
+    }
+    return map;
+  }, [timeEntries]);
+
+  const tasksByLane = useMemo(() => {
+    const map = new Map<string, TaskItem[]>();
+    for (const item of tasks) {
+      const list = map.get(item.lane_id);
+      if (list) list.push(item);
+      else map.set(item.lane_id, [item]);
+    }
+    return map;
+  }, [tasks]);
+
   const handleToggleTimer = (taskId: string) => {
     const running = timeEntries.some(
       (e) => e.task_id === taskId && e.ended_at === null,
@@ -517,7 +543,7 @@ export function KanbanBoard({
           {prefs.swimlane === 'none' ? (
             <div className="flex flex-1 gap-3.5 pb-2">
               {visibleLanes.map((lane, laneIdx) => {
-                const laneTasks = tasks.filter((item) => item.lane_id === lane.id);
+                const laneTasks = tasksByLane.get(lane.id) ?? [];
                 const cId = laneContainerId(lane.id, 'all');
                 const isAdding = quickAddLaneId === lane.id;
                 return (
@@ -556,10 +582,10 @@ export function KanbanBoard({
                             task={task}
                             projectKey={projectKey}
                             labels={labels}
-                            module={modules.find((m) => m.id === task.module_id)}
+                            module={task.module_id ? modulesById.get(task.module_id) : undefined}
                             blocked={blockedSet.has(task.id)}
                             isRecurring={Boolean(recurrenceRules[task.id])}
-                            timeEntries={timeEntries.filter((e) => e.task_id === task.id)}
+                            timeEntries={timeEntriesByTask.get(task.id) ?? []}
                             prefs={prefs}
                             selected={selectedSet.has(task.id)}
                             focused={focusedTaskId === task.id}
@@ -624,7 +650,7 @@ export function KanbanBoard({
                   >
                     <SortableLaneHeader
                       lane={lane}
-                      count={tasks.filter((item) => item.lane_id === lane.id).length}
+                      count={(tasksByLane.get(lane.id) ?? []).length}
                       canReorder={lane.status !== 'backlog'}
                       canDelete={lane.status !== 'backlog' && lanes.length > 2}
                       onStartQuickAdd={() => {
@@ -683,14 +709,14 @@ export function KanbanBoard({
                                     task={task}
                                     projectKey={projectKey}
                                     labels={labels}
-                                    module={modules.find(
-                                      (m) => m.id === task.module_id,
-                                    )}
+                                    module={
+                                      task.module_id
+                                        ? modulesById.get(task.module_id)
+                                        : undefined
+                                    }
                                     blocked={blockedSet.has(task.id)}
                                     isRecurring={Boolean(recurrenceRules[task.id])}
-                                    timeEntries={timeEntries.filter(
-                                      (e) => e.task_id === task.id,
-                                    )}
+                                    timeEntries={timeEntriesByTask.get(task.id) ?? []}
                                     prefs={prefs}
                                     selected={selectedSet.has(task.id)}
                                     focused={focusedTaskId === task.id}
@@ -727,9 +753,9 @@ export function KanbanBoard({
               task={activeTask}
               projectKey={projectKey}
               labels={labels}
-              module={modules.find((m) => m.id === activeTask.module_id)}
+              module={activeTask.module_id ? modulesById.get(activeTask.module_id) : undefined}
               blocked={blockedSet.has(activeTask.id)}
-              timeEntries={timeEntries.filter((e) => e.task_id === activeTask.id)}
+              timeEntries={timeEntriesByTask.get(activeTask.id) ?? []}
               prefs={prefs}
               onOpen={() => {}}
               onToggleTimer={() => {}}

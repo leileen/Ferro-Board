@@ -93,7 +93,7 @@ export function ConnectorsPanel() {
           style={{
             background: 'var(--fb-error-container)',
             color: 'var(--fb-on-error-container)',
-            borderRadius: 'var(--fb-radius-control)',
+            borderRadius: 'var(--fb-radius-input)',
           }}
         >
           {error}

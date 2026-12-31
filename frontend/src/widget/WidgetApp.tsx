@@ -260,13 +260,13 @@ export function WidgetApp() {
         <div
           className="flex h-full w-full flex-col overflow-hidden"
           style={{
-            background: 'var(--fb-modal-bg, var(--fb-surface-container-lowest))',
+            background: 'var(--fb-overlay-bg, var(--fb-surface-container-lowest))',
             opacity,
             borderRadius: '20px',
             border: '1px solid var(--fb-outline-variant)',
-            boxShadow: 'var(--fb-elevation-3, 0 18px 44px rgba(0,0,0,0.32))',
-            backdropFilter: 'var(--glass-modal-blur, blur(24px))',
-            WebkitBackdropFilter: 'var(--glass-modal-blur, blur(24px))',
+            boxShadow: 'var(--fb-shadow-dialog, 0 18px 44px rgba(0,0,0,0.32))',
+            backdropFilter: 'var(--fb-overlay-blur, blur(24px))',
+            WebkitBackdropFilter: 'var(--fb-overlay-blur, blur(24px))',
           }}
         >
           {/* Draggable Header */}
@@ -379,7 +379,7 @@ export function WidgetApp() {
           <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2.5 py-2.5">
             <div className="flex items-center justify-between px-1">
               <span
-                className="text-[10px] font-semibold uppercase tracking-wide"
+                className="text-[11px] font-semibold"
                 style={{ color: 'var(--fb-on-surface-variant)' }}
               >
                 {t('widget.topTasks')}

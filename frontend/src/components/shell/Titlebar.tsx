@@ -133,14 +133,14 @@ export function Titlebar({
             <>
               <span
                 aria-hidden="true"
-                className="text-xs"
+                className="hidden text-xs md:inline"
                 style={{ color: 'var(--fb-outline)' }}
                 data-tauri-drag-region
               >
                 /
               </span>
               <span
-                className="truncate text-xs font-medium"
+                className="hidden truncate text-xs font-medium md:inline"
                 style={{ color: 'var(--fb-on-surface-variant)' }}
                 data-tauri-drag-region
               >

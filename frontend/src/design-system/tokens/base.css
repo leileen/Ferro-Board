@@ -168,14 +168,10 @@ select option {
   z-index: var(--fb-z-content);
   padding: var(--fb-shell-padding);
   gap: var(--fb-shell-gap);
-  transition:
-    padding var(--fb-duration-normal) var(--fb-ease-spatial),
-    gap var(--fb-duration-normal) var(--fb-ease-spatial);
 }
 
 .fb-main-row {
   gap: var(--fb-shell-gap);
-  transition: gap var(--fb-duration-normal) var(--fb-ease-spatial);
 }
 
 .fb-titlebar {
@@ -189,9 +185,7 @@ select option {
   transition:
     background-color var(--fb-duration-normal) var(--fb-ease-effects),
     border-color var(--fb-duration-normal) var(--fb-ease-effects),
-    border-radius var(--fb-duration-normal) var(--fb-ease-spatial),
-    box-shadow var(--fb-duration-normal) var(--fb-ease-effects),
-    height var(--fb-duration-normal) var(--fb-ease-spatial);
+    box-shadow var(--fb-duration-normal) var(--fb-ease-effects);
 }
 
 .fb-sidebar {
@@ -317,16 +311,45 @@ select option {
   left: 0;
   pointer-events: none;
   z-index: 0;
+  contain: layout style;
   will-change: transform, width, height;
   transition:
-    transform var(--fb-duration-lens, 320ms) var(--fb-ease-spatial),
-    width var(--fb-duration-lens, 320ms) var(--fb-ease-spatial),
-    height var(--fb-duration-lens, 320ms) var(--fb-ease-spatial),
-    opacity 160ms ease,
+    transform var(--fb-duration-lens, 260ms) var(--fb-ease-spatial),
+    width var(--fb-duration-lens, 260ms) var(--fb-ease-spatial),
+    height var(--fb-duration-lens, 260ms) var(--fb-ease-spatial),
+    opacity 150ms ease,
     background-color var(--fb-duration-fast) var(--fb-ease-effects),
     border-color var(--fb-duration-fast) var(--fb-ease-effects),
-    box-shadow var(--fb-duration-fast) var(--fb-ease-effects),
-    border-radius var(--fb-duration-normal) var(--fb-ease-spatial);
+    box-shadow var(--fb-duration-fast) var(--fb-ease-effects);
+}
+
+/* Utility classes for scrollbars, wrapped tab lists, chart isolation, and graph nodes */
+.fb-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.fb-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.fb-tabs-wrap {
+  border-radius: var(--fb-radius-card);
+  row-gap: 4px;
+}
+
+.fb-borderless-input:focus,
+.fb-borderless-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.fb-card-chart {
+  contain: layout style paint;
+}
+
+.fb-graph-node {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 /* Cards */
@@ -499,6 +522,18 @@ select option {
   box-shadow: var(--fb-shadow-elevated);
   -webkit-backdrop-filter: var(--fb-glass-blur);
   backdrop-filter: var(--fb-glass-blur);
+  animation: fb-tooltip-in 120ms var(--fb-ease-effects) both;
+}
+
+@keyframes fb-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 2px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 /* Staggered Entrance (GPU-composited transform + opacity only) */
@@ -508,7 +543,7 @@ select option {
 
 .fb-stagger-item {
   animation: fb-stagger-in var(--fb-duration-normal) var(--fb-ease-spatial) both;
-  animation-delay: calc(min(var(--stagger-i, 0), 8) * 24ms);
+  animation-delay: calc(min(var(--stagger-i, 0), 6) * 18ms);
 }
 
 @keyframes fb-fade-in {
@@ -523,7 +558,7 @@ select option {
 @keyframes fb-stagger-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;

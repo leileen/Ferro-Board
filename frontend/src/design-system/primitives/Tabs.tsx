@@ -58,10 +58,11 @@ export function Tabs({
 
 export interface TabsListProps {
   className?: string;
+  wrap?: boolean;
   children: ReactNode;
 }
 
-export function TabsList({ className = '', children }: TabsListProps) {
+export function TabsList({ className = '', wrap = false, children }: TabsListProps) {
   const ctx = useTabsContext();
   const listRef = useRef<HTMLDivElement>(null);
   const rect = useSlidingIndicator(listRef, ctx.value);
@@ -70,7 +71,7 @@ export function TabsList({ className = '', children }: TabsListProps) {
     <div
       ref={listRef}
       role="tablist"
-      className={`fb-toolbar-group relative inline-flex items-center gap-0.5 p-1 ${className}`}
+      className={`fb-toolbar-group relative inline-flex items-center gap-0.5 p-1 ${wrap ? 'fb-tabs-wrap flex-wrap' : 'fb-no-scrollbar'} ${className}`}
     >
       <SlidingIndicator rect={rect} variant="tab" />
       {children}
@@ -101,7 +102,7 @@ export function TabsTrigger({
       aria-controls={`${ctx.baseId}-panel-${value}`}
       data-sliding-active={active ? 'true' : undefined}
       onClick={() => ctx.setValue(value)}
-      className={`fb-btn relative z-10 inline-flex h-7 cursor-pointer items-center justify-center px-3 text-xs font-medium whitespace-nowrap ${className}`}
+      className={`fb-btn relative z-10 inline-flex h-7 cursor-pointer items-center justify-center px-2.5 text-xs font-medium whitespace-nowrap focus-visible:-outline-offset-2 ${className}`}
       style={{
         background: 'transparent',
         color: active

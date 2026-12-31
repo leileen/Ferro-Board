@@ -158,7 +158,7 @@ export function OnboardingDialog() {
                 className="flex flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0"
               >
                 <span
-                  className="h-1.5 flex-1 rounded-full transition-all"
+                  className="h-1.5 flex-1 rounded-full transition-colors duration-200"
                   style={{
                     background:
                       active || completed

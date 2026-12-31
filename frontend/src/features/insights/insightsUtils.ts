@@ -11,6 +11,7 @@ export interface HeatmapWeekColumn {
   monthLabel: string | null;
   cells: {
     day: HeatmapDay;
+    dayIndex: number;
     row: number; // 0 = Mon .. 6 = Sun
   }[];
 }
@@ -38,13 +39,15 @@ export function buildBurndownGeometry(
     point: p,
   }));
 
-  const actualPoints: SvgPoint[] = points
-    .map((p, i) =>
-      p.actualRemaining === null
-        ? null
-        : { x: mapX(i), y: mapY(p.actualRemaining), point: p },
-    )
-    .filter((v): v is SvgPoint => v !== null);
+  const actualPoints: SvgPoint[] = [];
+  const actualByDate: Record<string, SvgPoint> = {};
+  for (let i = 0; i < points.length; i += 1) {
+    const p = points[i];
+    if (p.actualRemaining === null) continue;
+    const pt: SvgPoint = { x: mapX(i), y: mapY(p.actualRemaining), point: p };
+    actualPoints.push(pt);
+    actualByDate[p.date] = pt;
+  }
 
   const toPolyline = (list: SvgPoint[]) =>
     list.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
@@ -59,16 +62,23 @@ export function buildBurndownGeometry(
         ].join(' ')
       : '';
 
+  const step = Math.max(1, Math.ceil(maxY / 5));
+  const yTicks: number[] = [];
+  for (let v = 0; v < maxY; v += step) yTicks.push(v);
+  if (yTicks[yTicks.length - 1] !== maxY) yTicks.push(maxY);
+
   return {
     innerW,
     innerH,
     maxY,
+    yTicks,
     padding,
     idealLine: toPolyline(idealPoints),
     actualLine: toPolyline(actualPoints),
     actualAreaPath,
     idealPoints,
     actualPoints,
+    actualByDate,
   };
 }
 
@@ -78,7 +88,8 @@ export function buildHeatmapColumns(days: HeatmapDay[]): HeatmapWeekColumn[] {
   let current: HeatmapWeekColumn | null = null;
   let lastMonth = -1;
 
-  for (const day of days) {
+  for (let dayIndex = 0; dayIndex < days.length; dayIndex += 1) {
+    const day = days[dayIndex];
     const parts = day.date.split('-').map((n) => Number.parseInt(n, 10));
     const dt = new Date(parts[0] || 2026, (parts[1] || 1) - 1, parts[2] || 1);
     const jsDay = dt.getDay(); // 0=Sun..6=Sat
@@ -95,7 +106,7 @@ export function buildHeatmapColumns(days: HeatmapDay[]): HeatmapWeekColumn[] {
       columns.push(current);
     }
 
-    current.cells.push({ day, row });
+    current.cells.push({ day, dayIndex, row });
   }
 
   return columns;

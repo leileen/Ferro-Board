@@ -277,7 +277,7 @@ export function SyncSettingsPanel() {
               style={{
                 background: 'var(--fb-error-container)',
                 color: 'var(--fb-on-error-container)',
-                borderRadius: 'var(--fb-radius-control)',
+                borderRadius: 'var(--fb-radius-input)',
               }}
             >
               <AlertTriangle size={14} className="mt-0.5 shrink-0" />
@@ -331,7 +331,7 @@ export function SyncSettingsPanel() {
             style={{
               background: 'var(--fb-warning-container)',
               color: 'var(--fb-on-warning-container)',
-              borderRadius: 'var(--fb-radius-control)',
+              borderRadius: 'var(--fb-radius-input)',
             }}
           >
             <AlertTriangle size={13} className="mt-0.5 shrink-0" />

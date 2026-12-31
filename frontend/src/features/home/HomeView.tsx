@@ -7,7 +7,6 @@ import {
   Card,
   CardDescription,
   CardHeader,
-  CardTitle,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -252,7 +251,7 @@ export function HomeView() {
             style={{
               background: 'var(--fb-secondary-container)',
               color: 'var(--fb-on-secondary-container)',
-              borderRadius: 'var(--fb-radius-control)',
+              borderRadius: 'var(--fb-radius-input)',
             }}
           >
             <span>{lastUndo.label}</span>
@@ -330,25 +329,25 @@ export function HomeView() {
             <Card>
               <CardHeader className="mb-0">
                 <CardDescription>{t('home.overdue')}</CardDescription>
-                <CardTitle className="tabular-nums text-2xl">{overdue.length}</CardTitle>
+                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>{overdue.length}</p>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="mb-0">
                 <CardDescription>{t('home.dueToday')}</CardDescription>
-                <CardTitle className="tabular-nums text-2xl">{dueToday.length}</CardTitle>
+                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>{dueToday.length}</p>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="mb-0">
                 <CardDescription>{t('home.dueThisWeek')}</CardDescription>
-                <CardTitle className="tabular-nums text-2xl">{dueWeek.length}</CardTitle>
+                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>{dueWeek.length}</p>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="mb-0">
                 <CardDescription>{t('home.inProgress')}</CardDescription>
-                <CardTitle className="tabular-nums text-2xl">{inProgress.length}</CardTitle>
+                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>{inProgress.length}</p>
               </CardHeader>
             </Card>
           </div>

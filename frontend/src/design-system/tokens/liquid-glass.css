@@ -48,10 +48,10 @@
   --fb-backdrop-saturate: 1.28;
   --fb-backdrop-grain-opacity: 0.055;
 
-  /* Semantic Labels & Separators */
+  /* Semantic Labels & Separators (WCAG AA tuned) */
   --fb-on-surface: #0d1018;
-  --fb-on-surface-variant: rgba(18, 22, 36, 0.74);
-  --fb-placeholder: rgba(18, 22, 36, 0.55);
+  --fb-on-surface-variant: rgba(14, 18, 32, 0.78);
+  --fb-placeholder: rgba(18, 22, 36, 0.58);
   --fb-outline: rgba(18, 22, 36, 0.28);
   --fb-outline-variant: rgba(18, 22, 36, 0.14);
   --fb-divider-color: rgba(18, 22, 36, 0.09);
@@ -159,8 +159,8 @@
   --fb-radius-pill: 9999px;
   --fb-radius-group: 9999px;
   --fb-radius-badge: 8px;
-  --fb-radius-input: 12px;
-  --fb-radius-card: 16px;
+  --fb-radius-input: 10px;
+  --fb-radius-card: 14px;
   --fb-radius-lane: 22px;
   --fb-radius-stage: 0px;
   --fb-radius-dialog: 24px;
@@ -174,12 +174,12 @@
   --fb-shadow-dialog: inset 0 1px 0.5px rgba(255, 255, 255, 0.92), 0 28px 72px rgba(14, 18, 42, 0.24), 0 4px 14px rgba(14, 18, 42, 0.09);
   --fb-shadow-sheet: inset 1px 0 0 rgba(255, 255, 255, 0.72), inset 0 1px 0.5px rgba(255, 255, 255, 0.88), -14px 0 44px rgba(14, 18, 42, 0.18);
 
-  /* Fluid Damped Spring (stiffness: 320, damping: 32, mass: 1.0) */
+  /* Fluid Damped Spring (snappy, zero bounce) */
   --fb-ease-spatial: linear(0, 0.008, 0.032, 0.07, 0.119, 0.178, 0.243, 0.312, 0.382, 0.452, 0.519, 0.583, 0.643, 0.698, 0.748, 0.793, 0.832, 0.866, 0.895, 0.919, 0.939, 0.955, 0.968, 0.978, 0.985, 0.991, 0.995, 0.997, 0.999, 1);
   --fb-ease-effects: cubic-bezier(0.32, 0.72, 0, 1);
-  --fb-duration-fast: 170ms;
-  --fb-duration-normal: 340ms;
-  --fb-duration-lens: 320ms;
+  --fb-duration-fast: 150ms;
+  --fb-duration-normal: 280ms;
+  --fb-duration-lens: 260ms;
   --fb-press-scale: 0.975;
 }
 
@@ -210,8 +210,8 @@
   --fb-backdrop-grain-opacity: 0.075;
 
   --fb-on-surface: #f5f7ff;
-  --fb-on-surface-variant: rgba(226, 232, 248, 0.76);
-  --fb-placeholder: rgba(226, 232, 248, 0.52);
+  --fb-on-surface-variant: rgba(232, 237, 252, 0.80);
+  --fb-placeholder: rgba(226, 232, 248, 0.56);
   --fb-outline: rgba(226, 232, 248, 0.28);
   --fb-outline-variant: rgba(255, 255, 255, 0.14);
   --fb-divider-color: rgba(255, 255, 255, 0.12);

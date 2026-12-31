@@ -91,9 +91,9 @@ export function UpdateDialog() {
               style={{ background: 'var(--fb-surface-container-highest)' }}
             >
               <div
-                className="h-full rounded-full transition-all"
+                className="h-full origin-left rounded-full transition-transform duration-200"
                 style={{
-                  width: `${progressPercent}%`,
+                  transform: `scaleX(${Math.max(0, Math.min(1, progressPercent / 100))})`,
                   background: 'var(--fb-primary)',
                 }}
               />
@@ -108,7 +108,7 @@ export function UpdateDialog() {
             style={{
               background: 'var(--fb-error-container)',
               color: 'var(--fb-on-error-container)',
-              borderRadius: 'var(--fb-radius-control)',
+              borderRadius: 'var(--fb-radius-input)',
             }}
           >
             {t('updater.errorPrefix', { message: errorMessage })}

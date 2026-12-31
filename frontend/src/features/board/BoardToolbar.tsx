@@ -116,7 +116,7 @@ export function BoardToolbar({
             value={filters.search}
             onChange={(e) => onFiltersChange({ search: e.target.value })}
             placeholder={`${t('common.search')}…`}
-            className="h-8 w-full border-0 bg-transparent px-2 text-xs outline-none focus-visible:outline-none"
+            className="fb-borderless-input h-8 w-full border-0 bg-transparent px-2 text-xs"
             style={{ color: 'var(--fb-on-surface)' }}
             aria-label={t('common.search')}
           />
@@ -126,7 +126,8 @@ export function BoardToolbar({
         <div
           role="group"
           aria-label="Board filters"
-          className="fb-toolbar-group inline-flex flex-wrap items-center gap-0.5 p-1"
+          className="fb-toolbar-group inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-[var(--fb-radius-card)] p-1"
+          style={{ borderRadius: 'var(--fb-radius-card)' }}
         >
           <select
             value={filters.priority}

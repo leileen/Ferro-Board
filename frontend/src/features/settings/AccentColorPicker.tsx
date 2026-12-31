@@ -99,7 +99,7 @@ export function AccentColorPicker({ compact = false }: AccentColorPickerProps) {
           style={{
             background: 'var(--fb-input-bg)',
             border: '1px solid var(--fb-input-border)',
-            borderRadius: 'var(--fb-radius-control)',
+            borderRadius: 'var(--fb-radius-input)',
           }}
         >
           <input

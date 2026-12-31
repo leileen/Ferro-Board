@@ -42,10 +42,10 @@ export function ToastHost() {
               color: 'var(--fb-on-surface)',
               border: '1px solid var(--fb-card-border, var(--fb-outline-variant))',
               borderLeft: `3px solid ${accent}`,
-              borderRadius: 'var(--fb-radius-control, 12px)',
+              borderRadius: 'var(--fb-radius-card)',
               boxShadow: 'var(--fb-shadow-elevated, 0 12px 32px rgba(0,0,0,0.2))',
-              backdropFilter: 'var(--glass-overlay-blur, none)',
-              WebkitBackdropFilter: 'var(--glass-overlay-blur, none)',
+              backdropFilter: 'var(--fb-overlay-blur, none)',
+              WebkitBackdropFilter: 'var(--fb-overlay-blur, none)',
             }}
           >
             <Icon size={15} className="mt-0.5 shrink-0" style={{ color: accent }} />
