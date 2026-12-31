@@ -36,6 +36,11 @@ pub(crate) fn shutdown_background_services(app: &tauri::AppHandle) {
     }
     if let Some(state) = app.try_state::<AppState>() {
         state.connectors.stop();
+        if let Ok(mut pending) = state.pending_hard_deletes.lock() {
+            for id in pending.drain() {
+                let _ = state.store.delete_task(id);
+            }
+        }
     }
 }
 
@@ -262,6 +267,7 @@ pub fn run() {
             // Tasks, Subtasks, History, Links, Attachments, Search
             commands::tasks::list_tasks,
             commands::tasks::list_all_tasks,
+            commands::tasks::get_task,
             commands::tasks::archived_tasks,
             commands::tasks::create_task,
             commands::tasks::quick_capture_create_task,
@@ -274,6 +280,9 @@ pub fn run() {
             commands::tasks::archive_task,
             commands::tasks::restore_task,
             commands::tasks::delete_task,
+            commands::tasks::schedule_task_delete,
+            commands::tasks::cancel_scheduled_task_delete,
+            commands::tasks::flush_scheduled_task_delete,
             commands::tasks::release_task,
             commands::tasks::subtasks,
             commands::tasks::task_history,
@@ -289,6 +298,11 @@ pub fn run() {
             commands::tasks::open_attachment,
             commands::tasks::reveal_path,
             commands::tasks::search_items,
+            // v0.1.7 Stage 1: Saved Views & Spotlight Weighted Search
+            commands::saved_views::list_saved_views,
+            commands::saved_views::upsert_saved_view,
+            commands::saved_views::delete_saved_view,
+            commands::search::spotlight_search,
             // Cycles
             commands::cycles::create_cycle,
             commands::cycles::update_cycle,

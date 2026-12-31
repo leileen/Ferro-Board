@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 
 import { useTheme } from '@/design-system/ThemeProvider';
-import { Badge, Button } from '@/design-system/primitives';
+import { Badge, Button, RollingNumber } from '@/design-system/primitives';
 import { useT } from '@/i18n';
 import { formatDuration } from '@/lib/format';
 import * as api from '@/lib/tauri';
@@ -213,8 +213,9 @@ export function FocusModeOverlay() {
             {phase === 'work' ? t('focus.workPhase') : t('focus.breakPhase')}
           </Badge>
           {completedSessions > 0 ? (
-            <Badge variant="outline" className="tabular-nums">
-              {t('focus.sessions', { count: completedSessions })}
+            <Badge variant="outline" className="tabular-nums gap-1">
+              <RollingNumber value={completedSessions} />
+              <span>/ {t('focus.sessions', { count: completedSessions }).replace(String(completedSessions), '').trim()}</span>
             </Badge>
           ) : null}
         </div>

@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, FileText, FolderKanban, Kanban, X, Zap } from 'lucide-react';
 
 import { FerroLogo } from '@/components/FerroLogo';
+import { SmartTaskInput } from '@/components/SmartTaskInput';
 import { ThemeProvider } from '@/design-system/ThemeProvider';
 import { Badge, Button } from '@/design-system/primitives';
 import { useT } from '@/i18n';
 import { addDaysIso, todayIso } from '@/lib/format';
+import type { SmartTaskParseResult } from '@/lib/smartTaskParser';
 import * as api from '@/lib/tauri';
-import type { Lane, Priority, Project, TaskTemplate } from '@/lib/types';
+import type { Lane, Priority, Project, TaskLabel, TaskTemplate } from '@/lib/types';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 
 const LAST_PROJECT_KEY = 'ferro-board.quick-capture.last-project';
@@ -23,8 +25,11 @@ export function QuickCaptureApp() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [lanes, setLanes] = useState<Lane[]>([]);
+  const [labels, setLabels] = useState<TaskLabel[]>([]);
   const [selectedLaneId, setSelectedLaneId] = useState('');
   const [title, setTitle] = useState('');
+  const [parsed, setParsed] = useState<SmartTaskParseResult | null>(null);
+  const [resetKey, setResetKey] = useState(0);
   const [priority, setPriority] = useState<Priority>('none');
   const [dueDate, setDueDate] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -48,15 +53,21 @@ export function QuickCaptureApp() {
   const loadLanesForProject = useCallback(async (projectId: string) => {
     if (!projectId) {
       setLanes([]);
+      setLabels([]);
       setSelectedLaneId('');
       return;
     }
     try {
-      const nextLanes = await api.listLanes(projectId);
+      const [nextLanes, nextLabels] = await Promise.all([
+        api.listLanes(projectId),
+        api.listLabels(projectId),
+      ]);
       setLanes(nextLanes);
+      setLabels(nextLabels);
       setSelectedLaneId(nextLanes[0]?.id ?? '');
     } catch {
       setLanes([]);
+      setLabels([]);
       setSelectedLaneId('');
     }
   }, []);
@@ -97,6 +108,7 @@ export function QuickCaptureApp() {
 
     let unlistenOpened: (() => void) | undefined;
     let unlistenSettings: (() => void) | undefined;
+    let unlistenState: (() => void) | undefined;
 
     void api
       .onQuickCaptureOpened(() => {
@@ -110,6 +122,19 @@ export function QuickCaptureApp() {
       });
 
     void api
+      .onStateChanged(() => {
+        void loadProjects();
+      })
+      .then((fn) => {
+        unlistenState = fn;
+      });
+
+    const onWindowFocus = () => {
+      void loadProjects();
+    };
+    window.addEventListener('focus', onWindowFocus);
+
+    void api
       .onSettingsChanged((nextSettings) => {
         applyExternalSettings(nextSettings);
       })
@@ -120,6 +145,8 @@ export function QuickCaptureApp() {
     return () => {
       unlistenOpened?.();
       unlistenSettings?.();
+      unlistenState?.();
+      window.removeEventListener('focus', onWindowFocus);
     };
   }, [applyExternalSettings, focusInput, hydrateSettings, loadProjects]);
 
@@ -158,31 +185,48 @@ export function QuickCaptureApp() {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    const trimmed = title.trim();
-    const laneId = selectedLaneId || lanes[0]?.id;
-    if (!trimmed || !laneId || submitting) return;
+    const rawTrimmed = title.trim();
+    const cleanTitle = parsed?.cleanTitle || rawTrimmed;
+    const targetProjectId = parsed?.projectId || selectedProjectId;
+    let laneId = selectedLaneId || lanes[0]?.id;
+    if (!rawTrimmed || !laneId || submitting) return;
+
+    const finalPriority = priority !== 'none' ? priority : (parsed?.priority ?? 'none');
+    const finalDueDate = dueDate.trim() || parsed?.dueDate || null;
+    const finalLabelIds = parsed?.labelIds ?? [];
 
     setSubmitting(true);
     setError(null);
     try {
+      if (targetProjectId && targetProjectId !== selectedProjectId) {
+        const targetLanes = await api.listLanes(targetProjectId);
+        if (targetLanes[0]) laneId = targetLanes[0].id;
+      }
+
       if (selectedTemplateId) {
-        await api.createTaskFromTemplate({
+        const created = await api.createTaskFromTemplate({
           laneId,
-          title: trimmed,
+          title: cleanTitle,
           templateId: selectedTemplateId,
-          dueDate: dueDate.trim() || null,
-          priorityOverride: priority !== 'none' ? priority : null,
+          dueDate: finalDueDate,
+          priorityOverride: finalPriority !== 'none' ? finalPriority : null,
         });
+        if (finalLabelIds.length > 0 && created?.id) {
+          await api.setTaskLabels(created.id, finalLabelIds);
+        }
         await api.hideQuickCapture();
       } else {
         await api.quickCaptureCreateTask(
           laneId,
-          trimmed,
-          priority,
-          dueDate.trim() || null,
+          cleanTitle,
+          finalPriority,
+          finalDueDate,
+          finalLabelIds.length > 0 ? finalLabelIds : null,
         );
       }
       setTitle('');
+      setParsed(null);
+      setResetKey((k) => k + 1);
       setPriority('none');
       setDueDate('');
       setSelectedTemplateId('');
@@ -271,16 +315,22 @@ export function QuickCaptureApp() {
               onSubmit={(e) => void handleSubmit(e)}
               className="flex min-h-0 flex-1 flex-col gap-3 p-4"
             >
-              {/* Auto-focused Task Title input */}
-              <input
-                ref={inputRef}
+              {/* Auto-focused IME-safe Smart Task Title input */}
+              <SmartTaskInput
+                inputRef={inputRef}
                 autoFocus
+                compact
+                showHint
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={setTitle}
+                onParsedChange={setParsed}
+                labels={labels}
+                projects={projects}
+                resetToken={resetKey}
                 placeholder={t('quickCapture.placeholder')}
                 className="w-full border-0 bg-transparent px-1 py-1.5 text-base font-medium outline-none focus-visible:outline-none"
                 style={{ color: 'var(--fb-on-surface)' }}
-                aria-label={t('task.title')}
+                ariaLabel={t('task.title')}
               />
 
               {/* Inline Project & Lane pickers (no native OS popups that steal focus) */}

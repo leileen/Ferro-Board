@@ -16,6 +16,7 @@ export {
 } from './Card';
 export { Dialog, type DialogProps } from './Dialog';
 export { Input, type InputProps } from './Input';
+export { RollingNumber, type RollingNumberProps } from './RollingNumber';
 export { Sheet, type SheetProps } from './Sheet';
 export {
   SlidingIndicator,

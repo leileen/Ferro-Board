@@ -1,4 +1,5 @@
 import { useEffect, useId, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 import { Button } from './Button';
@@ -39,7 +40,7 @@ export function Dialog({
 
   if (!open) return null;
 
-  return (
+  const content = (
     <div
       className="fixed inset-0 flex items-start justify-center px-4 pt-[12vh]"
       style={{ zIndex: 'var(--fb-z-dialog)' }}
@@ -101,4 +102,8 @@ export function Dialog({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(content, document.body)
+    : content;
 }

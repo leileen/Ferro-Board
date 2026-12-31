@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { AlertCircle, Database, FolderPlus } from 'lucide-react';
 
+import { RootDragCoordinator } from '@/components/shell/RootDragCoordinator';
 import {
   Badge,
   Button,
@@ -18,6 +19,10 @@ import { OverviewView } from '@/features/overview/OverviewView';
 import { useT } from '@/i18n';
 import type { Project } from '@/lib/types';
 import { usePresentationStore } from '@/stores/usePresentationStore';
+import {
+  canUseSplitView,
+  useSplitViewStore,
+} from '@/stores/useSplitViewStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 const InsightsView = lazy(() =>
@@ -29,6 +34,12 @@ const InsightsView = lazy(() =>
 const GraphView = lazy(() =>
   import('@/features/graph/GraphView').then((m) => ({
     default: m.GraphView,
+  })),
+);
+
+const SplitViewLayout = lazy(() =>
+  import('@/components/shell/SplitViewLayout').then((m) => ({
+    default: m.SplitViewLayout,
   })),
 );
 
@@ -44,6 +55,19 @@ export function WorkspaceStage({ activeProject }: WorkspaceStageProps) {
   const clearError = useWorkspaceStore((s) => s.clearError);
   const importSampleData = useWorkspaceStore((s) => s.importSampleData);
   const openOverlay = usePresentationStore((s) => s.openOverlay);
+  const splitEnabled = useSplitViewStore((s) => s.enabled);
+
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280,
+  );
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const showSplit = splitEnabled && canUseSplitView(viewportWidth) && Boolean(activeProject);
 
   if (isLoading) {
     return (
@@ -80,6 +104,21 @@ export function WorkspaceStage({ activeProject }: WorkspaceStageProps) {
         </div>
       ) : null}
 
+      <RootDragCoordinator>
+        {showSplit && activeProject ? (
+          <Suspense
+            fallback={
+              <div
+                className="flex flex-1 items-center justify-center p-8 text-xs"
+                style={{ color: 'var(--fb-on-surface-variant)' }}
+              >
+                {t('common.loading')}
+              </div>
+            }
+          >
+            <SplitViewLayout activeProject={activeProject} />
+          </Suspense>
+        ) : (
       <div
         key={`${activeView}::${activeProject?.id ?? 'none'}`}
         className="fb-view-enter flex min-h-0 flex-1 flex-col overflow-hidden"
@@ -146,6 +185,8 @@ export function WorkspaceStage({ activeProject }: WorkspaceStageProps) {
           <BoardView project={activeProject} />
         )}
       </div>
+        )}
+      </RootDragCoordinator>
     </main>
   );
 }

@@ -1,5 +1,7 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 
+import { useSpecularHighlight } from '../useSpecularHighlight';
+
 export type CardVariant = 'default' | 'elevated' | 'outlined' | 'interactive';
 
 export interface CardProps extends HTMLAttributes<HTMLDivElement> {
@@ -12,8 +14,11 @@ export function Card({
   className = '',
   style,
   children,
+  onPointerMove,
+  onPointerLeave,
   ...props
 }: CardProps) {
+  const specular = useSpecularHighlight<HTMLDivElement>();
   const variantClass =
     variant === 'elevated'
       ? 'fb-card-elevated'
@@ -24,6 +29,14 @@ export function Card({
   return (
     <div
       className={`${variantClass} p-4 ${className}`}
+      onPointerMove={(e) => {
+        if (variant === 'interactive') specular.onPointerMove(e);
+        onPointerMove?.(e);
+      }}
+      onPointerLeave={(e) => {
+        if (variant === 'interactive') specular.onPointerLeave(e);
+        onPointerLeave?.(e);
+      }}
       style={{
         ...(variant === 'outlined'
           ? {

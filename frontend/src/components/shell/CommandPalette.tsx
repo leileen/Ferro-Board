@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   CalendarDays,
   CalendarRange,
   Cloud,
+  Columns2,
   Compass,
   Database,
   FolderPlus,
+  History,
   Home,
   Kanban,
   Keyboard,
@@ -20,6 +22,7 @@ import {
   Settings,
   Sparkles,
   Sun,
+  Sunrise,
   Timer,
   Upload,
   Workflow,
@@ -29,19 +32,35 @@ import {
 import { useTheme } from '@/design-system/ThemeProvider';
 import { Badge, Dialog } from '@/design-system/primitives';
 import { useT } from '@/i18n';
-import { openQuickCapture, searchItems, toggleWidgetWindow } from '@/lib/tauri';
-import type { SearchResults } from '@/lib/types';
+import { foldVietnamese } from '@/lib/smartTaskParser';
+import { openQuickCapture, spotlightSearch, toggleWidgetWindow } from '@/lib/tauri';
+import type { SpotlightHistoryHit, SpotlightSearchResponse, SpotlightTaskHit } from '@/lib/types';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
+
+const SpotlightPreviewPane = lazy(() =>
+  import('./SpotlightPreviewPane').then((m) => ({
+    default: m.SpotlightPreviewPane,
+  })),
+);
 
 interface PaletteItem {
   id: string;
   group: string;
   label: string;
   hint?: string;
+  badge?: string;
   icon: typeof Search;
+  taskHit?: SpotlightTaskHit;
+  historyHit?: SpotlightHistoryHit;
   action: () => void;
 }
+
+const EMPTY_SPOTLIGHT: SpotlightSearchResponse = {
+  tasks: [],
+  projects: [],
+  history: [],
+};
 
 export function CommandPalette() {
   const t = useT();
@@ -60,12 +79,9 @@ export function CommandPalette() {
 
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [results, setResults] = useState<SearchResults>({
-    tasks: [],
-    projects: [],
-    cycles: [],
-  });
+  const [results, setResults] = useState<SpotlightSearchResponse>(EMPTY_SPOTLIGHT);
   const inputRef = useRef<HTMLInputElement>(null);
+  const requestSeqRef = useRef(0);
 
   const isOpen = activeOverlay?.kind === 'command-palette';
 
@@ -100,7 +116,8 @@ export function CommandPalette() {
     if (!isOpen) return;
     setQuery('');
     setSelectedIndex(0);
-    setResults({ tasks: [], projects: [], cycles: [] });
+    setResults(EMPTY_SPOTLIGHT);
+    requestSeqRef.current += 1;
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [isOpen]);
 
@@ -108,23 +125,65 @@ export function CommandPalette() {
     if (!isOpen) return;
     const trimmed = query.trim();
     if (!trimmed) {
-      setResults({ tasks: [], projects: [], cycles: [] });
+      requestSeqRef.current += 1;
+      setResults(EMPTY_SPOTLIGHT);
       return;
     }
+    const seq = ++requestSeqRef.current;
     const timer = window.setTimeout(() => {
-      void searchItems(trimmed, 12).then((res) => {
+      void spotlightSearch(trimmed, 20).then((res) => {
+        if (requestSeqRef.current !== seq) return;
         setResults(res);
         setSelectedIndex(0);
       });
-    }, 140);
+    }, 120);
     return () => window.clearTimeout(timer);
   }, [isOpen, query]);
 
   const items = useMemo<PaletteItem[]>(() => {
-    const q = query.trim().toLowerCase();
+    const q = foldVietnamese(query.trim());
     const list: PaletteItem[] = [];
 
+    // Weighted task search hits first when user types a query
+    if (q) {
+      for (const hit of results.tasks) {
+        list.push({
+          id: `task-${hit.task.id}`,
+          group: 'Search Results',
+          label: `${hit.projectKey}-${hit.task.number}  ${hit.task.title}`,
+          hint: hit.projectName,
+          badge: t(`spotlight.matchField.${hit.matchField}` as 'spotlight.matchField.title'),
+          icon: Search,
+          taskHit: hit,
+          action: () => {
+            void selectProject(hit.task.project_id).then(() => {
+              openOverlay({ kind: 'task-sheet', taskId: hit.task.id });
+            });
+          },
+        });
+      }
+    }
+
     const actions: PaletteItem[] = [
+      {
+        id: 'action-daily-review',
+        group: 'Actions',
+        label: t('dailyReview.title'),
+        hint: 'Review',
+        icon: Sunrise,
+        action: () => openOverlay({ kind: 'daily-review' }),
+      },
+      {
+        id: 'action-split-view',
+        group: 'Actions',
+        label: t('shortcuts.splitView'),
+        hint: 'Ctrl+\\',
+        icon: Columns2,
+        action: () => {
+          window.dispatchEvent(new CustomEvent('ferro:toggle-split-view'));
+          closeOverlay();
+        },
+      },
       {
         id: 'action-ds',
         group: 'Appearance',
@@ -329,8 +388,8 @@ export function CommandPalette() {
     for (const item of actions) {
       if (
         !q ||
-        item.label.toLowerCase().includes(q) ||
-        item.group.toLowerCase().includes(q)
+        foldVietnamese(item.label).includes(q) ||
+        foldVietnamese(item.group).includes(q)
       ) {
         list.push(item);
       }
@@ -339,8 +398,8 @@ export function CommandPalette() {
     for (const project of projects) {
       if (
         !q ||
-        project.name.toLowerCase().includes(q) ||
-        project.key.toLowerCase().includes(q)
+        foldVietnamese(project.name).includes(q) ||
+        foldVietnamese(project.key).includes(q)
       ) {
         list.push({
           id: `project-${project.id}`,
@@ -357,19 +416,23 @@ export function CommandPalette() {
       }
     }
 
-    for (const task of results.tasks) {
-      list.push({
-        id: `task-${task.id}`,
-        group: 'Search Results',
-        label: task.title,
-        hint: task.status,
-        icon: Search,
-        action: () => {
-          void selectProject(task.project_id).then(() => {
-            openOverlay({ kind: 'task-sheet', taskId: task.id });
-          });
-        },
-      });
+    if (q) {
+      for (const h of results.history.slice(0, 5)) {
+        list.push({
+          id: `hist-${h.seq}-${h.taskId}`,
+          group: t('spotlight.historyGroup'),
+          label: `${h.taskKey} · ${h.taskTitle}`,
+          hint: h.field,
+          badge: t('spotlight.matchField.history'),
+          icon: History,
+          historyHit: h,
+          action: () => {
+            void selectProject(h.projectId).then(() => {
+              openOverlay({ kind: 'task-sheet', taskId: h.taskId });
+            });
+          },
+        });
+      }
     }
 
     return list;
@@ -386,9 +449,11 @@ export function CommandPalette() {
     setActiveView,
     projects,
     selectProject,
-    results.tasks,
+    results,
     t,
   ]);
+
+  const activeItem = items[selectedIndex] ?? null;
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown') {
@@ -406,7 +471,7 @@ export function CommandPalette() {
   };
 
   return (
-    <Dialog open={isOpen} onClose={closeOverlay} maxWidth="36rem" hideHeader>
+    <Dialog open={isOpen} onClose={closeOverlay} maxWidth="54rem" hideHeader>
       <div
         className="flex items-center gap-2.5 px-4 py-3"
         style={{ borderBottom: '1px solid var(--fb-divider-color, transparent)' }}
@@ -427,53 +492,89 @@ export function CommandPalette() {
         </Badge>
       </div>
 
-      <div className="max-h-80 overflow-y-auto p-2">
-        {items.length === 0 ? (
-          <p
-            className="px-3 py-6 text-center text-xs"
-            style={{ color: 'var(--fb-on-surface-variant)' }}
-          >
-            No matching commands or items.
-          </p>
-        ) : (
-          <ul role="listbox" className="m-0 flex list-none flex-col gap-0.5 p-0">
-            {items.map((item, idx) => {
-              const Icon = item.icon;
-              const active = idx === selectedIndex;
-              return (
-                <li key={item.id} role="option" aria-selected={active}>
-                  <button
-                    type="button"
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                    onClick={item.action}
-                    className="fb-btn flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left text-xs"
-                    style={{
-                      borderRadius: 'var(--fb-radius-nav)',
-                      background: active
-                        ? 'var(--fb-nav-active-bg)'
-                        : 'transparent',
-                      color: active
-                        ? 'var(--fb-nav-active-fg)'
-                        : 'var(--fb-on-surface)',
-                      border: '1px solid transparent',
-                    }}
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <Icon size={14} className="shrink-0" />
-                      <span className="truncate font-medium">{item.label}</span>
-                    </span>
-                    <span
-                      className="shrink-0 text-[10px]"
-                      style={{ color: 'var(--fb-on-surface-variant)' }}
+      <div className="grid max-h-[26rem] min-h-[18rem] grid-cols-1 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+        {/* Left column: Results list */}
+        <div
+          className="overflow-y-auto p-2"
+          style={{
+            borderRight: '1px solid var(--fb-divider-color, var(--fb-outline-variant))',
+          }}
+        >
+          {items.length === 0 ? (
+            <p
+              className="px-3 py-6 text-center text-xs"
+              style={{ color: 'var(--fb-on-surface-variant)' }}
+            >
+              No matching commands or items.
+            </p>
+          ) : (
+            <ul role="listbox" className="m-0 flex list-none flex-col gap-0.5 p-0">
+              {items.map((item, idx) => {
+                const Icon = item.icon;
+                const active = idx === selectedIndex;
+                return (
+                  <li key={item.id} role="option" aria-selected={active}>
+                    <button
+                      type="button"
+                      onMouseEnter={() => setSelectedIndex(idx)}
+                      onClick={item.action}
+                      className="fb-btn flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs"
+                      style={{
+                        borderRadius: 'var(--fb-radius-nav)',
+                        background: active
+                          ? 'var(--fb-nav-active-bg)'
+                          : 'transparent',
+                        color: active
+                          ? 'var(--fb-nav-active-fg)'
+                          : 'var(--fb-on-surface)',
+                        border: '1px solid transparent',
+                      }}
                     >
-                      {item.hint ?? item.group}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Icon size={14} className="shrink-0" />
+                        <span className="truncate font-medium">{item.label}</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {item.badge ? (
+                          <Badge variant="outline" className="px-1.5 py-0 text-[9px]">
+                            {item.badge}
+                          </Badge>
+                        ) : null}
+                        <span
+                          className="text-[10px]"
+                          style={{ color: 'var(--fb-on-surface-variant)' }}
+                        >
+                          {item.hint ?? item.group}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {/* Right column: Live read-only Markdown Preview (lazy, zero CodeMirror) */}
+        <div className="hidden min-h-0 overflow-hidden md:block">
+          <Suspense
+            fallback={
+              <div
+                className="flex h-full items-center justify-center p-4 text-xs"
+                style={{ color: 'var(--fb-on-surface-variant)' }}
+              >
+                {t('common.loading')}
+              </div>
+            }
+          >
+            <SpotlightPreviewPane
+              taskHit={activeItem?.taskHit ?? null}
+              historyHit={activeItem?.historyHit ?? null}
+              commandLabel={activeItem && !activeItem.taskHit && !activeItem.historyHit ? activeItem.label : undefined}
+              commandHint={activeItem && !activeItem.taskHit && !activeItem.historyHit ? (activeItem.hint ?? activeItem.group) : undefined}
+            />
+          </Suspense>
+        </div>
       </div>
     </Dialog>
   );

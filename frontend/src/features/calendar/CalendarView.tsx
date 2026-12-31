@@ -1,16 +1,5 @@
 import { lazy, memo, Suspense, useMemo, useState } from 'react';
-import {
-  DndContext,
-  DragOverlay,
-  PointerSensor,
-  closestCenter,
-  useDraggable,
-  useDroppable,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-  type DragStartEvent,
-} from '@dnd-kit/core';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
 import {
   CalendarRange,
   ChevronLeft,
@@ -20,6 +9,12 @@ import {
   Plus,
   Repeat,
 } from 'lucide-react';
+
+import {
+  makeCalDayId,
+  makeCalTaskId,
+  makeCalUnscheduledId,
+} from '@/components/shell/RootDragCoordinator';
 
 import { useTheme } from '@/design-system/ThemeProvider';
 import { paletteHex } from '@/design-system/spaceTheme';
@@ -70,6 +65,7 @@ function taskDotColor(task: TaskItem, projectColor: string): string {
 }
 
 interface DraggableTaskPillProps {
+  paneId: 'left' | 'right';
   task: TaskItem;
   projectKey: string;
   dotColor: string;
@@ -80,6 +76,7 @@ interface DraggableTaskPillProps {
 }
 
 function DraggableTaskPill({
+  paneId,
   task,
   projectKey,
   dotColor,
@@ -89,7 +86,7 @@ function DraggableTaskPill({
   isOverlay = false,
 }: DraggableTaskPillProps) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `cal-task::${task.id}`,
+    id: makeCalTaskId(paneId, task.id),
     disabled: isOverlay,
   });
 
@@ -141,6 +138,7 @@ function DraggableTaskPill({
 }
 
 interface CalendarDayCellProps {
+  paneId: 'left' | 'right';
   day: CalendarDay;
   tasks: TaskItem[];
   projectKey: string;
@@ -152,6 +150,7 @@ interface CalendarDayCellProps {
 }
 
 const CalendarDayCell = memo(function CalendarDayCell({
+  paneId,
   day,
   tasks,
   projectKey,
@@ -163,7 +162,7 @@ const CalendarDayCell = memo(function CalendarDayCell({
 }: CalendarDayCellProps) {
   const t = useT();
   const { setNodeRef, isOver } = useDroppable({
-    id: `cal-day::${day.iso}`,
+    id: makeCalDayId(paneId, day.iso),
   });
 
   const maxVisible = isWeekMode ? 14 : 3;
@@ -222,6 +221,7 @@ const CalendarDayCell = memo(function CalendarDayCell({
         {visible.map((task) => (
           <DraggableTaskPill
             key={task.id}
+            paneId={paneId}
             task={task}
             projectKey={projectKey}
             dotColor={taskDotColor(task, projectColor)}
@@ -244,6 +244,7 @@ const CalendarDayCell = memo(function CalendarDayCell({
 });
 
 interface UnscheduledDropZoneProps {
+  paneId: 'left' | 'right';
   tasks: TaskItem[];
   projectKey: string;
   projectColor: string;
@@ -251,13 +252,14 @@ interface UnscheduledDropZoneProps {
 }
 
 function UnscheduledDropZone({
+  paneId,
   tasks,
   projectKey,
   projectColor,
   onOpenTask,
 }: UnscheduledDropZoneProps) {
   const t = useT();
-  const { setNodeRef, isOver } = useDroppable({ id: 'cal-unscheduled' });
+  const { setNodeRef, isOver } = useDroppable({ id: makeCalUnscheduledId(paneId) });
 
   return (
     <aside
@@ -295,6 +297,7 @@ function UnscheduledDropZone({
           {tasks.map((task) => (
             <DraggableTaskPill
               key={task.id}
+              paneId={paneId}
               task={task}
               projectKey={projectKey}
               dotColor={taskDotColor(task, projectColor)}
@@ -309,9 +312,10 @@ function UnscheduledDropZone({
 
 interface CalendarViewProps {
   project: Project;
+  paneId?: 'left' | 'right';
 }
 
-export function CalendarView({ project }: CalendarViewProps) {
+export function CalendarView({ project, paneId = 'left' }: CalendarViewProps) {
   const t = useT();
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
@@ -320,15 +324,11 @@ export function CalendarView({ project }: CalendarViewProps) {
   const tasks = useWorkspaceStore((s) => s.tasks);
   const cycles = useWorkspaceStore((s) => s.cycles);
   const recurrenceRules = useWorkspaceStore((s) => s.recurrenceRules);
-  const updateTask = useWorkspaceStore((s) => s.updateTask);
-  const beginMutation = useWorkspaceStore((s) => s.beginMutation);
-  const endMutation = useWorkspaceStore((s) => s.endMutation);
   const openOverlay = usePresentationStore((s) => s.openOverlay);
 
   const [mode, setMode] = useState<'month' | 'week' | 'time-block'>('month');
   const [anchorDate, setAnchorDate] = useState(() => new Date());
   const [unscheduledOpen, setUnscheduledOpen] = useState(true);
-  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 
   const todayIsoStr = useMemo(() => toLocalIsoDate(new Date()), []);
   const recurrenceIds = useMemo(
@@ -336,10 +336,6 @@ export function CalendarView({ project }: CalendarViewProps) {
     [recurrenceRules],
   );
   const projectColor = project.theme_colors[0] ?? paletteHex(project.color);
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-  );
 
   const activeTasks = useMemo(
     () => tasks.filter((item) => !item.archived_at),
@@ -385,10 +381,6 @@ export function CalendarView({ project }: CalendarViewProps) {
     return map;
   }, [cycles]);
 
-  const activeTask = activeTaskId
-    ? activeTasks.find((item) => item.id === activeTaskId) ?? null
-    : null;
-
   const handleNavigate = (dir: -1 | 0 | 1) => {
     if (dir === 0) {
       setAnchorDate(new Date());
@@ -399,52 +391,7 @@ export function CalendarView({ project }: CalendarViewProps) {
     );
   };
 
-  const handleDragStart = (event: DragStartEvent) => {
-    const id = String(event.active.id);
-    if (!id.startsWith('cal-task::')) return;
-    beginMutation('calendar-drag');
-    setActiveTaskId(id.slice('cal-task::'.length));
-  };
-
-  const handleDragCancel = () => {
-    setActiveTaskId(null);
-    endMutation('calendar-drag');
-  };
-
-  const handleDragEnd = async (event: DragEndEvent) => {
-    setActiveTaskId(null);
-    try {
-      const { active, over } = event;
-      if (!over) return;
-      const activeId = String(active.id);
-      const overId = String(over.id);
-      if (!activeId.startsWith('cal-task::')) return;
-
-      const taskId = activeId.slice('cal-task::'.length);
-      const targetTask = activeTasks.find((item) => item.id === taskId);
-      if (!targetTask) return;
-
-      if (overId.startsWith('cal-day::')) {
-        const newDue = overId.slice('cal-day::'.length);
-        if (targetTask.due_date?.slice(0, 10) !== newDue) {
-          await updateTask({ ...targetTask, due_date: newDue });
-        }
-      } else if (overId === 'cal-unscheduled' && targetTask.due_date !== null) {
-        await updateTask({ ...targetTask, due_date: null });
-      }
-    } finally {
-      endMutation('calendar-drag');
-    }
-  };
-
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragStart={handleDragStart}
-      onDragCancel={handleDragCancel}
-      onDragEnd={(e) => void handleDragEnd(e)}
-    >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3 pt-4">
@@ -551,7 +498,7 @@ export function CalendarView({ project }: CalendarViewProps) {
               </div>
             }
           >
-            <TimeBlockingView project={project} anchorDate={anchorDate} />
+            <TimeBlockingView project={project} anchorDate={anchorDate} paneId={paneId} />
           </Suspense>
         ) : (
         <div className="flex min-h-0 flex-1 gap-3.5 overflow-hidden px-5 pb-5">
@@ -623,6 +570,7 @@ export function CalendarView({ project }: CalendarViewProps) {
                       {week.map((day) => (
                         <CalendarDayCell
                           key={day.iso}
+                          paneId={paneId}
                           day={day}
                           tasks={tasksByDate.get(day.iso) ?? []}
                           projectKey={project.key}
@@ -650,6 +598,7 @@ export function CalendarView({ project }: CalendarViewProps) {
 
           {unscheduledOpen ? (
             <UnscheduledDropZone
+              paneId={paneId}
               tasks={unscheduledTasks}
               projectKey={project.key}
               projectColor={projectColor}
@@ -661,20 +610,5 @@ export function CalendarView({ project }: CalendarViewProps) {
         </div>
         )}
       </div>
-
-      <DragOverlay>
-        {activeTask ? (
-          <div className="w-48">
-            <DraggableTaskPill
-              task={activeTask}
-              projectKey={project.key}
-              dotColor={taskDotColor(activeTask, projectColor)}
-              onOpen={() => {}}
-              isOverlay
-            />
-          </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
   );
 }

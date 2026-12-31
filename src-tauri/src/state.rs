@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
@@ -18,6 +19,7 @@ pub struct AppState {
     pub is_syncing: Arc<AtomicBool>,
     pub shortcut_status: Arc<Mutex<ShortcutStatus>>,
     pub quick_capture_last_shown: Arc<Mutex<Option<Instant>>>,
+    pub pending_hard_deletes: Arc<Mutex<HashSet<String>>>,
 }
 
 impl AppState {
@@ -57,6 +59,7 @@ impl AppState {
             is_syncing: Arc::new(AtomicBool::new(false)),
             shortcut_status: Arc::new(Mutex::new(initial_shortcut_status)),
             quick_capture_last_shown: Arc::new(Mutex::new(None)),
+            pending_hard_deletes: Arc::new(Mutex::new(HashSet::new())),
         })
     }
 
@@ -101,6 +104,10 @@ impl AppState {
 
     pub fn sync_state_path(&self) -> PathBuf {
         self.data_dir().join("sync-state.json")
+    }
+
+    pub fn saved_views_path(&self) -> PathBuf {
+        self.data_dir().join("saved-views.json")
     }
 }
 

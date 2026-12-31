@@ -49,6 +49,7 @@ import type {
 import { useBoardPrefsStore } from '@/stores/useBoardPrefsStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
+import { useUndoStore } from '@/stores/useUndoStore';
 import { useUpdaterStore } from '@/stores/useUpdaterStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
@@ -248,6 +249,7 @@ export function SettingsDialog() {
     const source = await api.pickFile([{ name: 'JSON', extensions: ['json'] }]);
     if (!source) return;
     try {
+      useUndoStore.getState().clear();
       const summary = await api.importJsonFromFile(source, mode);
       await refreshActiveProject();
       setStatusMsg(
@@ -284,6 +286,7 @@ export function SettingsDialog() {
     const dir = await api.pickFolder();
     if (!dir) return;
     try {
+      useUndoStore.getState().clear();
       const res = await api.importFolderBundle(dir, 'merge');
       await refreshActiveProject();
       setBackups(await api.listBackups());

@@ -30,6 +30,7 @@ interface UseBoardKeyboardNavOptions {
   layout: BoardLayout;
   lanes: Lane[];
   tasks: TaskItem[];
+  onRenameFocused?: (taskId: string) => void;
 }
 
 export function useBoardKeyboardNav({
@@ -37,6 +38,7 @@ export function useBoardKeyboardNav({
   layout,
   lanes,
   tasks,
+  onRenameFocused,
 }: UseBoardKeyboardNavOptions): void {
   const openOverlay = usePresentationStore((s) => s.openOverlay);
   const updateTask = useWorkspaceStore((s) => s.updateTask);
@@ -93,6 +95,12 @@ export function useBoardKeyboardNav({
       if (key === 'f' && focusedTaskId) {
         event.preventDefault();
         openOverlay({ kind: 'focus-mode', taskId: focusedTaskId });
+        return;
+      }
+
+      if (key === 'f2' && focusedTaskId && onRenameFocused) {
+        event.preventDefault();
+        onRenameFocused(focusedTaskId);
         return;
       }
 
@@ -171,7 +179,7 @@ export function useBoardKeyboardNav({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [enabled, layout, lanes, tasks, openOverlay, updateTask]);
+  }, [enabled, layout, lanes, tasks, openOverlay, updateTask, onRenameFocused]);
 }
 
 function scrollTaskIntoView(taskId: string) {

@@ -717,3 +717,65 @@ select option {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── v0.1.7 Stage 4: Flagship Motion Graphic Utilities ────────────────────── */
+
+[data-resizing="true"],
+[data-resizing="true"] * {
+  transition: none !important;
+  animation-duration: 0ms !important;
+}
+
+.fb-bar-fill {
+  transition: clip-path 320ms var(--fb-ease-effects);
+  will-change: clip-path;
+}
+
+.fb-line-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: fb-line-draw-in 380ms var(--fb-ease-effects) forwards;
+}
+
+@keyframes fb-line-draw-in {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.fb-area-reveal {
+  clip-path: inset(0 100% 0 0);
+  animation: fb-area-reveal-in 380ms var(--fb-ease-effects) forwards;
+}
+
+@keyframes fb-area-reveal-in {
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.fb-heatmap-fade {
+  animation: fb-fade-in 300ms var(--fb-ease-effects) both;
+}
+
+.fb-edge-flow {
+  stroke-dasharray: 8 6;
+  animation: fb-edge-dash-flow 0.9s linear infinite;
+}
+
+[data-doc-hidden="true"] .fb-edge-flow {
+  animation-play-state: paused !important;
+}
+
+@keyframes fb-edge-dash-flow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.fb-check-draw path,
+.fb-check-draw polyline {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: fb-line-draw-in 220ms var(--fb-ease-effects) forwards;
+}

@@ -15,6 +15,10 @@ export function ShortcutsDialog() {
       items: [
         { keys: quickCaptureShortcut || 'Ctrl+Shift+Space', desc: t('shortcuts.quickCapture') },
         { keys: 'Ctrl K', desc: t('shortcuts.palette') },
+        { keys: 'Ctrl \\', desc: t('shortcuts.splitView') },
+        { keys: 'Alt ← / →', desc: t('shortcuts.switchPane') },
+        { keys: 'Ctrl Z', desc: t('shortcuts.undo') },
+        { keys: 'Ctrl Y', desc: t('shortcuts.redo') },
         { keys: 'Ctrl ,', desc: t('shortcuts.settings') },
         { keys: '?', desc: t('shortcuts.help') },
         { keys: 'Esc', desc: t('shortcuts.escape') },
@@ -29,6 +33,7 @@ export function ShortcutsDialog() {
         { keys: 'C', desc: t('shortcuts.newTask') },
         { keys: '1 / 2 / 3 / 4', desc: t('shortcuts.setPriority') },
         { keys: 'F', desc: t('shortcuts.focusMode') },
+        { keys: 'F2', desc: t('shortcuts.renameTask') },
       ],
     },
     {

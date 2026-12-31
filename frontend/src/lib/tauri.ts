@@ -62,7 +62,11 @@ import type {
   RecurrenceRule,
   RecurringSpawnResult,
   SearchResults,
+  SavedView,
   ShortcutStatus,
+  SpotlightHistoryHit,
+  SpotlightSearchResponse,
+  SpotlightTaskHit,
   StateChangedPayload,
   SwimlaneMoveDto,
   SyncRunSummary,
@@ -218,7 +222,7 @@ export async function sendDesktopNotification(
 export async function getUpdaterStatus(): Promise<UpdaterConfigStatus> {
   if (!isTauri()) {
     return {
-      currentVersion: '0.1.6',
+      currentVersion: '0.1.7',
       configured: false,
       endpoint:
         'https://github.com/leileen/Ferro-Board/releases/latest/download/latest.json',
@@ -232,12 +236,14 @@ export async function quickCaptureCreateTask(
   title: string,
   priority?: Priority,
   dueDate?: string | null,
+  labelIds?: string[] | null,
 ): Promise<TaskItem> {
   return invoke<TaskItem>('quick_capture_create_task', {
     laneId,
     title,
     priority: priority ?? null,
     dueDate: dueDate ?? null,
+    labelIds: labelIds ?? null,
   });
 }
 
@@ -443,6 +449,11 @@ export async function listAllTasks(): Promise<TaskItem[]> {
   return invoke<TaskItem[]>('list_all_tasks');
 }
 
+export async function getTask(id: string): Promise<TaskItem | null> {
+  if (!isTauri()) return null;
+  return invoke<TaskItem | null>('get_task', { id });
+}
+
 export async function archivedTasks(projectId: string): Promise<TaskItem[]> {
   if (!isTauri()) return [];
   return invoke<TaskItem[]>('archived_tasks', { projectId });
@@ -452,8 +463,9 @@ export async function createTask(
   laneId: string,
   title: string,
   atTop = false,
+  isUndoRedo = false,
 ): Promise<TaskItem> {
-  return invoke<TaskItem>('create_task', { laneId, title, atTop });
+  return invoke<TaskItem>('create_task', { laneId, title, atTop, isUndoRedo });
 }
 
 export async function createTaskWithParent(
@@ -461,25 +473,31 @@ export async function createTaskWithParent(
   title: string,
   parentId: string | null,
   atTop = false,
+  isUndoRedo = false,
 ): Promise<TaskItem> {
   return invoke<TaskItem>('create_task_with_parent', {
     laneId,
     title,
     atTop,
     parentId,
+    isUndoRedo,
   });
 }
 
-export async function updateTask(task: TaskItem): Promise<TaskItem> {
-  return invoke<TaskItem>('update_task', { task });
+export async function updateTask(
+  task: TaskItem,
+  isUndoRedo = false,
+): Promise<TaskItem> {
+  return invoke<TaskItem>('update_task', { task, isUndoRedo });
 }
 
 export async function moveTask(
   id: string,
   laneId: string,
   index: number,
+  isUndoRedo = false,
 ): Promise<TaskItem> {
-  return invoke<TaskItem>('move_task', { id, laneId, index });
+  return invoke<TaskItem>('move_task', { id, laneId, index, isUndoRedo });
 }
 
 export async function moveTaskToSwimlane(
@@ -487,39 +505,65 @@ export async function moveTaskToSwimlane(
   laneId: string,
   index: number,
   swimlane: SwimlaneMoveDto | null,
+  isUndoRedo = false,
 ): Promise<TaskItem> {
   return invoke<TaskItem>('move_task_to_swimlane', {
     id,
     laneId,
     index,
     swimlane,
+    isUndoRedo,
   });
 }
 
 export async function setTaskStatus(
   id: string,
   status: TaskStatus,
+  isUndoRedo = false,
 ): Promise<TaskItem> {
-  return invoke<TaskItem>('set_task_status', { id, status });
+  return invoke<TaskItem>('set_task_status', { id, status, isUndoRedo });
 }
 
 export async function setTaskLabels(
   taskId: string,
   labelIds: string[],
+  isUndoRedo = false,
 ): Promise<TaskItem> {
-  return invoke<TaskItem>('set_task_labels', { taskId, labelIds });
+  return invoke<TaskItem>('set_task_labels', { taskId, labelIds, isUndoRedo });
 }
 
-export async function archiveTask(id: string): Promise<TaskItem> {
-  return invoke<TaskItem>('archive_task', { id });
+export async function archiveTask(
+  id: string,
+  isUndoRedo = false,
+): Promise<TaskItem> {
+  return invoke<TaskItem>('archive_task', { id, isUndoRedo });
 }
 
-export async function restoreTask(id: string): Promise<TaskItem> {
-  return invoke<TaskItem>('restore_task', { id });
+export async function restoreTask(
+  id: string,
+  isUndoRedo = false,
+): Promise<TaskItem> {
+  return invoke<TaskItem>('restore_task', { id, isUndoRedo });
 }
 
-export async function deleteTask(id: string): Promise<void> {
-  return invoke<void>('delete_task', { id });
+export async function deleteTask(
+  id: string,
+  isUndoRedo = false,
+): Promise<void> {
+  return invoke<void>('delete_task', { id, isUndoRedo });
+}
+
+export async function scheduleTaskDelete(id: string): Promise<TaskItem> {
+  return invoke<TaskItem>('schedule_task_delete', { id });
+}
+
+export async function cancelScheduledTaskDelete(id: string): Promise<TaskItem> {
+  return invoke<TaskItem>('cancel_scheduled_task_delete', { id });
+}
+
+export async function flushScheduledTaskDelete(id: string): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>('flush_scheduled_task_delete', { id });
 }
 
 export async function releaseTask(id: string): Promise<TaskItem> {
@@ -612,6 +656,33 @@ export async function searchItems(
   }
   return invoke<SearchResults>('search_items', { query, limit });
 }
+
+// ── v0.1.7 Stage 1: Saved Views & Spotlight Weighted Search ────────────────
+
+export async function listSavedViews(): Promise<SavedView[]> {
+  if (!isTauri()) return [];
+  return invoke<SavedView[]>('list_saved_views');
+}
+
+export async function upsertSavedView(view: SavedView): Promise<SavedView> {
+  return invoke<SavedView>('upsert_saved_view', { view });
+}
+
+export async function deleteSavedView(id: string): Promise<void> {
+  return invoke<void>('delete_saved_view', { id });
+}
+
+export async function spotlightSearch(
+  query: string,
+  limit = 20,
+): Promise<SpotlightSearchResponse> {
+  if (!isTauri()) {
+    return { tasks: [], projects: [], history: [] };
+  }
+  return invoke<SpotlightSearchResponse>('spotlight_search', { query, limit });
+}
+
+export type { SpotlightTaskHit, SpotlightHistoryHit };
 
 // ── Cycles ──────────────────────────────────────────────────────────────────
 

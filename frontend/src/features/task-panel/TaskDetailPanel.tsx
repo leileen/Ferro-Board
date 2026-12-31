@@ -26,6 +26,7 @@ import {
 import {
   Badge,
   Button,
+  Dialog,
   Input,
   Sheet,
   Tabs,
@@ -58,7 +59,9 @@ import {
   useProjectBoardPrefs,
 } from '@/stores/useBoardPrefsStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
+import { useSplitViewStore } from '@/stores/useSplitViewStore';
 import { useToastStore } from '@/stores/useToastStore';
+import { useUndoStore } from '@/stores/useUndoStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 const MarkdownEditor = lazy(() =>
@@ -102,6 +105,7 @@ export function TaskDetailPanel() {
 
   const prefs = useProjectBoardPrefs(activeProjectId);
   const updateForProject = useBoardPrefsStore((s) => s.updateForProject);
+  const splitEnabled = useSplitViewStore((s) => s.enabled);
 
   const taskId =
     activeOverlay?.kind === 'task-sheet' ? activeOverlay.taskId : null;
@@ -460,15 +464,7 @@ export function TaskDetailPanel() {
     }
   };
 
-  return (
-    <Sheet
-      open={Boolean(task)}
-      onClose={closeOverlay}
-      title={task ? `${project?.key ?? 'TASK'}-${task.number}` : 'Task'}
-      description={task ? task.title : undefined}
-      width="38rem"
-    >
-      {task ? (
+  const panelContent = task ? (
         <div className="flex flex-col gap-4">
           {/* Quick action strip */}
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -538,7 +534,47 @@ export function TaskDetailPanel() {
                 size="icon"
                 aria-label={t('common.delete')}
                 onClick={() => {
-                  void deleteTask(task.id);
+                  const deletedId = task.id;
+                  const deletedTitle = task.title;
+                  void deleteTask(deletedId, true).then(() => {
+                    const entry = useUndoStore.getState().past[
+                      useUndoStore.getState().past.length - 1
+                    ];
+                    const flushTimer = window.setTimeout(() => {
+                      void api.flushScheduledTaskDelete(deletedId);
+                    }, 12_500);
+                    useToastStore.getState().pushToast({
+                      tone: 'info',
+                      message: t('undo.deletedToast', { title: deletedTitle }),
+                      durationMs: 12_000,
+                      action: {
+                        label: t('common.undo'),
+                        onClick: async () => {
+                          window.clearTimeout(flushTimer);
+                          if (entry) {
+                            await useUndoStore.getState().undoEntryById(entry.id, {
+                              getTask: (id) => api.getTask(id),
+                              updateTask: (tk, flag) => api.updateTask(tk, flag),
+                              moveTask: (id, l, i, flag) => api.moveTask(id, l, i, flag),
+                              setTaskLabels: (id, ls, flag) => api.setTaskLabels(id, ls, flag),
+                              archiveTask: (id, flag) => api.archiveTask(id, flag),
+                              restoreTask: (id, flag) => api.restoreTask(id, flag),
+                              cancelScheduledTaskDelete: (id) => api.cancelScheduledTaskDelete(id),
+                              scheduleTaskDelete: (id) => api.scheduleTaskDelete(id),
+                              createTask: (l, ti, top, flag) => api.createTask(l, ti, top, flag),
+                              deleteTask: (id, flag) => api.deleteTask(id, flag),
+                              upsertTimeBlock: (b) => api.upsertTimeBlock(b),
+                              deleteTimeBlock: (id) => api.deleteTimeBlock(id),
+                              refreshAll: () => refreshActiveProject(),
+                            });
+                          } else {
+                            await api.cancelScheduledTaskDelete(deletedId);
+                            await refreshActiveProject();
+                          }
+                        },
+                      },
+                    });
+                  });
                   closeOverlay();
                 }}
               >
@@ -1508,7 +1544,36 @@ export function TaskDetailPanel() {
             </TabsContent>
           </Tabs>
         </div>
-      ) : null}
+  ) : null;
+
+  if (splitEnabled) {
+    return (
+      <Dialog
+        open={Boolean(task)}
+        onClose={closeOverlay}
+        title={task ? `${project?.key ?? 'TASK'}-${task.number}` : 'Task'}
+        description={task ? task.title : undefined}
+        maxWidth="46rem"
+      >
+        <div className="max-h-[72vh] overflow-y-auto pr-1">{panelContent}</div>
+      </Dialog>
+    );
+  }
+
+  const originRect =
+    activeOverlay?.kind === 'task-sheet' ? activeOverlay.originRect : undefined;
+
+  return (
+    <Sheet
+      open={Boolean(task)}
+      onClose={closeOverlay}
+      title={task ? `${project?.key ?? 'TASK'}-${task.number}` : 'Task'}
+      description={task ? task.title : undefined}
+      width="38rem"
+      originRect={originRect}
+      morphTaskId={task?.id}
+    >
+      {panelContent}
     </Sheet>
   );
 }

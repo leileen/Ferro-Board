@@ -1,29 +1,23 @@
 import { useMemo, useState } from 'react';
-import {
-  DndContext,
-  DragOverlay,
-  KeyboardSensor,
-  PointerSensor,
-  closestCorners,
-  useDroppable,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-  type DragStartEvent,
-} from '@dnd-kit/core';
+import { useDroppable } from '@dnd-kit/core';
 import {
   SortableContext,
   horizontalListSortingStrategy,
-  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Plus, Trash2 } from 'lucide-react';
 
-import { Badge, Button, Tooltip } from '@/design-system/primitives';
+import { SmartTaskInput } from '@/components/SmartTaskInput';
+import {
+  makeBoardCellId,
+  makeBoardTaskId,
+  makeLaneDragId,
+} from '@/components/shell/RootDragCoordinator';
+import { Badge, Button, RollingNumber, Tooltip } from '@/design-system/primitives';
 import { useT } from '@/i18n';
-import * as api from '@/lib/tauri';
+import type { SmartTaskParseResult } from '@/lib/smartTaskParser';
 import type {
   BoardPrefs,
   Lane,
@@ -36,7 +30,6 @@ import type {
 } from '@/lib/types';
 import { useBoardSelectionStore } from '@/stores/useBoardSelectionStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
-import { useToastStore } from '@/stores/useToastStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { TaskCard } from './TaskCard';
@@ -49,28 +42,6 @@ interface SwimlaneRow {
 }
 
 const PRIORITY_ROWS: Priority[] = ['urgent', 'high', 'medium', 'low', 'none'];
-
-function laneContainerId(laneId: string, rowKey: string) {
-  return `container::${laneId}::${rowKey}`;
-}
-
-function taskDragId(taskId: string, rowKey: string) {
-  return `task::${taskId}::${rowKey}`;
-}
-
-function parseTaskDragId(id: string): { taskId: string; rowKey: string } | null {
-  if (!id.startsWith('task::')) return null;
-  const parts = id.split('::');
-  if (parts.length < 3) return null;
-  return { taskId: parts[1], rowKey: parts.slice(2).join('::') };
-}
-
-function parseContainerId(id: string): { laneId: string; rowKey: string } | null {
-  if (!id.startsWith('container::')) return null;
-  const parts = id.split('::');
-  if (parts.length < 3) return null;
-  return { laneId: parts[1], rowKey: parts.slice(2).join('::') };
-}
 
 interface DroppableCellProps {
   id: string;
@@ -108,6 +79,7 @@ function DroppableCell({ id, children, isEmpty, emptyLabel }: DroppableCellProps
 }
 
 interface SortableLaneHeaderProps {
+  paneId: 'left' | 'right';
   lane: Lane;
   count: number;
   canReorder: boolean;
@@ -117,6 +89,7 @@ interface SortableLaneHeaderProps {
 }
 
 function SortableLaneHeader({
+  paneId,
   lane,
   count,
   canReorder,
@@ -134,7 +107,7 @@ function SortableLaneHeader({
 
   const { attributes, listeners, setNodeRef, transform, transition } =
     useSortable({
-      id: `lane::${lane.id}`,
+      id: makeLaneDragId(paneId, lane.id),
       disabled: !canReorder || editing,
     });
 
@@ -207,7 +180,7 @@ function SortableLaneHeader({
             fontWeight: 'var(--fb-weight-heading, 700)',
           }}
         >
-          {count}
+          <RollingNumber value={count} />
         </Badge>
       </div>
 
@@ -242,6 +215,7 @@ function SortableLaneHeader({
 }
 
 interface KanbanBoardProps {
+  paneId?: 'left' | 'right';
   projectKey: string;
   lanes: Lane[];
   tasks: TaskItem[];
@@ -250,9 +224,12 @@ interface KanbanBoardProps {
   blockedTaskIds: string[];
   timeEntries: TimeEntry[];
   prefs: BoardPrefs;
+  inlineEditingTaskId?: string | null;
+  onChangeInlineEditingTaskId?: (taskId: string | null) => void;
 }
 
 export function KanbanBoard({
+  paneId = 'left',
   projectKey,
   lanes,
   tasks,
@@ -261,13 +238,14 @@ export function KanbanBoard({
   blockedTaskIds,
   timeEntries,
   prefs,
+  inlineEditingTaskId = null,
+  onChangeInlineEditingTaskId,
 }: KanbanBoardProps) {
   const t = useT();
-  const moveTask = useWorkspaceStore((s) => s.moveTask);
-  const moveTaskToSwimlane = useWorkspaceStore((s) => s.moveTaskToSwimlane);
-  const moveLane = useWorkspaceStore((s) => s.moveLane);
   const deleteLane = useWorkspaceStore((s) => s.deleteLane);
   const createTask = useWorkspaceStore((s) => s.createTask);
+  const updateTask = useWorkspaceStore((s) => s.updateTask);
+  const setTaskLabels = useWorkspaceStore((s) => s.setTaskLabels);
   const startTimer = useWorkspaceStore((s) => s.startTimer);
   const stopTimer = useWorkspaceStore((s) => s.stopTimer);
   const beginMutation = useWorkspaceStore((s) => s.beginMutation);
@@ -287,6 +265,7 @@ export function KanbanBoard({
     event: React.MouseEvent | React.KeyboardEvent,
     taskId: string,
     groupIds: string[],
+    originEl?: HTMLElement | null,
   ) => {
     if ('metaKey' in event && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
@@ -299,17 +278,19 @@ export function KanbanBoard({
       return;
     }
     setFocusedTask(taskId);
-    openOverlay({ kind: 'task-sheet', taskId });
+    const rect = originEl?.getBoundingClientRect();
+    openOverlay({
+      kind: 'task-sheet',
+      taskId,
+      originRect: rect
+        ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+        : undefined,
+    });
   };
 
-  const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [quickAddLaneId, setQuickAddLaneId] = useState<string | null>(null);
   const [quickAddTitle, setQuickAddTitle] = useState('');
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  const [quickAddParsed, setQuickAddParsed] = useState<SmartTaskParseResult | null>(null);
 
   const visibleLanes = useMemo(
     () =>
@@ -399,121 +380,46 @@ export function KanbanBoard({
     else void startTimer(taskId);
   };
 
-  const handleDragStart = (event: DragStartEvent) => {
-    beginMutation('drag');
-    setActiveDragId(String(event.active.id));
-  };
-
-  const handleDragCancel = () => {
-    setActiveDragId(null);
-    endMutation('drag');
-  };
-
-  const handleDragEnd = async (event: DragEndEvent) => {
-    setActiveDragId(null);
-    const { active, over } = event;
-    try {
-      if (!over || active.id === over.id) return;
-      const activeId = String(active.id);
-      const overId = String(over.id);
-
-      // Lane header reorder (excludes backlog)
-      if (activeId.startsWith('lane::') && overId.startsWith('lane::')) {
-        const boardLanes = lanes.filter((l) => l.status !== 'backlog');
-        const fromId = activeId.slice(6);
-        const toId = overId.slice(6);
-        const targetIndex = boardLanes.findIndex((l) => l.id === toId);
-        if (targetIndex >= 0) {
-          await moveLane(fromId, targetIndex);
-        }
-        return;
-      }
-
-      const dragged = parseTaskDragId(activeId);
-      if (!dragged) return;
-
-      let targetLaneId: string | null = null;
-      let targetRowKey = dragged.rowKey;
-      let targetIndex = 0;
-
-      const overContainer = parseContainerId(overId);
-      const overTask = parseTaskDragId(overId);
-
-      if (overContainer) {
-        targetLaneId = overContainer.laneId;
-        targetRowKey = overContainer.rowKey;
-        targetIndex = tasks.filter((item) => item.lane_id === targetLaneId).length;
-      } else if (overTask) {
-        const targetTaskObj = tasks.find((item) => item.id === overTask.taskId);
-        if (!targetTaskObj) return;
-        targetLaneId = targetTaskObj.lane_id;
-        targetRowKey = overTask.rowKey;
-        const laneList = tasks.filter(
-          (item) => item.lane_id === targetLaneId && item.id !== dragged.taskId,
-        );
-        const idx = laneList.findIndex((item) => item.id === overTask.taskId);
-        targetIndex = idx >= 0 ? idx : laneList.length;
-      } else {
-        return;
-      }
-
-      const draggedTaskObj = tasks.find((item) => item.id === dragged.taskId);
-      const targetLaneObj = lanes.find((l) => l.id === targetLaneId);
-      const movingBlockedToDoing =
-        Boolean(draggedTaskObj) &&
-        draggedTaskObj?.status !== 'doing' &&
-        targetLaneObj?.status === 'doing' &&
-        blockedSet.has(dragged.taskId);
-
-      const targetRow = rows.find((r) => r.key === targetRowKey);
-      if (prefs.swimlane !== 'none' && targetRow?.moveDto && targetRowKey !== dragged.rowKey) {
-        let dto = targetRow.moveDto;
-        if (dto.kind === 'label' && dragged.rowKey.startsWith('lbl-') && dragged.rowKey !== 'lbl-none') {
-          dto = { ...dto, fromLabelId: dragged.rowKey.slice(4) };
-        }
-        await moveTaskToSwimlane(dragged.taskId, targetLaneId, targetIndex, dto);
-      } else {
-        await moveTask(dragged.taskId, targetLaneId, targetIndex);
-      }
-
-      if (movingBlockedToDoing) {
-        void api
-          .listTaskBlockers(dragged.taskId)
-          .then((blockers) => {
-            if (blockers.length === 0) return;
-            const keys = blockers.map((b) => b.taskKey).join(', ');
-            useToastStore.getState().pushToast({
-              tone: 'warning',
-              message: t('links.blockedDragWarning', { blockers: keys }),
-              durationMs: 6000,
-            });
-          })
-          .catch(() => {
-            // Non-fatal toast helper
-          });
-      }
-    } finally {
-      endMutation('drag');
-    }
-  };
-
-  const activeTask = useMemo(() => {
-    if (!activeDragId) return null;
-    const parsed = parseTaskDragId(activeDragId);
-    if (!parsed) return null;
-    return tasks.find((item) => item.id === parsed.taskId) ?? null;
-  }, [activeDragId, tasks]);
-
   const handleQuickAddSubmit = async (laneId: string) => {
     const trimmed = quickAddTitle.trim();
     if (!trimmed) {
       setQuickAddLaneId(null);
       return;
     }
-    const created = await createTask(laneId, trimmed, false);
+    const cleanTitle = quickAddParsed?.cleanTitle || trimmed;
+    const created = await createTask(laneId, cleanTitle, false);
     if (created) {
+      if (quickAddParsed?.priority || quickAddParsed?.dueDate) {
+        await updateTask({
+          ...created,
+          priority: quickAddParsed.priority ?? created.priority,
+          due_date: quickAddParsed.dueDate ?? created.due_date,
+        });
+      }
+      if (quickAddParsed && quickAddParsed.labelIds.length > 0) {
+        await setTaskLabels(created.id, quickAddParsed.labelIds);
+      }
       setQuickAddTitle('');
+      setQuickAddParsed(null);
       setQuickAddLaneId(null);
+    }
+  };
+
+  const handleStartInlineEdit = (taskId: string) => {
+    beginMutation('inline-task-rename');
+    onChangeInlineEditingTaskId?.(taskId);
+  };
+
+  const handleCancelInlineEdit = () => {
+    onChangeInlineEditingTaskId?.(null);
+    endMutation('inline-task-rename');
+  };
+
+  const handleCommitInlineEdit = async (task: TaskItem, nextTitle: string) => {
+    onChangeInlineEditingTaskId?.(null);
+    endMutation('inline-task-rename');
+    if (nextTitle.trim() && nextTitle.trim() !== task.title) {
+      await updateTask({ ...task, title: nextTitle.trim() }, true);
     }
   };
 
@@ -525,16 +431,9 @@ export function KanbanBoard({
 
   const boardLaneIds = lanes
     .filter((l) => l.status !== 'backlog')
-    .map((l) => `lane::${l.id}`);
+    .map((l) => makeLaneDragId(paneId, l.id));
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCorners}
-      onDragStart={handleDragStart}
-      onDragEnd={(e) => void handleDragEnd(e)}
-      onDragCancel={handleDragCancel}
-    >
       <div className="flex flex-1 flex-col gap-4 overflow-auto px-5 pb-5 pt-1">
         <SortableContext
           items={boardLaneIds}
@@ -544,7 +443,7 @@ export function KanbanBoard({
             <div className="flex flex-1 gap-3.5 pb-2">
               {visibleLanes.map((lane, laneIdx) => {
                 const laneTasks = tasksByLane.get(lane.id) ?? [];
-                const cId = laneContainerId(lane.id, 'all');
+                const cId = makeBoardCellId(paneId, lane.id, 'all');
                 const isAdding = quickAddLaneId === lane.id;
                 return (
                   <section
@@ -554,6 +453,7 @@ export function KanbanBoard({
                     style={{ '--stagger-i': laneIdx } as React.CSSProperties}
                   >
                     <SortableLaneHeader
+                      paneId={paneId}
                       lane={lane}
                       count={laneTasks.length}
                       canReorder={lane.status !== 'backlog'}
@@ -566,7 +466,7 @@ export function KanbanBoard({
                     />
 
                     <SortableContext
-                      items={laneTasks.map((item) => taskDragId(item.id, 'all'))}
+                      items={laneTasks.map((item) => makeBoardTaskId(paneId, item.id, 'all'))}
                       strategy={verticalListSortingStrategy}
                     >
                       <DroppableCell
@@ -577,7 +477,7 @@ export function KanbanBoard({
                         {laneTasks.map((task, taskIdx) => (
                           <TaskCard
                             key={task.id}
-                            dragId={taskDragId(task.id, 'all')}
+                            dragId={makeBoardTaskId(paneId, task.id, 'all')}
                             staggerIndex={laneIdx + taskIdx}
                             task={task}
                             projectKey={projectKey}
@@ -589,12 +489,25 @@ export function KanbanBoard({
                             prefs={prefs}
                             selected={selectedSet.has(task.id)}
                             focused={focusedTaskId === task.id}
+                            isInlineEditing={inlineEditingTaskId === task.id}
+                            onStartInlineEdit={() => handleStartInlineEdit(task.id)}
+                            onCommitInlineEdit={(nextTitle) =>
+                              void handleCommitInlineEdit(task, nextTitle)
+                            }
+                            onCancelInlineEdit={handleCancelInlineEdit}
+                            onQuickPriorityChange={(priority) =>
+                              void updateTask({ ...task, priority }, true)
+                            }
+                            onQuickDueDateChange={(dueDate) =>
+                              void updateTask({ ...task, due_date: dueDate }, true)
+                            }
                             onToggleSelect={() => toggleSelect(task.id)}
-                            onOpen={(e) =>
+                            onOpen={(e, originEl) =>
                               handleCardOpen(
                                 e,
                                 task.id,
                                 laneTasks.map((item) => item.id),
+                                originEl,
                               )
                             }
                             onToggleTimer={() => handleToggleTimer(task.id)}
@@ -609,15 +522,19 @@ export function KanbanBoard({
                             }}
                             className="flex flex-col gap-2 pt-1"
                           >
-                            <input
+                            <SmartTaskInput
                               autoFocus
+                              compact
                               value={quickAddTitle}
-                              onChange={(e) => setQuickAddTitle(e.target.value)}
+                              onChange={setQuickAddTitle}
+                              onParsedChange={setQuickAddParsed}
+                              labels={labels}
+                              resetToken={quickAddLaneId ?? ''}
                               onKeyDown={(e) => {
                                 if (e.key === 'Escape') setQuickAddLaneId(null);
                               }}
                               placeholder={t('board.taskTitle')}
-                              className="fb-input h-9 px-3 text-sm"
+                              className="fb-input h-9 w-full px-3 text-sm"
                             />
                             <div className="flex justify-end gap-1.5">
                               <Button
@@ -649,6 +566,7 @@ export function KanbanBoard({
                     className="w-[288px] shrink-0 px-2"
                   >
                     <SortableLaneHeader
+                      paneId={paneId}
                       lane={lane}
                       count={(tasksByLane.get(lane.id) ?? []).length}
                       canReorder={lane.status !== 'backlog'}
@@ -684,7 +602,7 @@ export function KanbanBoard({
                         const cellTasks = rowTasks.filter(
                           (item) => item.lane_id === lane.id,
                         );
-                        const cId = laneContainerId(lane.id, row.key);
+                        const cId = makeBoardCellId(paneId, lane.id, row.key);
                         return (
                           <div
                             key={cId}
@@ -692,7 +610,7 @@ export function KanbanBoard({
                           >
                             <SortableContext
                               items={cellTasks.map((item) =>
-                                taskDragId(item.id, row.key),
+                                makeBoardTaskId(paneId, item.id, row.key),
                               )}
                               strategy={verticalListSortingStrategy}
                             >
@@ -704,7 +622,7 @@ export function KanbanBoard({
                                 {cellTasks.map((task, cellIdx) => (
                                   <TaskCard
                                     key={`${task.id}-${row.key}`}
-                                    dragId={taskDragId(task.id, row.key)}
+                                    dragId={makeBoardTaskId(paneId, task.id, row.key)}
                                     staggerIndex={cellIdx}
                                     task={task}
                                     projectKey={projectKey}
@@ -720,12 +638,25 @@ export function KanbanBoard({
                                     prefs={prefs}
                                     selected={selectedSet.has(task.id)}
                                     focused={focusedTaskId === task.id}
+                                    isInlineEditing={inlineEditingTaskId === task.id}
+                                    onStartInlineEdit={() => handleStartInlineEdit(task.id)}
+                                    onCommitInlineEdit={(nextTitle) =>
+                                      void handleCommitInlineEdit(task, nextTitle)
+                                    }
+                                    onCancelInlineEdit={handleCancelInlineEdit}
+                                    onQuickPriorityChange={(priority) =>
+                                      void updateTask({ ...task, priority }, true)
+                                    }
+                                    onQuickDueDateChange={(dueDate) =>
+                                      void updateTask({ ...task, due_date: dueDate }, true)
+                                    }
                                     onToggleSelect={() => toggleSelect(task.id)}
-                                    onOpen={(e) =>
+                                    onOpen={(e, originEl) =>
                                       handleCardOpen(
                                         e,
                                         task.id,
                                         cellTasks.map((item) => item.id),
+                                        originEl,
                                       )
                                     }
                                     onToggleTimer={() => handleToggleTimer(task.id)}
@@ -744,26 +675,5 @@ export function KanbanBoard({
           )}
         </SortableContext>
       </div>
-
-      <DragOverlay>
-        {activeTask ? (
-          <div className="w-72">
-            <TaskCard
-              dragId="overlay"
-              task={activeTask}
-              projectKey={projectKey}
-              labels={labels}
-              module={activeTask.module_id ? modulesById.get(activeTask.module_id) : undefined}
-              blocked={blockedSet.has(activeTask.id)}
-              timeEntries={timeEntriesByTask.get(activeTask.id) ?? []}
-              prefs={prefs}
-              onOpen={() => {}}
-              onToggleTimer={() => {}}
-              isOverlay
-            />
-          </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Bot,
+  Columns2,
   Copy,
   Layers,
   Minus,
@@ -31,6 +32,8 @@ import {
 import type { Project } from '@/lib/types';
 import { useFocusStore } from '@/stores/useFocusStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
+import { canUseSplitView, useSplitViewStore } from '@/stores/useSplitViewStore';
+import { useToastStore } from '@/stores/useToastStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 interface TitlebarProps {
@@ -50,6 +53,8 @@ export function Titlebar({
   const openOverlay = usePresentationStore((s) => s.openOverlay);
   const externalSyncCount = useWorkspaceStore((s) => s.externalSyncCount);
   const pendingReload = useWorkspaceStore((s) => s.pendingReload);
+  const splitEnabled = useSplitViewStore((s) => s.enabled);
+  const toggleSplitView = useSplitViewStore((s) => s.toggle);
   const focusStatus = useFocusStore((s) => s.status);
   const focusRemaining = useFocusStore((s) => s.remainingSeconds);
   const focusClock = `${String(Math.floor(focusRemaining / 60)).padStart(2, '0')}:${String(focusRemaining % 60).padStart(2, '0')}`;
@@ -224,6 +229,28 @@ export function Titlebar({
           >
             <Timer size={14} />
             {focusStatus === 'running' ? <span>{focusClock}</span> : null}
+          </Button>
+        </Tooltip>
+
+        <Tooltip content={t('splitView.toggle')}>
+          <Button
+            variant={splitEnabled ? 'tonal' : 'ghost'}
+            size="icon"
+            className="h-7 w-7"
+            aria-label={t('splitView.toggle')}
+            aria-pressed={splitEnabled}
+            onClick={() => {
+              if (!splitEnabled && !canUseSplitView(window.innerWidth)) {
+                useToastStore.getState().pushToast({
+                  tone: 'warning',
+                  message: t('splitView.tooNarrow'),
+                });
+                return;
+              }
+              toggleSplitView();
+            }}
+          >
+            <Columns2 size={14} />
           </Button>
         </Tooltip>
 

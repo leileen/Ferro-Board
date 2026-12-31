@@ -12,6 +12,8 @@ pub mod local_ai;
 pub mod mcp;
 pub mod projects;
 pub mod recurrence;
+pub mod saved_views;
+pub mod search;
 pub mod sync;
 pub mod system;
 pub mod tasks;

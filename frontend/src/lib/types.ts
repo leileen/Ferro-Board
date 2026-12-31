@@ -894,3 +894,84 @@ export interface FocusSyncPayload {
   breakMinutes: number;
   timestamp: number;
 }
+
+// ── v0.1.7 Stage 1: Saved Views & Spotlight Search ──────────────────────────
+
+export type SavedViewDuePreset = 'all' | 'today' | 'overdue' | 'next_7_days' | 'none';
+
+export interface SavedViewFilters {
+  search: string;
+  priority: Priority | 'all';
+  labelId: string;
+  moduleId: string;
+  cycleId: string;
+  agent: 'all' | 'claimed' | 'blocked';
+  duePreset: SavedViewDuePreset;
+}
+
+export interface SavedView {
+  id: string;
+  name: string;
+  icon: string;
+  projectId: string | null;
+  layout: BoardLayout | null;
+  filters: SavedViewFilters;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type SpotlightMatchField =
+  | 'key'
+  | 'title'
+  | 'subtask'
+  | 'label'
+  | 'notes'
+  | 'attachment'
+  | 'history';
+
+export interface SpotlightTaskHit {
+  task: TaskItem;
+  projectKey: string;
+  projectName: string;
+  matchField: SpotlightMatchField;
+  matchSnippet: string;
+  score: number;
+  labels: string[];
+  subtaskTotal: number;
+  subtaskDone: number;
+  attachmentNames: string[];
+}
+
+export interface SpotlightHistoryHit {
+  taskId: string;
+  taskKey: string;
+  taskTitle: string;
+  projectId: string;
+  field: string;
+  oldValue: string;
+  newValue: string;
+  actor: string;
+  at: number;
+  seq: number;
+}
+
+export interface SpotlightSearchResponse {
+  tasks: SpotlightTaskHit[];
+  projects: Project[];
+  history: SpotlightHistoryHit[];
+}
+
+export type SplitPaneView =
+  | 'time-block'
+  | 'calendar'
+  | 'board'
+  | 'cycles'
+  | 'graph'
+  | 'insights';
+
+export interface OriginRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}

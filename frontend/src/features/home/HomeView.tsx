@@ -1,18 +1,21 @@
 import { useMemo, useState } from 'react';
-import { Check, Plus, RotateCcw } from 'lucide-react';
+import { Check, Plus, RotateCcw, Sunrise } from 'lucide-react';
 
+import { SmartTaskInput } from '@/components/SmartTaskInput';
 import {
   Badge,
   Button,
   Card,
   CardDescription,
   CardHeader,
+  RollingNumber,
   Tabs,
   TabsList,
   TabsTrigger,
 } from '@/design-system/primitives';
 import { useT, type TranslationKey } from '@/i18n';
 import { addDaysIso, todayIso } from '@/lib/format';
+import type { SmartTaskParseResult } from '@/lib/smartTaskParser';
 import * as api from '@/lib/tauri';
 import type { TaskItem } from '@/lib/types';
 import { usePresentationStore } from '@/stores/usePresentationStore';
@@ -37,9 +40,13 @@ export function HomeView() {
 
   const [mode, setMode] = useState<HomeMode>('day');
   const [quickTitle, setQuickTitle] = useState('');
+  const [quickParsed, setQuickParsed] = useState<SmartTaskParseResult | null>(null);
+  const [quickResetKey, setQuickResetKey] = useState(0);
   const [quickProjectId, setQuickProjectId] = useState(
     activeProjectId ?? projects[0]?.id ?? '',
   );
+  const updateTask = useWorkspaceStore((s) => s.updateTask);
+  const labels = useWorkspaceStore((s) => s.labels);
 
   const today = todayIso();
   const weekEnd = addDaysIso(7);
@@ -102,13 +109,29 @@ export function HomeView() {
 
   const handleQuickAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targetProject = quickProjectId || projects[0]?.id;
+    const targetProject =
+      quickParsed?.projectId || quickProjectId || projects[0]?.id;
     if (!targetProject || !quickTitle.trim()) return;
     const lanes = await api.listLanes(targetProject);
     const todoLane = lanes.find((l) => l.status === 'todo') ?? lanes[0];
     if (!todoLane) return;
-    const created = await createTask(todoLane.id, quickTitle.trim(), true, true);
-    if (created) setQuickTitle('');
+    const cleanTitle = quickParsed?.cleanTitle || quickTitle.trim();
+    const created = await createTask(todoLane.id, cleanTitle, true, true);
+    if (created) {
+      if (quickParsed?.priority || quickParsed?.dueDate) {
+        await updateTask({
+          ...created,
+          priority: quickParsed.priority ?? created.priority,
+          due_date: quickParsed.dueDate ?? created.due_date,
+        });
+      }
+      if (quickParsed && quickParsed.labelIds.length > 0) {
+        await api.setTaskLabels(created.id, quickParsed.labelIds);
+      }
+      setQuickTitle('');
+      setQuickParsed(null);
+      setQuickResetKey((k) => k + 1);
+    }
   };
 
   const openTaskSheet = (task: TaskItem) => {
@@ -141,7 +164,7 @@ export function HomeView() {
               color: 'var(--fb-on-surface-variant)',
             }}
           >
-            <Check size={11} />
+            <Check size={11} className="fb-check-draw" />
           </button>
           <button
             type="button"
@@ -206,20 +229,30 @@ export function HomeView() {
             </div>
           </div>
 
-          <Tabs value={mode} onValueChange={(v) => setMode(v as HomeMode)}>
-            <TabsList>
-              <TabsTrigger value="day">{t('home.mode.day')}</TabsTrigger>
-              <TabsTrigger value="week">{t('home.mode.week')}</TabsTrigger>
-              <TabsTrigger value="focus">{t('home.mode.focus')}</TabsTrigger>
-              <TabsTrigger value="cards">{t('home.mode.cards')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="tonal"
+              size="sm"
+              onClick={() => openOverlay({ kind: 'daily-review' })}
+            >
+              <Sunrise size={14} />
+              {t('dailyReview.openBtn')}
+            </Button>
+            <Tabs value={mode} onValueChange={(v) => setMode(v as HomeMode)}>
+              <TabsList>
+                <TabsTrigger value="day">{t('home.mode.day')}</TabsTrigger>
+                <TabsTrigger value="week">{t('home.mode.week')}</TabsTrigger>
+                <TabsTrigger value="focus">{t('home.mode.focus')}</TabsTrigger>
+                <TabsTrigger value="cards">{t('home.mode.cards')}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
         </div>
 
         {/* Quick-Add bar + Undo */}
         <form
           onSubmit={(e) => void handleQuickAdd(e)}
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-start gap-2"
         >
           <select
             value={quickProjectId || projects[0]?.id || ''}
@@ -233,13 +266,19 @@ export function HomeView() {
               </option>
             ))}
           </select>
-          <input
-            value={quickTitle}
-            onChange={(e) => setQuickTitle(e.target.value)}
-            placeholder={t('home.quickAdd')}
-            className="fb-input h-9 flex-1 min-w-[200px] px-3 text-sm"
-          />
-          <Button variant="primary" size="sm" type="submit" disabled={projects.length === 0}>
+          <div className="min-w-[220px] flex-1">
+            <SmartTaskInput
+              value={quickTitle}
+              onChange={setQuickTitle}
+              onParsedChange={setQuickParsed}
+              labels={labels}
+              projects={projects}
+              resetToken={quickResetKey}
+              placeholder={t('home.quickAdd')}
+              showHint
+            />
+          </div>
+          <Button variant="primary" size="sm" type="submit" disabled={projects.length === 0} className="h-9">
             <Plus size={14} />
             {t('common.add')}
           </Button>
@@ -329,25 +368,33 @@ export function HomeView() {
             <Card>
               <CardHeader className="mb-0">
                 <CardDescription>{t('home.overdue')}</CardDescription>
-                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>{overdue.length}</p>
+                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>
+                  <RollingNumber value={overdue.length} />
+                </p>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="mb-0">
                 <CardDescription>{t('home.dueToday')}</CardDescription>
-                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>{dueToday.length}</p>
+                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>
+                  <RollingNumber value={dueToday.length} />
+                </p>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="mb-0">
                 <CardDescription>{t('home.dueThisWeek')}</CardDescription>
-                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>{dueWeek.length}</p>
+                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>
+                  <RollingNumber value={dueWeek.length} />
+                </p>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="mb-0">
                 <CardDescription>{t('home.inProgress')}</CardDescription>
-                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>{inProgress.length}</p>
+                <p className="tabular-nums m-0 text-2xl font-bold leading-tight" style={{ color: 'var(--fb-on-surface)' }}>
+                  <RollingNumber value={inProgress.length} />
+                </p>
               </CardHeader>
             </Card>
           </div>

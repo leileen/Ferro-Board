@@ -395,3 +395,26 @@
     --fb-toolbar-group-border: rgba(235, 235, 245, 0.48);
   }
 }
+
+/* Local mouse-tracking specular rim sheen (Liquid Glass only; never on :root) */
+[data-design-system="liquid-glass"] [data-specular-active="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    180px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.28),
+    transparent 65%
+  );
+  opacity: 0.9;
+}
+
+[data-design-system="liquid-glass"][data-theme="dark"] [data-specular-active="true"]::after {
+  background: radial-gradient(
+    180px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.14),
+    transparent 65%
+  );
+}

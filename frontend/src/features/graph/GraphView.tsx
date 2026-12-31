@@ -68,6 +68,8 @@ interface GraphNodeCardProps {
   dimmed: boolean;
   isGlass: boolean;
   criticalStroke: string;
+  snapState: 'none' | 'valid' | 'cycle';
+  registerNodeRef: (nodeId: string, el: HTMLDivElement | null) => void;
   onPointerDown: (event: React.PointerEvent, nodeId: string) => void;
   onOpen: (nodeId: string) => void;
   onStartConnect: (event: React.PointerEvent, nodeId: string) => void;
@@ -80,13 +82,24 @@ const GraphNodeCard = memo(function GraphNodeCard({
   dimmed,
   isGlass,
   criticalStroke,
+  snapState,
+  registerNodeRef,
   onPointerDown,
   onOpen,
   onStartConnect,
 }: GraphNodeCardProps) {
   const t = useT();
+  const portColor =
+    snapState === 'cycle'
+      ? '#e5484d'
+      : snapState === 'valid'
+        ? 'var(--fb-primary)'
+        : isCritical
+          ? criticalStroke
+          : 'var(--fb-outline)';
   return (
     <div
+      ref={(el) => registerNodeRef(node.id, el)}
       data-graph-node="true"
       data-graph-node-id={node.id}
       role="button"
@@ -113,12 +126,17 @@ const GraphNodeCard = memo(function GraphNodeCard({
         height: `${GRAPH_NODE_HEIGHT}px`,
         cursor: 'move',
         opacity: dimmed ? 0.52 : 1,
-        borderColor: isCritical
-          ? criticalStroke
-          : node.isBlocked
-            ? '#f59e0b'
-            : 'var(--fb-card-border)',
-        borderWidth: isCritical ? '2px' : '1px',
+        borderColor:
+          snapState === 'cycle'
+            ? '#e5484d'
+            : snapState === 'valid'
+              ? 'var(--fb-primary)'
+              : isCritical
+                ? criticalStroke
+                : node.isBlocked
+                  ? '#f59e0b'
+                  : 'var(--fb-card-border)',
+        borderWidth: isCritical || snapState !== 'none' ? '2px' : '1px',
         boxShadow: isCritical
           ? isGlass
             ? `0 0 0 2px ${criticalStroke}55, 0 8px 24px ${criticalStroke}28`
@@ -129,10 +147,16 @@ const GraphNodeCard = memo(function GraphNodeCard({
       {/* Input port (left) */}
       <span
         aria-hidden="true"
-        className="absolute -left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2"
+        className="absolute -left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 transition-transform"
         style={{
-          background: 'var(--fb-surface-container-lowest)',
-          borderColor: isCritical ? criticalStroke : 'var(--fb-outline)',
+          background:
+            snapState === 'cycle'
+              ? '#e5484d'
+              : snapState === 'valid'
+                ? 'var(--fb-primary)'
+                : 'var(--fb-surface-container-lowest)',
+          borderColor: portColor,
+          transform: snapState !== 'none' ? 'translateY(-50%) scale(1.35)' : 'translateY(-50%)',
         }}
       />
 
@@ -247,14 +271,23 @@ export function GraphView({ project }: GraphViewProps) {
 
   const [viewport, setViewport] = useState({ x: 32, y: 32, zoom: 1 });
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
+  const [docHidden, setDocHidden] = useState(
+    () => typeof document !== 'undefined' && document.hidden,
+  );
   const [connecting, setConnecting] = useState<{
     sourceId: string;
     cursorX: number;
     cursorY: number;
+    snapTargetId: string | null;
+    wouldCycle: boolean;
   } | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const nodeElRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const edgePathRefs = useRef<Map<string, SVGPathElement[]>>(new Map());
+  const livePositionsRef = useRef<Record<string, NodePosition>>({});
   const panDragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -274,6 +307,32 @@ export function GraphView({ project }: GraphViewProps) {
   const pendingViewportRef = useRef<{ x: number; y: number; zoom: number } | null>(null);
   const pendingNodePosRef = useRef<{ nodeId: string; x: number; y: number } | null>(null);
   const pendingConnectRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    livePositionsRef.current = positions;
+  }, [positions]);
+
+  useEffect(() => {
+    const onVis = () => setDocHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  const registerNodeRef = useCallback((nodeId: string, el: HTMLDivElement | null) => {
+    if (el) nodeElRefs.current.set(nodeId, el);
+    else nodeElRefs.current.delete(nodeId);
+  }, []);
+
+  const registerEdgePathRef = useCallback(
+    (edgeId: string, slot: number, el: SVGPathElement | null) => {
+      const list = edgePathRefs.current.get(edgeId) ?? [];
+      if (el) list[slot] = el;
+      edgePathRefs.current.set(edgeId, list);
+    },
+    [],
+  );
+
+  const MAGNET_RADIUS = 28;
 
   const scheduleSaveLayout = useCallback(
     (nextPositions: Record<string, NodePosition>) => {
@@ -425,19 +484,76 @@ export function GraphView({ project }: GraphViewProps) {
     if (pendingConnectRef.current) {
       const c = pendingConnectRef.current;
       pendingConnectRef.current = null;
-      setConnecting((prev) => (prev ? { ...prev, cursorX: c.x, cursorY: c.y } : null));
+      setConnecting((prev) => {
+        if (!prev) return null;
+        let snapTargetId: string | null = null;
+        let bestDist = MAGNET_RADIUS;
+        let endX = c.x;
+        let endY = c.y;
+        const posMap = livePositionsRef.current;
+        for (const n of nodes) {
+          if (n.id === prev.sourceId) continue;
+          const np = posMap[n.id];
+          if (!np) continue;
+          const portX = np.x;
+          const portY = np.y + GRAPH_NODE_HEIGHT / 2;
+          const dist = Math.hypot(c.x - portX, c.y - portY);
+          if (dist <= bestDist) {
+            bestDist = dist;
+            snapTargetId = n.id;
+            endX = portX;
+            endY = portY;
+          }
+        }
+        const wouldCycle = snapTargetId
+          ? wouldCreateBlocksCycle(edges, prev.sourceId, snapTargetId)
+          : false;
+        return {
+          ...prev,
+          cursorX: endX,
+          cursorY: endY,
+          snapTargetId,
+          wouldCycle,
+        };
+      });
     }
     if (pendingNodePosRef.current) {
+      // Zero React setState during drag: mutate node transform & incident SVG paths via refs
       const n = pendingNodePosRef.current;
       pendingNodePosRef.current = null;
-      setPositions((prev) => ({ ...prev, [n.nodeId]: { x: n.x, y: n.y } }));
+      livePositionsRef.current = {
+        ...livePositionsRef.current,
+        [n.nodeId]: { x: n.x, y: n.y },
+      };
+      const nodeEl = nodeElRefs.current.get(n.nodeId);
+      if (nodeEl) {
+        nodeEl.style.transform = `translate3d(${n.x}px, ${n.y}px, 0)`;
+      }
+      for (const edge of edges) {
+        if (edge.sourceId !== n.nodeId && edge.targetId !== n.nodeId) continue;
+        const src = livePositionsRef.current[edge.sourceId];
+        const dst = livePositionsRef.current[edge.targetId];
+        if (!src || !dst) continue;
+        const d = bezierPath(
+          src.x + GRAPH_NODE_WIDTH,
+          src.y + GRAPH_NODE_HEIGHT / 2,
+          dst.x,
+          dst.y + GRAPH_NODE_HEIGHT / 2,
+        );
+        const paths = edgePathRefs.current.get(edge.id);
+        if (paths) {
+          for (const p of paths) {
+            if (p) p.setAttribute('d', d);
+          }
+        }
+      }
     }
     if (pendingViewportRef.current) {
       const v = pendingViewportRef.current;
       pendingViewportRef.current = null;
       setViewport(v);
     }
-  }, []);
+  }, [edges, nodes]);
 
   const handleCanvasPointerMove = (event: React.PointerEvent) => {
     if (connecting) {
@@ -476,9 +592,10 @@ export function GraphView({ project }: GraphViewProps) {
 
   const handleCanvasPointerUp = (event: React.PointerEvent) => {
     if (connecting) {
+      const snappedId = connecting.snapTargetId;
       const el = document.elementFromPoint(event.clientX, event.clientY);
       const targetNodeEl = el?.closest('[data-graph-node-id]') as HTMLElement | null;
-      const targetId = targetNodeEl?.getAttribute('data-graph-node-id');
+      const targetId = snappedId ?? targetNodeEl?.getAttribute('data-graph-node-id');
       const sourceId = connecting.sourceId;
       setConnecting(null);
       if (targetId && targetId !== sourceId) {
@@ -506,10 +623,9 @@ export function GraphView({ project }: GraphViewProps) {
     }
     if (nodeDragRef.current && nodeDragRef.current.pointerId === event.pointerId) {
       nodeDragRef.current = null;
-      setPositions((current) => {
-        scheduleSaveLayout(current);
-        return current;
-      });
+      const committed = { ...livePositionsRef.current };
+      setPositions(committed);
+      scheduleSaveLayout(committed);
     }
     if (panDragRef.current && panDragRef.current.pointerId === event.pointerId) {
       panDragRef.current = null;
@@ -545,6 +661,8 @@ export function GraphView({ project }: GraphViewProps) {
       sourceId,
       cursorX: pos.x + GRAPH_NODE_WIDTH,
       cursorY: pos.y + GRAPH_NODE_HEIGHT / 2,
+      snapTargetId: null,
+      wouldCycle: false,
     });
     containerRef.current?.setPointerCapture(event.pointerId);
   }, [positions]);
@@ -690,7 +808,10 @@ export function GraphView({ project }: GraphViewProps) {
       </div>
 
       {/* Canvas Container */}
-      <div className="relative mx-5 mb-5 flex min-h-0 flex-1 overflow-hidden">
+      <div
+        className="relative mx-5 mb-5 flex min-h-0 flex-1 overflow-hidden"
+        data-doc-hidden={docHidden ? 'true' : undefined}
+      >
         <div
           ref={containerRef}
           onWheel={handleWheel}
@@ -777,14 +898,20 @@ export function GraphView({ project }: GraphViewProps) {
                   const d = bezierPath(x1, y1, x2, y2);
                   const isCritical = criticalEdgeSet.has(edge.id);
                   const isSelected = selectedEdgeId === edge.id;
+                  const isHovered = hoveredEdgeId === edge.id;
                   const isRelates = edge.kind === 'relates';
                   const dimmed = highlightCritical && !isCritical && !isSelected;
+                  const shouldFlow = isCritical || isSelected || isHovered;
 
                   return (
                     <g
                       key={edge.id}
                       data-graph-edge="true"
                       className="pointer-events-auto cursor-pointer"
+                      onMouseEnter={() => setHoveredEdgeId(edge.id)}
+                      onMouseLeave={() =>
+                        setHoveredEdgeId((prev) => (prev === edge.id ? null : prev))
+                      }
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedEdgeId(edge.id);
@@ -792,6 +919,7 @@ export function GraphView({ project }: GraphViewProps) {
                     >
                       {/* Invisible wider hit area */}
                       <path
+                        ref={(el) => registerEdgePathRef(edge.id, 0, el)}
                         d={d}
                         fill="none"
                         stroke="transparent"
@@ -800,6 +928,7 @@ export function GraphView({ project }: GraphViewProps) {
                       {/* GPU-cheap soft halo underlay instead of expensive feGaussianBlur */}
                       {isCritical ? (
                         <path
+                          ref={(el) => registerEdgePathRef(edge.id, 2, el)}
                           d={d}
                           fill="none"
                           stroke={criticalStroke}
@@ -809,16 +938,19 @@ export function GraphView({ project }: GraphViewProps) {
                         />
                       ) : null}
                       <path
+                        ref={(el) => registerEdgePathRef(edge.id, 1, el)}
                         d={d}
                         fill="none"
+                        className={shouldFlow ? 'fb-edge-flow' : undefined}
+                        data-edge-flow={shouldFlow ? 'true' : undefined}
                         stroke={
                           isCritical
                             ? criticalStroke
-                            : isSelected
+                            : isSelected || isHovered
                               ? 'var(--fb-primary)'
                               : defaultEdgeStroke
                         }
-                        strokeWidth={isCritical ? 3 : isSelected ? 3 : 2}
+                        strokeWidth={isCritical ? 3 : isSelected || isHovered ? 3 : 2}
                         strokeDasharray={isRelates ? '6 5' : undefined}
                         opacity={dimmed ? 0.25 : 1}
                         markerEnd={
@@ -843,8 +975,8 @@ export function GraphView({ project }: GraphViewProps) {
                       connecting.cursorY,
                     )}
                     fill="none"
-                    stroke="var(--fb-primary)"
-                    strokeWidth={2.5}
+                    stroke={connecting.wouldCycle ? '#e5484d' : 'var(--fb-primary)'}
+                    strokeWidth={connecting.wouldCycle ? 3 : 2.5}
                     strokeDasharray="6 4"
                   />
                 ) : null}
@@ -855,6 +987,12 @@ export function GraphView({ project }: GraphViewProps) {
                 const pos = positions[node.id] ?? { x: 48, y: 48 };
                 const isCritical = criticalNodeSet.has(node.id);
                 const dimmed = highlightCritical && !isCritical && criticalPath.length > 0;
+                const snapState =
+                  connecting?.snapTargetId === node.id
+                    ? connecting.wouldCycle
+                      ? 'cycle'
+                      : 'valid'
+                    : 'none';
                 return (
                   <GraphNodeCard
                     key={node.id}
@@ -864,6 +1002,8 @@ export function GraphView({ project }: GraphViewProps) {
                     dimmed={dimmed}
                     isGlass={isGlass}
                     criticalStroke={criticalStroke}
+                    snapState={snapState}
+                    registerNodeRef={registerNodeRef}
                     onPointerDown={handleNodePointerDown}
                     onOpen={handleOpenNode}
                     onStartConnect={handleStartConnect}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 
+import { useResizeSuppression } from '@/design-system/motion';
 import { paletteHex } from '@/design-system/spaceTheme';
 import {
   Badge,
@@ -10,6 +11,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  RollingNumber,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -28,6 +30,7 @@ export function OverviewView() {
   const selectProject = useWorkspaceStore((s) => s.selectProject);
   const setActiveView = useWorkspaceStore((s) => s.setActiveView);
   const openOverlay = usePresentationStore((s) => s.openOverlay);
+  const isResizing = useResizeSuppression();
   const [mode, setMode] = useState<OverviewMode>('tiles');
 
   const today = todayIso();
@@ -57,7 +60,10 @@ export function OverviewView() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-6">
+    <div
+      className="flex-1 overflow-y-auto p-6"
+      data-resizing={isResizing ? 'true' : undefined}
+    >
       <div className="mx-auto flex max-w-5xl flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1
@@ -121,16 +127,18 @@ export function OverviewView() {
                     <span style={{ color: 'var(--fb-on-surface-variant)' }}>
                       {t('overview.progress')}
                     </span>
-                    <span className="tabular-nums font-semibold">{pct}%</span>
+                    <span className="tabular-nums font-semibold">
+                      <RollingNumber value={pct} suffix="%" />
+                    </span>
                   </div>
                   <div
                     className="h-2 w-full overflow-hidden rounded-full"
                     style={{ background: 'var(--fb-surface-container-highest)' }}
                   >
                     <div
-                      className="h-full origin-left rounded-full transition-transform duration-200"
+                      className="fb-bar-fill h-full w-full rounded-full"
                       style={{
-                        transform: `scaleX(${pct / 100})`,
+                        clipPath: `inset(0 ${(100 - pct).toFixed(2)}% 0 0 round 9999px)`,
                         background:
                           project.theme_colors[0] ?? 'var(--fb-primary)',
                       }}

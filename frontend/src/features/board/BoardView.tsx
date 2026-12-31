@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { Button, Dialog, Input } from '@/design-system/primitives';
 import { useT } from '@/i18n';
+import { todayIso } from '@/lib/format';
 import type { Project, TaskStatus } from '@/lib/types';
 import {
   useBoardPrefsStore,
@@ -9,6 +10,12 @@ import {
 } from '@/stores/useBoardPrefsStore';
 import { useBoardSelectionStore } from '@/stores/useBoardSelectionStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
+import {
+  DEFAULT_SAVED_VIEW_FILTERS,
+  matchesDuePreset,
+  useSavedViewsStore,
+} from '@/stores/useSavedViewsStore';
+import { useToastStore } from '@/stores/useToastStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { BoardToolbar, type BoardFilters } from './BoardToolbar';
@@ -19,9 +26,15 @@ import { useBoardKeyboardNav } from './useBoardKeyboardNav';
 
 interface BoardViewProps {
   project: Project;
+  paneId?: 'left' | 'right';
+  isActivePane?: boolean;
 }
 
-export function BoardView({ project }: BoardViewProps) {
+export function BoardView({
+  project,
+  paneId = 'left',
+  isActivePane = true,
+}: BoardViewProps) {
   const t = useT();
   const lanes = useWorkspaceStore((s) => s.lanes);
   const tasks = useWorkspaceStore((s) => s.tasks);
@@ -42,18 +55,26 @@ export function BoardView({ project }: BoardViewProps) {
   const updateForProject = useBoardPrefsStore((s) => s.updateForProject);
 
   const [filters, setFilters] = useState<BoardFilters>({
-    search: '',
-    priority: 'all',
-    labelId: '',
-    moduleId: '',
-    agent: 'all',
+    ...DEFAULT_SAVED_VIEW_FILTERS,
   });
+  const [inlineEditingTaskId, setInlineEditingTaskId] = useState<string | null>(null);
+
+  const pendingFilters = useSavedViewsStore((s) => s.pendingFilters);
+  const consumePendingFilters = useSavedViewsStore((s) => s.consumePendingFilters);
+  const saveView = useSavedViewsStore((s) => s.saveView);
+
+  useEffect(() => {
+    if (!pendingFilters) return;
+    const next = consumePendingFilters();
+    if (next) setFilters(next);
+  }, [pendingFilters, consumePendingFilters]);
 
   const laneDialogOpen = activeOverlay?.kind === 'add-lane';
   const [newLaneName, setNewLaneName] = useState('');
   const [newLaneStatus, setNewLaneStatus] = useState<TaskStatus>('doing');
 
   const blockedSet = useMemo(() => new Set(blockedTaskIds), [blockedTaskIds]);
+  const todayLocal = todayIso();
 
   const filteredTasks = useMemo(() => {
     const q = filters.search.trim().toLowerCase();
@@ -77,6 +98,12 @@ export function BoardView({ project }: BoardViewProps) {
       if (filters.moduleId && task.module_id !== filters.moduleId) {
         return false;
       }
+      if (filters.cycleId && task.cycle_id !== filters.cycleId) {
+        return false;
+      }
+      if (!matchesDuePreset(task.due_date, filters.duePreset, todayLocal)) {
+        return false;
+      }
       if (filters.agent === 'claimed' && !task.agent) {
         return false;
       }
@@ -85,7 +112,7 @@ export function BoardView({ project }: BoardViewProps) {
       }
       return true;
     });
-  }, [tasks, filters, project.key, blockedSet]);
+  }, [tasks, filters, project.key, blockedSet, todayLocal]);
 
   const visibleLanes = useMemo(
     () =>
@@ -106,11 +133,29 @@ export function BoardView({ project }: BoardViewProps) {
   }, [tasks, pruneMissing]);
 
   useBoardKeyboardNav({
-    enabled: activeView === 'board',
+    enabled: activeView === 'board' && isActivePane,
     layout: prefs.layout,
     lanes: visibleLanes,
     tasks: filteredTasks,
+    onRenameFocused: (taskId) => setInlineEditingTaskId(taskId),
   });
+
+  const handleSaveView = async (name: string, icon: string) => {
+    const saved = await saveView({
+      id: '',
+      name,
+      icon,
+      projectId: project.id,
+      layout: prefs.layout,
+      filters: { ...filters },
+    });
+    if (saved) {
+      useToastStore.getState().pushToast({
+        tone: 'success',
+        message: t('savedViews.savedToast', { name: saved.name }),
+      });
+    }
+  };
 
   const handleAddLaneSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,12 +176,14 @@ export function BoardView({ project }: BoardViewProps) {
         laneCount={lanes.length}
         labels={labels}
         modules={modules}
+        cycles={cycles}
         filters={filters}
         prefs={prefs}
         onFiltersChange={(patch) =>
           setFilters((prev) => ({ ...prev, ...patch }))
         }
         onPrefsChange={(patch) => updateForProject(project.id, patch)}
+        onSaveView={(name, icon) => void handleSaveView(name, icon)}
         onNewTask={() =>
           openOverlay({ kind: 'create-task', laneId: lanes[0]?.id })
         }
@@ -148,6 +195,7 @@ export function BoardView({ project }: BoardViewProps) {
 
       {prefs.layout === 'kanban' ? (
         <KanbanBoard
+          paneId={paneId}
           projectKey={project.key}
           lanes={lanes}
           tasks={filteredTasks}
@@ -156,6 +204,8 @@ export function BoardView({ project }: BoardViewProps) {
           blockedTaskIds={blockedTaskIds}
           timeEntries={timeEntries}
           prefs={prefs}
+          inlineEditingTaskId={inlineEditingTaskId}
+          onChangeInlineEditingTaskId={setInlineEditingTaskId}
         />
       ) : (
         <ListView

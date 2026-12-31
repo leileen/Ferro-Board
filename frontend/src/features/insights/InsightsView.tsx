@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, CheckCircle2, Clock, Flame, Target } from 'lucide-react';
 
+import { useResizeSuppression } from '@/design-system/motion';
 import { paletteHex } from '@/design-system/spaceTheme';
 import {
   Badge,
@@ -9,6 +10,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  RollingNumber,
 } from '@/design-system/primitives';
 import { useT } from '@/i18n';
 import * as api from '@/lib/tauri';
@@ -58,7 +60,7 @@ const KpiSummaryGrid = memo(function KpiSummaryGrid({
             className="tabular-nums m-0 text-2xl font-bold leading-tight"
             style={{ color: 'var(--fb-on-surface)' }}
           >
-            {timeReport?.completedThisWeek ?? 0}
+            <RollingNumber value={timeReport?.completedThisWeek ?? 0} />
           </p>
         </CardHeader>
       </Card>
@@ -119,7 +121,7 @@ const KpiSummaryGrid = memo(function KpiSummaryGrid({
             className="tabular-nums m-0 text-2xl font-bold leading-tight"
             style={{ color: 'var(--fb-on-surface)' }}
           >
-            {burndown ? `${burndown.completionRate.toFixed(0)}%` : '—'}
+            {burndown ? <RollingNumber value={burndown.completionRate} suffix="%" /> : '—'}
           </p>
           <span
             className="tabular-nums text-[11px]"
@@ -313,18 +315,26 @@ const BurndownChartCard = memo(function BurndownChartCard({
                 points={geometry.idealLine}
               />
 
-              {/* Actual area + line */}
+              {/* Actual area + line (pathLength + stroke-dashoffset & clip-path reveal) */}
               {geometry.actualAreaPath ? (
-                <path d={geometry.actualAreaPath} fill="url(#fbBurnFill)" />
+                <path
+                  key={`area-${selectedCycleId}-${burndown.completedTasks}`}
+                  d={geometry.actualAreaPath}
+                  fill="url(#fbBurnFill)"
+                  className="fb-area-reveal"
+                />
               ) : null}
               {geometry.actualLine ? (
-                <polyline
+                <path
+                  key={`line-${selectedCycleId}-${burndown.completedTasks}`}
+                  d={`M ${geometry.actualLine.replace(/\s+/g, ' L ')}`}
                   fill="none"
                   stroke="var(--fb-primary)"
                   strokeWidth="2.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  points={geometry.actualLine}
+                  pathLength={1}
+                  className="fb-line-draw"
                 />
               ) : null}
 
@@ -475,8 +485,11 @@ const TimeDistributionGrid = memo(function TimeDistributionGrid({
                       style={{ background: 'var(--fb-surface-container-highest)' }}
                     >
                       <div
-                        className="h-full origin-left rounded-full transition-transform duration-200"
-                        style={{ transform: `scaleX(${ratio})`, background: color }}
+                        className="fb-bar-fill h-full w-full rounded-full"
+                        style={{
+                          clipPath: `inset(0 ${((1 - ratio) * 100).toFixed(2)}% 0 0 round 9999px)`,
+                          background: color,
+                        }}
                       />
                     </div>
                   </li>
@@ -528,8 +541,11 @@ const TimeDistributionGrid = memo(function TimeDistributionGrid({
                       style={{ background: 'var(--fb-surface-container-highest)' }}
                     >
                       <div
-                        className="h-full origin-left rounded-full transition-transform duration-200"
-                        style={{ transform: `scaleX(${ratio})`, background: color }}
+                        className="fb-bar-fill h-full w-full rounded-full"
+                        style={{
+                          clipPath: `inset(0 ${((1 - ratio) * 100).toFixed(2)}% 0 0 round 9999px)`,
+                          background: color,
+                        }}
                       />
                     </div>
                   </li>
@@ -644,10 +660,11 @@ const ActivityHeatmapCard = memo(function ActivityHeatmapCard({
       <CardContent>
         <div className="overflow-x-auto pb-1">
           <svg
+            key={`hm-${heatmapDays}`}
             width={svgWidth}
             height={116}
             viewBox={`0 0 ${svgWidth} 116`}
-            className="block h-auto max-w-full select-none"
+            className="fb-heatmap-fade block h-auto max-w-full select-none"
             role="img"
             aria-label={t('insights.heatmapTitle')}
             onPointerMove={handlePointerMove}
@@ -702,6 +719,7 @@ const ActivityHeatmapCard = memo(function ActivityHeatmapCard({
 
 export function InsightsView({ activeProject }: InsightsViewProps) {
   const t = useT();
+  const isResizing = useResizeSuppression();
   const cycles = useWorkspaceStore((s) => s.cycles);
   const projects = useWorkspaceStore((s) => s.projects);
 
@@ -762,7 +780,10 @@ export function InsightsView({ activeProject }: InsightsViewProps) {
   }, [effectiveProjectId, rangeDays, heatmapDays, selectedCycleId]);
 
   return (
-    <div className="flex-1 overflow-y-auto p-6">
+    <div
+      className="flex-1 overflow-y-auto p-6"
+      data-resizing={isResizing ? 'true' : undefined}
+    >
       <div className="mx-auto flex max-w-5xl flex-col gap-5">
         {/* Header & controls */}
         <div className="flex flex-wrap items-center justify-between gap-3">

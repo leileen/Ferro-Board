@@ -1,12 +1,14 @@
 import { create } from 'zustand';
 
+import type { OriginRect } from '@/lib/types';
+
 export type OverlayState =
   | { kind: 'command-palette' }
   | { kind: 'create-project' }
   | { kind: 'create-task'; laneId?: string; dueDate?: string }
   | { kind: 'add-lane' }
   | { kind: 'create-cycle' }
-  | { kind: 'task-sheet'; taskId: string }
+  | { kind: 'task-sheet'; taskId: string; originRect?: OriginRect }
   | { kind: 'settings'; tab?: string }
   | { kind: 'project-settings'; projectId: string }
   | { kind: 'onboarding' }
@@ -16,7 +18,8 @@ export type OverlayState =
   | { kind: 'import-wizard' }
   | { kind: 'update-dialog' }
   | { kind: 'agent-activity' }
-  | { kind: 'ai-summary'; projectId?: string; cycleId?: string };
+  | { kind: 'ai-summary'; projectId?: string; cycleId?: string }
+  | { kind: 'daily-review' };
 
 interface PresentationStore {
   /** Mutex: at most one modal, sheet, or command palette may be open at a time. */

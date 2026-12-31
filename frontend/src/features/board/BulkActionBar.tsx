@@ -13,6 +13,8 @@ import { Badge, Button } from '@/design-system/primitives';
 import { useT } from '@/i18n';
 import type { Cycle, Lane, Priority, TaskItem, TaskLabel } from '@/lib/types';
 import { useBoardSelectionStore } from '@/stores/useBoardSelectionStore';
+import { useToastStore } from '@/stores/useToastStore';
+import { useUndoStore, type UndoOperation } from '@/stores/useUndoStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 type OpenMenu = 'lane' | 'priority' | 'cycle' | 'label' | 'delete' | null;
@@ -40,6 +42,7 @@ export function BulkActionBar({
   const updateTask = useWorkspaceStore((s) => s.updateTask);
   const setTaskLabels = useWorkspaceStore((s) => s.setTaskLabels);
   const deleteTask = useWorkspaceStore((s) => s.deleteTask);
+  const refreshActiveProject = useWorkspaceStore((s) => s.refreshActiveProject);
   const beginMutation = useWorkspaceStore((s) => s.beginMutation);
   const endMutation = useWorkspaceStore((s) => s.endMutation);
 
@@ -63,35 +66,99 @@ export function BulkActionBar({
     }
   };
 
+  const pushCompoundUndo = (label: string, ops: UndoOperation[]) => {
+    const entry = useUndoStore.getState().push({ label, operations: ops });
+    if (!entry) return;
+    useToastStore.getState().pushToast({
+      tone: 'info',
+      message: label,
+      durationMs: 10_000,
+      action: {
+        label: t('common.undo'),
+        onClick: async () => {
+          await useUndoStore.getState().undoEntryById(entry.id, {
+            getTask: (id) => import('@/lib/tauri').then((m) => m.getTask(id)),
+            updateTask: (tk, f) => import('@/lib/tauri').then((m) => m.updateTask(tk, f)),
+            moveTask: (id, l, i, f) => import('@/lib/tauri').then((m) => m.moveTask(id, l, i, f)),
+            setTaskLabels: (id, ls, f) => import('@/lib/tauri').then((m) => m.setTaskLabels(id, ls, f)),
+            archiveTask: (id, f) => import('@/lib/tauri').then((m) => m.archiveTask(id, f)),
+            restoreTask: (id, f) => import('@/lib/tauri').then((m) => m.restoreTask(id, f)),
+            cancelScheduledTaskDelete: (id) => import('@/lib/tauri').then((m) => m.cancelScheduledTaskDelete(id)),
+            scheduleTaskDelete: (id) => import('@/lib/tauri').then((m) => m.scheduleTaskDelete(id)),
+            createTask: (l, ti, top, f) => import('@/lib/tauri').then((m) => m.createTask(l, ti, top, f)),
+            deleteTask: (id, f) => import('@/lib/tauri').then((m) => m.deleteTask(id, f)),
+            upsertTimeBlock: (b) => import('@/lib/tauri').then((m) => m.upsertTimeBlock(b)),
+            deleteTimeBlock: (id) => import('@/lib/tauri').then((m) => m.deleteTimeBlock(id)),
+            refreshAll: () => refreshActiveProject(),
+          });
+        },
+      },
+    });
+  };
+
   const handleMoveLane = (laneId: string) =>
     void runBatch(async () => {
+      const targetLane = lanes.find((l) => l.id === laneId);
+      const ops: UndoOperation[] = [];
       for (const task of selectedTasks) {
         if (task.lane_id !== laneId) {
+          ops.push({
+            kind: 'task-move',
+            taskId: task.id,
+            beforeLaneId: task.lane_id,
+            afterLaneId: laneId,
+            beforeStatus: task.status,
+            afterStatus: targetLane?.status,
+          });
           await moveTask(task.id, laneId, 0);
         }
+      }
+      if (ops.length > 0) {
+        pushCompoundUndo(t('undo.bulkMovedToast', { count: ops.length }), ops);
       }
     });
 
   const handleSetPriority = (priority: Priority) =>
     void runBatch(async () => {
+      const ops: UndoOperation[] = [];
       for (const task of selectedTasks) {
         if (task.priority !== priority) {
+          ops.push({
+            kind: 'task-fields',
+            taskId: task.id,
+            before: { priority: task.priority },
+            after: { priority },
+          });
           await updateTask({ ...task, priority });
         }
+      }
+      if (ops.length > 0) {
+        pushCompoundUndo(t('undo.bulkUpdatedToast', { count: ops.length }), ops);
       }
     });
 
   const handleSetCycle = (cycleId: string | null) =>
     void runBatch(async () => {
+      const ops: UndoOperation[] = [];
       for (const task of selectedTasks) {
         if (task.cycle_id !== cycleId) {
+          ops.push({
+            kind: 'task-fields',
+            taskId: task.id,
+            before: { cycle_id: task.cycle_id },
+            after: { cycle_id: cycleId },
+          });
           await updateTask({ ...task, cycle_id: cycleId });
         }
+      }
+      if (ops.length > 0) {
+        pushCompoundUndo(t('undo.bulkUpdatedToast', { count: ops.length }), ops);
       }
     });
 
   const handleToggleLabel = (labelId: string) =>
     void runBatch(async () => {
+      const ops: UndoOperation[] = [];
       const allHave = selectedTasks.every((item) =>
         item.label_ids.includes(labelId),
       );
@@ -101,16 +168,67 @@ export function BulkActionBar({
           : task.label_ids.includes(labelId)
             ? task.label_ids
             : [...task.label_ids, labelId];
+        ops.push({
+          kind: 'task-labels',
+          taskId: task.id,
+          beforeLabelIds: task.label_ids,
+          afterLabelIds: nextIds,
+        });
         await setTaskLabels(task.id, nextIds);
+      }
+      if (ops.length > 0) {
+        pushCompoundUndo(t('undo.bulkUpdatedToast', { count: ops.length }), ops);
       }
     });
 
   const handleConfirmDelete = () =>
     void runBatch(async () => {
+      const ops: UndoOperation[] = [];
       for (const task of selectedTasks) {
-        await deleteTask(task.id);
+        ops.push({ kind: 'task-soft-delete', taskId: task.id });
+        await deleteTask(task.id, true);
       }
       clearSelection();
+      if (ops.length > 0) {
+        const ids = ops.map((o) => (o.kind === 'task-soft-delete' ? o.taskId : '')).filter(Boolean);
+        const entry = useUndoStore.getState().push({
+          label: t('undo.bulkDeletedToast', { count: ops.length }),
+          operations: ops,
+        });
+        const flushTimer = window.setTimeout(() => {
+          void import('@/lib/tauri').then((m) =>
+            Promise.all(ids.map((id) => m.flushScheduledTaskDelete(id))),
+          );
+        }, 12_500);
+        useToastStore.getState().pushToast({
+          tone: 'info',
+          message: t('undo.bulkDeletedToast', { count: ops.length }),
+          durationMs: 12_000,
+          action: entry
+            ? {
+                label: t('common.undo'),
+                onClick: async () => {
+                  window.clearTimeout(flushTimer);
+                  await useUndoStore.getState().undoEntryById(entry.id, {
+                    getTask: (id) => import('@/lib/tauri').then((m) => m.getTask(id)),
+                    updateTask: (tk, f) => import('@/lib/tauri').then((m) => m.updateTask(tk, f)),
+                    moveTask: (id, l, i, f) => import('@/lib/tauri').then((m) => m.moveTask(id, l, i, f)),
+                    setTaskLabels: (id, ls, f) => import('@/lib/tauri').then((m) => m.setTaskLabels(id, ls, f)),
+                    archiveTask: (id, f) => import('@/lib/tauri').then((m) => m.archiveTask(id, f)),
+                    restoreTask: (id, f) => import('@/lib/tauri').then((m) => m.restoreTask(id, f)),
+                    cancelScheduledTaskDelete: (id) => import('@/lib/tauri').then((m) => m.cancelScheduledTaskDelete(id)),
+                    scheduleTaskDelete: (id) => import('@/lib/tauri').then((m) => m.scheduleTaskDelete(id)),
+                    createTask: (l, ti, top, f) => import('@/lib/tauri').then((m) => m.createTask(l, ti, top, f)),
+                    deleteTask: (id, f) => import('@/lib/tauri').then((m) => m.deleteTask(id, f)),
+                    upsertTimeBlock: (b) => import('@/lib/tauri').then((m) => m.upsertTimeBlock(b)),
+                    deleteTimeBlock: (id) => import('@/lib/tauri').then((m) => m.deleteTimeBlock(id)),
+                    refreshAll: () => refreshActiveProject(),
+                  });
+                },
+              }
+            : undefined,
+        });
+      }
     });
 
   const toggleMenu = (menu: OpenMenu) =>

@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { Clock, Plus, Trash2 } from 'lucide-react';
+
+import {
+  makeTbBlockId,
+  makeTbColId,
+  makeTbTaskId,
+} from '@/components/shell/RootDragCoordinator';
 
 import { paletteHex } from '@/design-system/spaceTheme';
 import { Badge, Button, Tooltip } from '@/design-system/primitives';
@@ -45,9 +52,205 @@ const PRIORITY_DOT: Record<Priority, string> = {
 interface TimeBlockingViewProps {
   project: Project;
   anchorDate: Date;
+  paneId?: 'left' | 'right';
 }
 
-export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps) {
+function DraggableBacklogTask({
+  paneId,
+  task,
+  isScheduled,
+  onOpen,
+  onQuickSchedule,
+}: {
+  paneId: 'left' | 'right';
+  task: TaskItem;
+  isScheduled: boolean;
+  onOpen: () => void;
+  onQuickSchedule: () => void;
+}) {
+  const t = useT();
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: makeTbTaskId(paneId, task.id),
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      className="fb-card group flex cursor-grab items-center justify-between gap-2 p-2 active:cursor-grabbing"
+      style={{
+        opacity: isDragging ? 0.35 : isScheduled ? 0.65 : 1,
+        borderRadius: 'var(--fb-radius-input)',
+      }}
+    >
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpen();
+        }}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-[11px] font-medium"
+        style={{ color: 'var(--fb-on-surface)' }}
+      >
+        <span
+          aria-hidden="true"
+          className="h-2 w-2 shrink-0 rounded-full"
+          style={{ background: PRIORITY_DOT[task.priority] }}
+        />
+        <span className="truncate">{task.title}</span>
+      </button>
+      <Tooltip content={t('timeBlock.quickSchedule')}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-6 w-6 shrink-0"
+          aria-label={t('timeBlock.quickSchedule')}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onQuickSchedule();
+          }}
+        >
+          <Plus size={12} />
+        </Button>
+      </Tooltip>
+    </div>
+  );
+}
+
+function DraggableTimeBlockCard({
+  paneId,
+  block,
+  task,
+  top,
+  height,
+  leftPct,
+  widthPct,
+  accent,
+  duration,
+  onOpen,
+  onDelete,
+  onResizeStart,
+  onResizeMove,
+  onResizeEnd,
+}: {
+  paneId: 'left' | 'right';
+  block: TimeBlock;
+  task: TaskItem;
+  top: number;
+  height: number;
+  leftPct: number;
+  widthPct: number;
+  accent: string;
+  duration: number;
+  onOpen: () => void;
+  onDelete: () => void;
+  onResizeStart: (e: React.PointerEvent, block: TimeBlock) => void;
+  onResizeMove: (e: React.PointerEvent) => void;
+  onResizeEnd: () => void;
+}) {
+  const t = useT();
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: makeTbBlockId(paneId, block.id, block.taskId, block.durationMinutes),
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      className="fb-card group absolute z-10 flex cursor-grab flex-col overflow-hidden px-2 py-1 active:cursor-grabbing"
+      style={{
+        position: 'absolute',
+        top: `${top}px`,
+        height: `${height}px`,
+        left: `calc(${leftPct}% + 2px)`,
+        width: `calc(${widthPct}% - 4px)`,
+        borderLeft: `3px solid ${accent}`,
+        borderRadius: '10px',
+        background: 'var(--fb-primary-container)',
+        color: 'var(--fb-on-primary-container)',
+        opacity: isDragging ? 0.4 : 1,
+      }}
+    >
+      <div className="flex items-start justify-between gap-1">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen();
+          }}
+          className="min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-[11px] font-semibold"
+          style={{ color: 'inherit' }}
+        >
+          {task.title}
+        </button>
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
+          aria-label={t('common.delete')}
+          className="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 opacity-0 transition-opacity group-hover:opacity-80"
+          style={{ color: 'inherit' }}
+        >
+          <Trash2 size={11} />
+        </button>
+      </div>
+      {height >= 36 ? (
+        <span className="tabular-nums text-[10px] opacity-80">
+          {formatMinuteOfDay(block.startMinute)}–
+          {formatMinuteOfDay(block.startMinute + duration)}
+        </span>
+      ) : null}
+
+      <div
+        role="separator"
+        aria-label={t('timeBlock.resizeHint')}
+        onPointerDown={(e) => onResizeStart(e, block)}
+        onPointerMove={onResizeMove}
+        onPointerUp={onResizeEnd}
+        onPointerCancel={onResizeEnd}
+        className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"
+      />
+    </div>
+  );
+}
+
+function DroppableDayColumn({
+  paneId,
+  iso,
+  children,
+}: {
+  paneId: 'left' | 'right';
+  iso: string;
+  children: React.ReactNode;
+}) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: makeTbColId(paneId, iso),
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      data-tb-pane={paneId}
+      data-timeblock-date={iso}
+      className="relative transition-colors"
+      style={{
+        borderLeft: '1px solid var(--fb-divider-color, var(--fb-outline-variant))',
+        background: isOver ? 'var(--fb-primary-container)' : 'transparent',
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function TimeBlockingView({
+  project,
+  anchorDate,
+  paneId = 'left',
+}: TimeBlockingViewProps) {
   const t = useT();
   const locale = useLocaleStore((s) => s.locale);
   const tasks = useWorkspaceStore((s) => s.tasks);
@@ -55,7 +258,9 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
   const openOverlay = usePresentationStore((s) => s.openOverlay);
   const pushToast = useToastStore((s) => s.pushToast);
 
-  const [spanDays, setSpanDays] = useState<1 | 3 | 5 | 7>(3);
+  const [spanDays, setSpanDays] = useState<1 | 3 | 5 | 7>(
+    paneId === 'right' ? 1 : 3,
+  );
   const [blocks, setBlocks] = useState<TimeBlock[]>([]);
   const [summary, setSummary] = useState<PlannedVsActualSummary | null>(null);
   const [nowMinutes, setNowMinutes] = useState(() => {
@@ -66,7 +271,6 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
     blockId: string;
     durationMinutes: number;
   } | null>(null);
-  const [dragOverDate, setDragOverDate] = useState<string | null>(null);
 
   const dates = useMemo(() => getDateSpan(anchorDate, spanDays), [anchorDate, spanDays]);
   const startDate = dates[0];
@@ -116,6 +320,12 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
   useEffect(() => {
     void loadData();
   }, [loadData, externalSyncCount]);
+
+  useEffect(() => {
+    const onChanged = () => void loadData();
+    window.addEventListener('ferro:timeblocks-changed', onChanged);
+    return () => window.removeEventListener('ferro:timeblocks-changed', onChanged);
+  }, [loadData]);
 
   const activeTasks = useMemo(
     () => tasks.filter((item) => !item.archived_at),
@@ -208,43 +418,6 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
         tone: 'error',
         message: err instanceof Error ? err.message : String(err),
       });
-    }
-  };
-
-  const handleColumnDrop = async (
-    event: React.DragEvent<HTMLDivElement>,
-    date: string,
-  ) => {
-    event.preventDefault();
-    setDragOverDate(null);
-    const rect = event.currentTarget.getBoundingClientRect();
-    const offsetY = Math.max(0, event.clientY - rect.top);
-    const rawMinute = START_MINUTE + offsetY / PIXELS_PER_MINUTE;
-    const snapped = snapMinute(Math.min(END_MINUTE - 15, rawMinute));
-
-    const payloadRaw = event.dataTransfer.getData('application/x-ferro-timeblock');
-    if (payloadRaw) {
-      try {
-        const parsed = JSON.parse(payloadRaw) as {
-          kind: 'task' | 'block';
-          taskId: string;
-          blockId?: string;
-          durationMinutes?: number;
-        };
-        if (parsed.kind === 'block' && parsed.blockId) {
-          await handleScheduleTaskAt(
-            parsed.taskId,
-            date,
-            snapped,
-            parsed.durationMinutes ?? 60,
-            parsed.blockId,
-          );
-          return;
-        }
-        await handleScheduleTaskAt(parsed.taskId, date, snapped, 60);
-      } catch {
-        // ignore invalid payload
-      }
     }
   };
 
@@ -344,9 +517,10 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
         </div>
       </div>
 
-      {/* 2-column body: Left Backlog + Right Timeline */}
+      {/* 2-column body: Left Backlog (hidden inside Split View right pane) + Right Timeline */}
       <div className="flex min-h-0 flex-1 gap-3.5 overflow-hidden">
         {/* Left column: Backlog / Today's tasks */}
+        {paneId !== 'right' ? (
         <aside
           className="fb-lane flex w-56 shrink-0 flex-col overflow-hidden p-3 xl:w-64"
           aria-label={t('timeBlock.backlogTitle')}
@@ -371,54 +545,20 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
                 {t('timeBlock.noTasks')}
               </p>
             ) : (
-              backlogTasks.map((task) => {
-                const isScheduled = scheduledTaskIds.has(task.id);
-                return (
-                  <div
-                    key={task.id}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData(
-                        'application/x-ferro-timeblock',
-                        JSON.stringify({ kind: 'task', taskId: task.id }),
-                      );
-                    }}
-                    className="fb-card group flex cursor-grab items-center justify-between gap-2 p-2 active:cursor-grabbing"
-                    style={{
-                      opacity: isScheduled ? 0.65 : 1,
-                      borderRadius: 'var(--fb-radius-input)',
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => openOverlay({ kind: 'task-sheet', taskId: task.id })}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-left text-[11px] font-medium"
-                      style={{ color: 'var(--fb-on-surface)' }}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ background: PRIORITY_DOT[task.priority] }}
-                      />
-                      <span className="truncate">{task.title}</span>
-                    </button>
-                    <Tooltip content={t('timeBlock.quickSchedule')}>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 shrink-0"
-                        aria-label={t('timeBlock.quickSchedule')}
-                        onClick={() => void handleQuickSchedule(task)}
-                      >
-                        <Plus size={12} />
-                      </Button>
-                    </Tooltip>
-                  </div>
-                );
-              })
+              backlogTasks.map((task) => (
+                <DraggableBacklogTask
+                  key={task.id}
+                  paneId={paneId}
+                  task={task}
+                  isScheduled={scheduledTaskIds.has(task.id)}
+                  onOpen={() => openOverlay({ kind: 'task-sheet', taskId: task.id })}
+                  onQuickSchedule={() => void handleQuickSchedule(task)}
+                />
+              ))
             )}
           </div>
         </aside>
+        ) : null}
 
         {/* Right column: Scrollable Hourly Grid */}
         <div className="fb-lane flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -446,15 +586,15 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
                 return (
                   <div
                     key={iso}
-                    className="flex items-center justify-center gap-1.5 px-2 py-2 text-xs font-semibold"
+                    className="flex min-w-0 flex-wrap items-center justify-center gap-1 px-1.5 py-2 text-center text-xs font-semibold"
                     style={{
                       color: isToday ? 'var(--fb-primary)' : 'var(--fb-on-surface)',
                       borderLeft: '1px solid var(--fb-divider-color, var(--fb-outline-variant))',
                     }}
                   >
-                    <span>{label}</span>
+                    <span className="truncate whitespace-nowrap">{label}</span>
                     {isToday ? (
-                      <Badge variant="accent" className="px-1.5 py-0 text-[9px]">
+                      <Badge variant="accent" className="shrink-0 whitespace-nowrap px-1.5 py-0 text-[9px]">
                         {t('calendar.today')}
                       </Badge>
                     ) : null}
@@ -497,24 +637,7 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
                   const nowTop = (nowMinutes - START_MINUTE) * PIXELS_PER_MINUTE;
 
                   return (
-                    <div
-                      key={iso}
-                      data-timeblock-date={iso}
-                      onDragOver={(e) => {
-                        e.preventDefault();
-                        setDragOverDate(iso);
-                      }}
-                      onDragLeave={() => {
-                        setDragOverDate((prev) => (prev === iso ? null : prev));
-                      }}
-                      onDrop={(e) => void handleColumnDrop(e, iso)}
-                      className="relative transition-colors"
-                      style={{
-                        borderLeft: '1px solid var(--fb-divider-color, var(--fb-outline-variant))',
-                        background:
-                          dragOverDate === iso ? 'var(--fb-primary-container)' : 'transparent',
-                      }}
-                    >
+                    <DroppableDayColumn key={iso} paneId={paneId} iso={iso}>
                       {/* Hour gridlines */}
                       {HOURS.map((hour, idx) => (
                         <div
@@ -564,76 +687,26 @@ export function TimeBlockingView({ project, anchorDate }: TimeBlockingViewProps)
                           task.priority !== 'none' ? PRIORITY_DOT[task.priority] : projectColor;
 
                         return (
-                          <div
+                          <DraggableTimeBlockCard
                             key={block.id}
-                            draggable
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData(
-                                'application/x-ferro-timeblock',
-                                JSON.stringify({
-                                  kind: 'block',
-                                  taskId: block.taskId,
-                                  blockId: block.id,
-                                  durationMinutes: block.durationMinutes,
-                                }),
-                              );
-                            }}
-                            className="fb-card group absolute z-10 flex cursor-grab flex-col overflow-hidden px-2 py-1 active:cursor-grabbing"
-                            style={{
-                              position: 'absolute',
-                              top: `${top}px`,
-                              height: `${height}px`,
-                              left: `calc(${leftPct}% + 2px)`,
-                              width: `calc(${widthPct}% - 4px)`,
-                              borderLeft: `3px solid ${accent}`,
-                              borderRadius: '10px',
-                              background: 'var(--fb-primary-container)',
-                              color: 'var(--fb-on-primary-container)',
-                            }}
-                          >
-                            <div className="flex items-start justify-between gap-1">
-                              <button
-                                type="button"
-                                onClick={() => openOverlay({ kind: 'task-sheet', taskId: task.id })}
-                                className="min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-[11px] font-semibold"
-                                style={{ color: 'inherit' }}
-                              >
-                                {task.title}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleDeleteBlock(block.id);
-                                }}
-                                aria-label={t('common.delete')}
-                                className="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 opacity-0 transition-opacity group-hover:opacity-80"
-                                style={{ color: 'inherit' }}
-                              >
-                                <Trash2 size={11} />
-                              </button>
-                            </div>
-                            {height >= 36 ? (
-                              <span className="tabular-nums text-[10px] opacity-80">
-                                {formatMinuteOfDay(block.startMinute)}–
-                                {formatMinuteOfDay(block.startMinute + duration)}
-                              </span>
-                            ) : null}
-
-                            {/* Bottom Resize Handle */}
-                            <div
-                              role="separator"
-                              aria-label={t('timeBlock.resizeHint')}
-                              onPointerDown={(e) => handleResizeStart(e, block)}
-                              onPointerMove={handleResizeMove}
-                              onPointerUp={() => void handleResizeEnd()}
-                              onPointerCancel={() => void handleResizeEnd()}
-                              className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"
-                            />
-                          </div>
+                            paneId={paneId}
+                            block={block}
+                            task={task}
+                            top={top}
+                            height={height}
+                            leftPct={leftPct}
+                            widthPct={widthPct}
+                            accent={accent}
+                            duration={duration}
+                            onOpen={() => openOverlay({ kind: 'task-sheet', taskId: task.id })}
+                            onDelete={() => void handleDeleteBlock(block.id)}
+                            onResizeStart={handleResizeStart}
+                            onResizeMove={handleResizeMove}
+                            onResizeEnd={() => void handleResizeEnd()}
+                          />
                         );
                       })}
-                    </div>
+                    </DroppableDayColumn>
                   );
                 })}
               </div>

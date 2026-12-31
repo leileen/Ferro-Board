@@ -1,5 +1,7 @@
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
 
+import { useSpecularHighlight } from '../useSpecularHighlight';
+
 export type ButtonVariant =
   | 'primary'
   | 'secondary'
@@ -58,8 +60,11 @@ export function Button({
   style,
   disabled,
   children,
+  onPointerMove,
+  onPointerLeave,
   ...props
 }: ButtonProps) {
+  const specular = useSpecularHighlight<HTMLButtonElement>();
   const isExpressive =
     variant === 'primary' || variant === 'tonal' || variant === 'secondary';
 
@@ -67,7 +72,15 @@ export function Button({
     <button
       type={type}
       disabled={disabled}
-      className={`fb-btn ${isExpressive ? 'fb-btn-expressive' : ''} inline-flex shrink-0 cursor-pointer select-none items-center justify-center font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 ${SIZE_CLASSES[size]} ${className}`}
+      onPointerMove={(e) => {
+        if (variant === 'primary' && !disabled) specular.onPointerMove(e);
+        onPointerMove?.(e);
+      }}
+      onPointerLeave={(e) => {
+        if (variant === 'primary') specular.onPointerLeave(e);
+        onPointerLeave?.(e);
+      }}
+      className={`fb-btn ${isExpressive ? 'fb-btn-expressive' : ''} relative overflow-hidden inline-flex shrink-0 cursor-pointer select-none items-center justify-center font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 ${SIZE_CLASSES[size]} ${className}`}
       style={{
         ...VARIANT_STYLES[variant],
         ...style,

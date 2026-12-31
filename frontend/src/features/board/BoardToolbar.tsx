@@ -1,5 +1,5 @@
-import { useRef } from 'react';
-import { Columns3, List, Plus, Search, Settings2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { BookmarkPlus, Columns3, List, Plus, Search, Settings2 } from 'lucide-react';
 
 import {
   Button,
@@ -12,8 +12,10 @@ import type {
   BoardDensity,
   BoardLayout,
   BoardPrefs,
+  Cycle,
   Module,
   Priority,
+  SavedViewDuePreset,
   SwimlaneMode,
   TaskLabel,
 } from '@/lib/types';
@@ -23,8 +25,12 @@ export interface BoardFilters {
   priority: Priority | 'all';
   labelId: string;
   moduleId: string;
+  cycleId: string;
   agent: 'all' | 'claimed' | 'blocked';
+  duePreset: SavedViewDuePreset;
 }
+
+const VIEW_ICONS = ['bookmark', 'flame', 'clock', 'filter', 'star', 'inbox'] as const;
 
 interface BoardToolbarProps {
   projectName: string;
@@ -33,10 +39,12 @@ interface BoardToolbarProps {
   laneCount: number;
   labels: TaskLabel[];
   modules: Module[];
+  cycles?: Cycle[];
   filters: BoardFilters;
   prefs: BoardPrefs;
   onFiltersChange: (patch: Partial<BoardFilters>) => void;
   onPrefsChange: (patch: Partial<BoardPrefs>) => void;
+  onSaveView?: (name: string, icon: string) => void;
   onNewTask: () => void;
   onAddLane: () => void;
   onOpenProjectSettings: () => void;
@@ -49,10 +57,12 @@ export function BoardToolbar({
   laneCount,
   labels,
   modules,
+  cycles = [],
   filters,
   prefs,
   onFiltersChange,
   onPrefsChange,
+  onSaveView,
   onNewTask,
   onAddLane,
   onOpenProjectSettings,
@@ -60,6 +70,18 @@ export function BoardToolbar({
   const t = useT();
   const layoutSwitchRef = useRef<HTMLDivElement>(null);
   const layoutLensRect = useSlidingIndicator(layoutSwitchRef, prefs.layout);
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [viewName, setViewName] = useState('');
+  const [viewIcon, setViewIcon] = useState<string>('bookmark');
+
+  const handleSaveSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = viewName.trim();
+    if (!trimmed || !onSaveView) return;
+    onSaveView(trimmed, viewIcon);
+    setViewName('');
+    setSaveOpen(false);
+  };
 
   return (
     <div className="flex shrink-0 flex-col gap-3 px-5 pt-4 pb-3">
@@ -180,6 +202,41 @@ export function BoardToolbar({
             </select>
           ) : null}
 
+          {cycles.length > 0 ? (
+            <select
+              value={filters.cycleId}
+              data-active={filters.cycleId ? 'true' : undefined}
+              onChange={(e) => onFiltersChange({ cycleId: e.target.value })}
+              className="fb-segment-select h-6 px-2.5 text-xs"
+              aria-label={t('nav.cycles')}
+            >
+              <option value="">{t('nav.cycles')}: {t('common.all')}</option>
+              {cycles.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          <select
+            value={filters.duePreset}
+            data-active={filters.duePreset !== 'all' ? 'true' : undefined}
+            onChange={(e) =>
+              onFiltersChange({
+                duePreset: e.target.value as SavedViewDuePreset,
+              })
+            }
+            className="fb-segment-select h-6 px-2.5 text-xs"
+            aria-label={t('task.dueDate')}
+          >
+            <option value="all">{t('savedViews.dueAll')}</option>
+            <option value="today">{t('savedViews.dueToday')}</option>
+            <option value="overdue">{t('savedViews.dueOverdue')}</option>
+            <option value="next_7_days">{t('savedViews.dueNext7')}</option>
+            <option value="none">{t('savedViews.dueNone')}</option>
+          </select>
+
           <select
             value={filters.agent}
             data-active={filters.agent !== 'all' ? 'true' : undefined}
@@ -196,6 +253,74 @@ export function BoardToolbar({
             <option value="blocked">{t('board.filterAgent.blocked')}</option>
           </select>
         </div>
+
+        {/* Save View button + compact popover */}
+        {onSaveView ? (
+          <div className="relative">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-8 px-2.5 text-xs"
+              onClick={() => setSaveOpen((prev) => !prev)}
+            >
+              <BookmarkPlus size={13} />
+              <span className="hidden lg:inline">{t('savedViews.saveCurrent')}</span>
+            </Button>
+            {saveOpen ? (
+              <form
+                onSubmit={handleSaveSubmit}
+                className="absolute top-9 left-0 z-30 flex w-60 flex-col gap-2.5 p-3"
+                style={{
+                  background: 'var(--fb-overlay-bg, var(--fb-surface-container-lowest))',
+                  border: '1px solid var(--fb-outline-variant)',
+                  borderRadius: 'var(--fb-radius-card)',
+                  boxShadow: 'var(--fb-shadow-elevated)',
+                  backdropFilter: 'var(--fb-overlay-blur, none)',
+                  WebkitBackdropFilter: 'var(--fb-overlay-blur, none)',
+                }}
+              >
+                <input
+                  autoFocus
+                  value={viewName}
+                  onChange={(e) => setViewName(e.target.value)}
+                  placeholder={t('savedViews.namePlaceholder')}
+                  className="fb-input h-8 px-2.5 text-xs"
+                />
+                <div className="flex flex-wrap items-center gap-1">
+                  {VIEW_ICONS.map((iconKey) => (
+                    <button
+                      key={iconKey}
+                      type="button"
+                      onClick={() => setViewIcon(iconKey)}
+                      className="fb-btn cursor-pointer px-2 py-0.5 text-[10px] capitalize"
+                      style={{
+                        background:
+                          viewIcon === iconKey
+                            ? 'var(--fb-primary-container)'
+                            : 'var(--fb-surface-container-high)',
+                        color:
+                          viewIcon === iconKey
+                            ? 'var(--fb-on-primary-container)'
+                            : 'var(--fb-on-surface-variant)',
+                        border: '1px solid transparent',
+                      }}
+                    >
+                      {iconKey}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex justify-end gap-1.5">
+                  <Button variant="ghost" size="sm" onClick={() => setSaveOpen(false)}>
+                    {t('common.cancel')}
+                  </Button>
+                  <Button variant="primary" size="sm" type="submit" disabled={!viewName.trim()}>
+                    {t('common.save')}
+                  </Button>
+                </div>
+              </form>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* Right: View Controls Capsule + Sliding Layout Switcher */}
         <div className="ml-auto flex flex-wrap items-center gap-2">

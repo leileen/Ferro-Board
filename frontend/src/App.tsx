@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
+import { SmartTaskInput } from '@/components/SmartTaskInput';
 import { SpaceBackdrop } from '@/design-system/SpaceBackdrop';
 import { ThemeProvider } from '@/design-system/ThemeProvider';
 import { Button, Dialog, Input } from '@/design-system/primitives';
+import { isEditableTarget } from '@/features/board/useBoardKeyboardNav';
 import { FocusModeOverlay } from '@/features/focus/FocusModeOverlay';
 import { playSoftChime } from '@/features/focus/chime';
 import { ImportWizardDialog } from '@/features/import-wizard/ImportWizardDialog';
@@ -16,6 +18,8 @@ import { ShortcutsDialog } from '@/features/shortcuts/ShortcutsDialog';
 import { TaskDetailPanel } from '@/features/task-panel/TaskDetailPanel';
 import { UpdateDialog } from '@/features/updater/UpdateDialog';
 import { useT } from '@/i18n';
+import type { SmartTaskParseResult } from '@/lib/smartTaskParser';
+import * as api from '@/lib/tauri';
 import {
   broadcastFocusState,
   createTaskFromTemplate,
@@ -33,9 +37,17 @@ import type { TaskTemplate } from '@/lib/types';
 import { useFocusStore } from '@/stores/useFocusStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
+import { canUseSplitView, useSplitViewStore } from '@/stores/useSplitViewStore';
 import { useToastStore } from '@/stores/useToastStore';
+import { useUndoStore } from '@/stores/useUndoStore';
 import { useUpdaterStore } from '@/stores/useUpdaterStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
+
+const DailyReviewDialog = lazy(() =>
+  import('@/features/daily-review/DailyReviewDialog').then((m) => ({
+    default: m.DailyReviewDialog,
+  })),
+);
 
 import { CommandPalette } from './components/shell/CommandPalette';
 import { Sidebar } from './components/shell/Sidebar';
@@ -84,10 +96,13 @@ function AppShell() {
 
   const [newProjectName, setNewProjectName] = useState('');
   const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskParsed, setNewTaskParsed] = useState<SmartTaskParseResult | null>(null);
   const [newTaskLaneId, setNewTaskLaneId] = useState('');
   const [newTaskDueDate, setNewTaskDueDate] = useState('');
   const [taskTemplates, setTaskTemplates] = useState<TaskTemplate[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const labels = useWorkspaceStore((s) => s.labels);
+  const setTaskLabels = useWorkspaceStore((s) => s.setTaskLabels);
 
   const activeProject =
     projects.find((p) => p.id === activeProjectId) ?? null;
@@ -276,9 +291,114 @@ function AppShell() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  // Register CAS conflict toast handler & global Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z shortcuts
+  useEffect(() => {
+    useUndoStore.getState().setOnConflict(() => {
+      useToastStore.getState().pushToast({
+        tone: 'warning',
+        message: t('undo.casConflict'),
+        durationMs: 6000,
+      });
+    });
+
+    const buildExecutor = () => ({
+      getTask: (id: string) => api.getTask(id),
+      updateTask: (task: import('@/lib/types').TaskItem, flag: boolean) => api.updateTask(task, flag),
+      moveTask: (id: string, l: string, i: number, flag: boolean) => api.moveTask(id, l, i, flag),
+      setTaskLabels: (id: string, ls: string[], flag: boolean) => api.setTaskLabels(id, ls, flag),
+      archiveTask: (id: string, flag: boolean) => api.archiveTask(id, flag),
+      restoreTask: (id: string, flag: boolean) => api.restoreTask(id, flag),
+      cancelScheduledTaskDelete: (id: string) => api.cancelScheduledTaskDelete(id),
+      scheduleTaskDelete: (id: string) => api.scheduleTaskDelete(id),
+      createTask: (l: string, ti: string, top: boolean, flag: boolean) => api.createTask(l, ti, top, flag),
+      deleteTask: (id: string, flag: boolean) => api.deleteTask(id, flag),
+      upsertTimeBlock: (b: import('@/lib/types').TimeBlock) => api.upsertTimeBlock(b),
+      deleteTimeBlock: (id: string) => api.deleteTimeBlock(id),
+      refreshAll: () => refreshActiveProject(),
+    });
+
+    const onUndoKey = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
+      if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        if (useSplitViewStore.getState().enabled) {
+          event.preventDefault();
+          useSplitViewStore
+            .getState()
+            .setActivePane(event.key === 'ArrowLeft' ? 'left' : 'right');
+        }
+        return;
+      }
+      if (isEditableTarget(event.target)) return;
+      const mod = event.ctrlKey || event.metaKey;
+      if (!mod) return;
+      const key = event.key.toLowerCase();
+      if (mod && event.key === '\\') {
+        event.preventDefault();
+        const splitState = useSplitViewStore.getState();
+        if (!splitState.enabled && !canUseSplitView(window.innerWidth)) {
+          useToastStore.getState().pushToast({
+            tone: 'warning',
+            message: t('splitView.tooNarrow'),
+          });
+          return;
+        }
+        splitState.toggle();
+        return;
+      }
+      if (key === 'z' && !event.shiftKey) {
+        event.preventDefault();
+        void useUndoStore
+          .getState()
+          .undo(buildExecutor())
+          .then((res) => {
+            if (res.ok && res.entry) {
+              useToastStore.getState().pushToast({
+                tone: 'info',
+                message: t('undo.undoneToast', { label: res.entry.label }),
+                durationMs: 3500,
+              });
+            }
+          });
+      } else if (key === 'y' || (key === 'z' && event.shiftKey)) {
+        event.preventDefault();
+        void useUndoStore
+          .getState()
+          .redo(buildExecutor())
+          .then((res) => {
+            if (res.ok && res.entry) {
+              useToastStore.getState().pushToast({
+                tone: 'info',
+                message: t('undo.redoneToast', { label: res.entry.label }),
+                durationMs: 3500,
+              });
+            }
+          });
+      }
+    };
+    const onToggleSplitEvent = () => {
+      const splitState = useSplitViewStore.getState();
+      if (!splitState.enabled && !canUseSplitView(window.innerWidth)) {
+        useToastStore.getState().pushToast({
+          tone: 'warning',
+          message: t('splitView.tooNarrow'),
+        });
+        return;
+      }
+      splitState.toggle();
+    };
+    window.addEventListener('keydown', onUndoKey);
+    window.addEventListener('ferro:toggle-split-view', onToggleSplitEvent);
+    return () => {
+      window.removeEventListener('keydown', onUndoKey);
+      window.removeEventListener('ferro:toggle-split-view', onToggleSplitEvent);
+      useUndoStore.getState().setOnConflict(null);
+    };
+  }, [refreshActiveProject, t]);
+
   useEffect(() => {
     if (activeOverlay?.kind === 'create-task') {
       setNewTaskTitle('');
+      setNewTaskParsed(null);
       setNewTaskLaneId(activeOverlay.laneId ?? lanes[0]?.id ?? '');
       setNewTaskDueDate(activeOverlay.dueDate ?? '');
       setSelectedTemplateId('');
@@ -297,24 +417,45 @@ function AppShell() {
 
   const handleCreateTask = async (event: React.FormEvent) => {
     event.preventDefault();
-    const laneId = newTaskLaneId || lanes[0]?.id;
+    let laneId = newTaskLaneId || lanes[0]?.id;
     if (!laneId || !newTaskTitle.trim()) return;
+    const cleanTitle = newTaskParsed?.cleanTitle || newTaskTitle.trim();
+    const finalDue = newTaskDueDate.trim() || newTaskParsed?.dueDate || null;
+    const finalPriority = newTaskParsed?.priority ?? null;
+    const finalLabelIds = newTaskParsed?.labelIds ?? [];
+
+    if (newTaskParsed?.projectId && newTaskParsed.projectId !== activeProjectId) {
+      const targetLanes = await api.listLanes(newTaskParsed.projectId);
+      if (targetLanes[0]) laneId = targetLanes[0].id;
+    }
+
     if (selectedTemplateId) {
       const created = await createTaskFromTemplate({
         laneId,
-        title: newTaskTitle.trim(),
+        title: cleanTitle,
         templateId: selectedTemplateId,
-        dueDate: newTaskDueDate.trim() || null,
+        dueDate: finalDue,
+        priorityOverride: finalPriority,
       });
       if (created) {
+        if (finalLabelIds.length > 0) {
+          await setTaskLabels(created.id, finalLabelIds);
+        }
         await refreshActiveProject();
         closeOverlay();
       }
       return;
     }
-    const created = await createTask(laneId, newTaskTitle.trim(), false);
-    if (created && newTaskDueDate.trim()) {
-      await updateTask({ ...created, due_date: newTaskDueDate.trim() });
+    const created = await createTask(laneId, cleanTitle, false);
+    if (created && (finalDue || finalPriority)) {
+      await updateTask({
+        ...created,
+        priority: finalPriority ?? created.priority,
+        due_date: finalDue ?? created.due_date,
+      });
+    }
+    if (created && finalLabelIds.length > 0) {
+      await setTaskLabels(created.id, finalLabelIds);
     }
     if (created) closeOverlay();
   };
@@ -353,6 +494,11 @@ function AppShell() {
       <UpdateDialog />
       <AgentActivityDrawer />
       <AiSummaryDialog />
+      {activeOverlay?.kind === 'daily-review' ? (
+        <Suspense fallback={null}>
+          <DailyReviewDialog />
+        </Suspense>
+      ) : null}
       <ToastHost />
 
       <Dialog
@@ -388,14 +534,26 @@ function AppShell() {
         maxWidth="26rem"
       >
         <form onSubmit={(e) => void handleCreateTask(e)} className="flex flex-col gap-4">
-          <Input
-            autoFocus
-            label={t('task.title')}
-            placeholder={t('board.taskTitle')}
-            value={newTaskTitle}
-            onChange={(e) => setNewTaskTitle(e.target.value)}
-            required
-          />
+          <div className="flex flex-col gap-1.5">
+            <span
+              className="text-xs font-medium"
+              style={{ color: 'var(--fb-on-surface-variant)' }}
+            >
+              {t('task.title')}
+            </span>
+            <SmartTaskInput
+              autoFocus
+              required
+              showHint
+              value={newTaskTitle}
+              onChange={setNewTaskTitle}
+              onParsedChange={setNewTaskParsed}
+              labels={labels}
+              projects={projects}
+              placeholder={t('board.taskTitle')}
+              resetToken={activeOverlay?.kind === 'create-task' ? 'open' : 'closed'}
+            />
+          </div>
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="new-task-lane"

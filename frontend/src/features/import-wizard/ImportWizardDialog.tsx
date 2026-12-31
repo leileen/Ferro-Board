@@ -17,6 +17,7 @@ import type {
   ExternalImportResult,
 } from '@/lib/types';
 import { usePresentationStore } from '@/stores/usePresentationStore';
+import { useUndoStore } from '@/stores/useUndoStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 const FORMAT_OPTIONS: {
@@ -154,6 +155,7 @@ export function ImportWizardDialog() {
     setBusy(true);
     setError(null);
     try {
+      useUndoStore.getState().clear();
       const res = await api.executeExternalImport({
         targetProjectId: targetMode === 'existing' ? targetProjectId : null,
         newProjectName: targetMode === 'new' ? newProjectName.trim() : null,

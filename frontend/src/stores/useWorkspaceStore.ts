@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import * as api from '@/lib/tauri';
+import { useUndoStore } from '@/stores/useUndoStore';
 import type {
   Cycle,
   HealthStatus,
@@ -93,19 +94,20 @@ interface WorkspaceStore {
 
   // Tasks
   createTask: (laneId: string, title: string, atTop?: boolean, recordUndo?: boolean) => Promise<TaskItem | null>;
-  updateTask: (task: TaskItem) => Promise<TaskItem | null>;
-  moveTask: (id: string, laneId: string, index: number) => Promise<TaskItem | null>;
+  updateTask: (task: TaskItem, recordUndo?: boolean) => Promise<TaskItem | null>;
+  moveTask: (id: string, laneId: string, index: number, recordUndo?: boolean) => Promise<TaskItem | null>;
   moveTaskToSwimlane: (
     id: string,
     laneId: string,
     index: number,
     swimlane: SwimlaneMoveDto | null,
+    recordUndo?: boolean,
   ) => Promise<TaskItem | null>;
   setTaskStatus: (id: string, status: TaskStatus, recordUndo?: boolean) => Promise<TaskItem | null>;
-  setTaskLabels: (taskId: string, labelIds: string[]) => Promise<TaskItem | null>;
+  setTaskLabels: (taskId: string, labelIds: string[], recordUndo?: boolean) => Promise<TaskItem | null>;
   archiveTask: (id: string, recordUndo?: boolean) => Promise<void>;
   restoreTask: (id: string) => Promise<void>;
-  deleteTask: (id: string) => Promise<void>;
+  deleteTask: (id: string, softWithUndo?: boolean) => Promise<void>;
   setTaskRecurrence: (
     taskId: string,
     frequency: RecurrenceFrequency | null,
@@ -591,8 +593,9 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     }
   },
 
-  updateTask: async (task) => {
+  updateTask: async (task, recordUndo = false) => {
     set({ error: null });
+    const prev = get().tasks.find((t) => t.id === task.id) ?? get().allTasks.find((t) => t.id === task.id);
     try {
       const updated = await api.updateTask(task);
       set((state) => ({
@@ -600,6 +603,23 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         allTasks: state.allTasks.map((t) => (t.id === updated.id ? updated : t)),
         lastSyncAt: Date.now(),
       }));
+      if (recordUndo && prev) {
+        const before: Record<string, unknown> = {};
+        const after: Record<string, unknown> = {};
+        const fields = ['title', 'notes', 'priority', 'kind', 'due_date', 'cycle_id', 'module_id'] as const;
+        for (const f of fields) {
+          if ((prev[f] ?? null) !== (updated[f] ?? null)) {
+            before[f] = prev[f];
+            after[f] = updated[f];
+          }
+        }
+        if (Object.keys(after).length > 0) {
+          useUndoStore.getState().push({
+            label: `Updated "${updated.title}"`,
+            operations: [{ kind: 'task-fields', taskId: updated.id, before, after }],
+          });
+        }
+      }
       return updated;
     } catch (err) {
       set({ error: err instanceof Error ? err.message : String(err) });
@@ -607,10 +627,26 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     }
   },
 
-  moveTask: async (id, laneId, index) => {
+  moveTask: async (id, laneId, index, recordUndo = false) => {
     const projectId = get().activeProjectId;
+    const prev = get().tasks.find((t) => t.id === id) ?? get().allTasks.find((t) => t.id === id);
     try {
       const moved = await api.moveTask(id, laneId, index);
+      if (recordUndo && prev && prev.lane_id !== moved.lane_id) {
+        useUndoStore.getState().push({
+          label: `Moved "${moved.title}"`,
+          operations: [
+            {
+              kind: 'task-move',
+              taskId: id,
+              beforeLaneId: prev.lane_id,
+              afterLaneId: moved.lane_id,
+              beforeStatus: prev.status,
+              afterStatus: moved.status,
+            },
+          ],
+        });
+      }
       if (projectId) {
         const [tasks, allTasks, blockedTaskIds] = await Promise.all([
           api.listTasks(projectId),
@@ -626,10 +662,38 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     }
   },
 
-  moveTaskToSwimlane: async (id, laneId, index, swimlane) => {
+  moveTaskToSwimlane: async (id, laneId, index, swimlane, recordUndo = false) => {
     const projectId = get().activeProjectId;
+    const prev = get().tasks.find((t) => t.id === id) ?? get().allTasks.find((t) => t.id === id);
     try {
       const moved = await api.moveTaskToSwimlane(id, laneId, index, swimlane);
+      if (recordUndo && prev) {
+        const ops: import('@/stores/useUndoStore').UndoOperation[] = [];
+        if (prev.lane_id !== moved.lane_id) {
+          ops.push({
+            kind: 'task-move',
+            taskId: id,
+            beforeLaneId: prev.lane_id,
+            afterLaneId: moved.lane_id,
+            beforeStatus: prev.status,
+            afterStatus: moved.status,
+          });
+        }
+        if (prev.priority !== moved.priority || prev.module_id !== moved.module_id) {
+          ops.push({
+            kind: 'task-fields',
+            taskId: id,
+            before: { priority: prev.priority, module_id: prev.module_id },
+            after: { priority: moved.priority, module_id: moved.module_id },
+          });
+        }
+        if (ops.length > 0) {
+          useUndoStore.getState().push({
+            label: `Moved "${moved.title}"`,
+            operations: ops,
+          });
+        }
+      }
       if (projectId) {
         const [tasks, allTasks, blockedTaskIds] = await Promise.all([
           api.listTasks(projectId),
@@ -654,6 +718,21 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         api.listAllTasks(),
         projectId ? api.blockedTaskIds(projectId) : Promise.resolve([]),
       ]);
+      if (recordUndo && prev && prev.lane_id !== updated.lane_id) {
+        useUndoStore.getState().push({
+          label: `Marked "${updated.title}" ${status}`,
+          operations: [
+            {
+              kind: 'task-move',
+              taskId: prev.id,
+              beforeLaneId: prev.lane_id,
+              afterLaneId: updated.lane_id,
+              beforeStatus: prev.status,
+              afterStatus: updated.status,
+            },
+          ],
+        });
+      }
       set((state) => ({
         tasks: state.tasks.map((t) => (t.id === updated.id ? updated : t)),
         allTasks,
@@ -677,9 +756,23 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     }
   },
 
-  setTaskLabels: async (taskId, labelIds) => {
+  setTaskLabels: async (taskId, labelIds, recordUndo = false) => {
+    const prev = get().tasks.find((t) => t.id === taskId) ?? get().allTasks.find((t) => t.id === taskId);
     try {
       const updated = await api.setTaskLabels(taskId, labelIds);
+      if (recordUndo && prev) {
+        useUndoStore.getState().push({
+          label: `Updated labels on "${updated.title}"`,
+          operations: [
+            {
+              kind: 'task-labels',
+              taskId,
+              beforeLabelIds: prev.label_ids,
+              afterLabelIds: updated.label_ids,
+            },
+          ],
+        });
+      }
       set((state) => ({
         tasks: state.tasks.map((t) => (t.id === updated.id ? updated : t)),
         allTasks: state.allTasks.map((t) => (t.id === updated.id ? updated : t)),
@@ -695,6 +788,12 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     const prev = get().allTasks.find((t) => t.id === id);
     try {
       await api.archiveTask(id);
+      if (recordUndo && prev) {
+        useUndoStore.getState().push({
+          label: `Archived "${prev.title}"`,
+          operations: [{ kind: 'task-archive', taskId: id, wasArchived: false }],
+        });
+      }
       set((state) => ({
         tasks: state.tasks.filter((t) => t.id !== id),
         allTasks: state.allTasks.filter((t) => t.id !== id),
@@ -723,8 +822,23 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     }
   },
 
-  deleteTask: async (id) => {
+  deleteTask: async (id, softWithUndo = false) => {
+    const prev = get().tasks.find((t) => t.id === id) ?? get().allTasks.find((t) => t.id === id);
     try {
+      if (softWithUndo && api.isTauri()) {
+        await api.scheduleTaskDelete(id);
+        if (prev) {
+          useUndoStore.getState().push({
+            label: `Deleted "${prev.title}"`,
+            operations: [{ kind: 'task-soft-delete', taskId: id }],
+          });
+        }
+        set((state) => ({
+          tasks: state.tasks.filter((t) => t.id !== id),
+          allTasks: state.allTasks.filter((t) => t.id !== id),
+        }));
+        return;
+      }
       await api.deleteTask(id);
       set((state) => ({
         tasks: state.tasks.filter((t) => t.id !== id),
@@ -799,6 +913,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   importSampleData: async () => {
     set({ isLoading: true, error: null });
     try {
+      useUndoStore.getState().clear();
       await api.importSampleData();
       await get().refreshActiveProject();
       set({ isLoading: false, activeView: 'board' });

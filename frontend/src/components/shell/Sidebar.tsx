@@ -1,10 +1,16 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import {
+  AlertTriangle,
   BarChart3,
+  Bookmark,
   CalendarDays,
   CalendarRange,
+  Clock,
   Database,
+  Filter,
+  Flame,
   Home,
+  Inbox,
   Kanban,
   Keyboard,
   LayoutGrid,
@@ -12,6 +18,9 @@ import {
   Pin as PinIcon,
   Plus,
   Settings,
+  Star,
+  Sunrise,
+  Trash2,
 } from 'lucide-react';
 
 import { paletteHex } from '@/design-system/spaceTheme';
@@ -25,7 +34,21 @@ import {
 import { useT, type TranslationKey } from '@/i18n';
 import type { WorkspaceView } from '@/lib/types';
 import { usePresentationStore } from '@/stores/usePresentationStore';
+import {
+  detectSavedViewBrokenRefs,
+  useSavedViewsStore,
+} from '@/stores/useSavedViewsStore';
+import { useToastStore } from '@/stores/useToastStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
+
+const SAVED_VIEW_ICONS: Record<string, typeof Bookmark> = {
+  bookmark: Bookmark,
+  flame: Flame,
+  clock: Clock,
+  filter: Filter,
+  star: Star,
+  inbox: Inbox,
+};
 
 interface SidebarProps {
   open: boolean;
@@ -52,10 +75,21 @@ export function Sidebar({ open, isCompact, onCloseCompact }: SidebarProps) {
   const tasks = useWorkspaceStore((s) => s.tasks);
   const modules = useWorkspaceStore((s) => s.modules);
   const cycles = useWorkspaceStore((s) => s.cycles);
+  const labels = useWorkspaceStore((s) => s.labels);
   const health = useWorkspaceStore((s) => s.health);
   const selectProject = useWorkspaceStore((s) => s.selectProject);
   const setActiveView = useWorkspaceStore((s) => s.setActiveView);
   const openOverlay = usePresentationStore((s) => s.openOverlay);
+
+  const savedViews = useSavedViewsStore((s) => s.views);
+  const activeSavedViewId = useSavedViewsStore((s) => s.activeViewId);
+  const hydrateSavedViews = useSavedViewsStore((s) => s.hydrate);
+  const selectSavedView = useSavedViewsStore((s) => s.selectView);
+  const deleteSavedView = useSavedViewsStore((s) => s.deleteView);
+
+  useEffect(() => {
+    void hydrateSavedViews();
+  }, [hydrateSavedViews]);
 
   const navRef = useRef<HTMLElement>(null);
   const projectsListRef = useRef<HTMLUListElement>(null);
@@ -122,8 +156,84 @@ export function Sidebar({ open, isCompact, onCloseCompact }: SidebarProps) {
         style={{ background: 'var(--fb-divider-color, transparent)' }}
       />
 
-      {/* Scrollable middle: Pins + Projects */}
+      {/* Scrollable middle: Saved Views + Pins + Projects */}
       <div className="flex-1 overflow-y-auto px-3 pb-3">
+        {savedViews.length > 0 ? (
+          <section className="mb-4">
+            <div
+              className="mb-1.5 flex items-center gap-1.5 px-2 text-[11px]"
+              style={{
+                color: 'var(--fb-on-surface-variant)',
+                fontWeight: 'var(--fb-weight-label, 600)',
+              }}
+            >
+              <Bookmark size={11} />
+              <span>{t('savedViews.title')}</span>
+            </div>
+            <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+              {savedViews.map((sv) => {
+                const Icon = SAVED_VIEW_ICONS[sv.icon] ?? Bookmark;
+                const active = activeSavedViewId === sv.id && activeView === 'board';
+                const broken = detectSavedViewBrokenRefs(
+                  sv,
+                  projects,
+                  sv.projectId === activeProjectId ? labels : labels,
+                  sv.projectId === activeProjectId ? modules : modules,
+                  sv.projectId === activeProjectId ? cycles : cycles,
+                );
+                return (
+                  <li key={sv.id} className="group flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = selectSavedView(sv.id);
+                        if (target?.projectId && projects.some((p) => p.id === target.projectId)) {
+                          void selectProject(target.projectId);
+                        }
+                        setActiveView('board');
+                        if (isCompact) onCloseCompact();
+                      }}
+                      className="fb-btn flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 px-2 text-left text-xs"
+                      style={{
+                        borderRadius: 'var(--fb-radius-nav)',
+                        background: active ? 'var(--fb-nav-active-bg)' : 'transparent',
+                        color: active ? 'var(--fb-nav-active-fg)' : 'var(--fb-on-surface)',
+                        border: '1px solid transparent',
+                      }}
+                    >
+                      <Icon size={12} className="shrink-0" />
+                      <span className="truncate">{sv.name}</span>
+                      {broken.projectMissing ||
+                      (sv.projectId === activeProjectId &&
+                        (broken.labelMissing || broken.moduleMissing || broken.cycleMissing)) ? (
+                        <Tooltip content={t('savedViews.brokenRef')}>
+                          <AlertTriangle size={11} className="shrink-0" style={{ color: '#d97706' }} />
+                        </Tooltip>
+                      ) : null}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t('common.delete')}
+                      onClick={() => {
+                        void deleteSavedView(sv.id).then(() => {
+                          useToastStore.getState().pushToast({
+                            tone: 'info',
+                            message: t('savedViews.deletedToast', { name: sv.name }),
+                          });
+                        });
+                      }}
+                      className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 opacity-0 transition-opacity group-hover:opacity-75 hover:opacity-100"
+                      style={{ color: 'var(--fb-on-surface-variant)' }}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
+
         {pins.length > 0 ? (
           <section className="mb-4">
             <div
@@ -260,11 +370,24 @@ export function Sidebar({ open, isCompact, onCloseCompact }: SidebarProps) {
         </section>
       </div>
 
-      {/* Footer: Settings + Shortcuts + DB status */}
+      {/* Footer: Daily Review + Settings + Shortcuts + DB status */}
       <div
         className="flex flex-col gap-1 px-2.5 py-2.5"
         style={{ borderTop: '1px solid var(--fb-divider-color, transparent)' }}
       >
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 w-full justify-start px-2 text-xs"
+          onClick={() => {
+            openOverlay({ kind: 'daily-review' });
+            if (isCompact) onCloseCompact();
+          }}
+        >
+          <Sunrise size={14} />
+          {t('dailyReview.openBtn')}
+        </Button>
+
         <div className="flex items-center justify-between gap-1">
           <Button
             variant="ghost"

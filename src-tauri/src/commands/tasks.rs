@@ -64,6 +64,11 @@ pub fn list_all_tasks(state: State<'_, AppState>) -> Result<Vec<TaskItem>, Strin
 }
 
 #[tauri::command]
+pub fn get_task(state: State<'_, AppState>, id: String) -> Result<Option<TaskItem>, String> {
+    state.store.task(id).map_err(map_err)
+}
+
+#[tauri::command]
 pub fn archived_tasks(
     state: State<'_, AppState>,
     project_id: String,
@@ -78,19 +83,31 @@ pub fn create_task(
     lane_id: String,
     title: String,
     at_top: Option<bool>,
+    is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
     let created = state
         .store
         .create_task(lane_id, title, at_top.unwrap_or(false))
         .map_err(map_err)?;
-    automation::dispatch_for_app(
+    if !is_undo_redo.unwrap_or(false) {
+        automation::dispatch_for_app(
+            &app,
+            &state,
+            AutomationEvent::TaskCreatedInLane {
+                task: created.clone(),
+            },
+        );
+    }
+    emit_state_changed(
         &app,
-        &state,
-        AutomationEvent::TaskCreatedInLane {
-            task: created.clone(),
+        &state.store,
+        "main",
+        if is_undo_redo.unwrap_or(false) {
+            "undo_redo"
+        } else {
+            "task_created"
         },
     );
-    emit_state_changed(&app, &state.store, "main", "task_created");
     Ok(created)
 }
 
@@ -102,6 +119,7 @@ pub fn quick_capture_create_task(
     title: String,
     priority: Option<Priority>,
     due_date: Option<String>,
+    label_ids: Option<Vec<String>>,
 ) -> Result<TaskItem, String> {
     let mut created = state
         .store
@@ -111,7 +129,8 @@ pub fn quick_capture_create_task(
     let trimmed_due = due_date
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
-    let needs_update = matches!(priority, Some(p) if p != Priority::NoPriority) || trimmed_due.is_some();
+    let needs_update =
+        matches!(priority, Some(p) if p != Priority::NoPriority) || trimmed_due.is_some();
 
     if needs_update {
         if let Some(p) = priority {
@@ -119,6 +138,13 @@ pub fn quick_capture_create_task(
         }
         created.due_date = trimmed_due;
         created = state.store.update_task(created).map_err(map_err)?;
+    }
+
+    if let Some(ids) = label_ids.filter(|v| !v.is_empty()) {
+        created = state
+            .store
+            .set_task_labels(created.id, ids)
+            .map_err(map_err)?;
     }
 
     automation::dispatch_for_app(
@@ -142,19 +168,31 @@ pub fn create_task_with_parent(
     title: String,
     at_top: Option<bool>,
     parent_id: Option<String>,
+    is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
     let created = state
         .store
         .create_task_with_parent(lane_id, title, at_top.unwrap_or(false), parent_id)
         .map_err(map_err)?;
-    automation::dispatch_for_app(
+    if !is_undo_redo.unwrap_or(false) {
+        automation::dispatch_for_app(
+            &app,
+            &state,
+            AutomationEvent::TaskCreatedInLane {
+                task: created.clone(),
+            },
+        );
+    }
+    emit_state_changed(
         &app,
-        &state,
-        AutomationEvent::TaskCreatedInLane {
-            task: created.clone(),
+        &state.store,
+        "main",
+        if is_undo_redo.unwrap_or(false) {
+            "undo_redo"
+        } else {
+            "task_created"
         },
     );
-    emit_state_changed(&app, &state.store, "main", "task_created");
     Ok(created)
 }
 
@@ -163,10 +201,12 @@ pub fn update_task(
     app: AppHandle,
     state: State<'_, AppState>,
     task: TaskItem,
+    is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
+    let skip_side_effects = is_undo_redo.unwrap_or(false);
     let before = state.store.task(task.id.clone()).ok().flatten();
     let updated = state.store.update_task(task).map_err(map_err)?;
-    if let Some(prev) = before {
+    if !skip_side_effects && let Some(prev) = before {
         if prev.priority != updated.priority {
             automation::dispatch_for_app(
                 &app,
@@ -188,7 +228,16 @@ pub fn update_task(
             automation::check_and_dispatch_parent_subtasks_done(&app, &state, &updated);
         }
     }
-    emit_state_changed(&app, &state.store, "main", "task_updated");
+    emit_state_changed(
+        &app,
+        &state.store,
+        "main",
+        if skip_side_effects {
+            "undo_redo"
+        } else {
+            "task_updated"
+        },
+    );
     Ok(updated)
 }
 
@@ -199,28 +248,41 @@ pub fn move_task(
     id: String,
     lane_id: String,
     index: u32,
+    is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
+    let skip_side_effects = is_undo_redo.unwrap_or(false);
     let prev = state.store.task(id.clone()).ok().flatten();
     let prev_status = prev.as_ref().map(|t| t.status);
     let prev_lane = prev.as_ref().map(|t| t.lane_id.clone());
     let moved = state.store.move_task(id.clone(), lane_id, index).map_err(map_err)?;
-    if prev_status != Some(TaskStatus::Done) && moved.status == TaskStatus::Done
-        && let Ok(Some(spawned)) =
-            recurrence::handle_task_completed(&state.store, &state.recurrence_path(), &id)
-    {
-        let _ = app.emit("recurrence:spawned", &spawned);
+    if !skip_side_effects {
+        if prev_status != Some(TaskStatus::Done) && moved.status == TaskStatus::Done
+            && let Ok(Some(spawned)) =
+                recurrence::handle_task_completed(&state.store, &state.recurrence_path(), &id)
+        {
+            let _ = app.emit("recurrence:spawned", &spawned);
+        }
+        if prev_lane.as_deref() != Some(moved.lane_id.as_str()) || prev_status != Some(moved.status) {
+            automation::dispatch_for_app(
+                &app,
+                &state,
+                AutomationEvent::TaskMovedToLane {
+                    task: moved.clone(),
+                },
+            );
+            automation::check_and_dispatch_parent_subtasks_done(&app, &state, &moved);
+        }
     }
-    if prev_lane.as_deref() != Some(moved.lane_id.as_str()) || prev_status != Some(moved.status) {
-        automation::dispatch_for_app(
-            &app,
-            &state,
-            AutomationEvent::TaskMovedToLane {
-                task: moved.clone(),
-            },
-        );
-        automation::check_and_dispatch_parent_subtasks_done(&app, &state, &moved);
-    }
-    emit_state_changed(&app, &state.store, "main", "task_moved");
+    emit_state_changed(
+        &app,
+        &state.store,
+        "main",
+        if skip_side_effects {
+            "undo_redo"
+        } else {
+            "task_moved"
+        },
+    );
     Ok(moved)
 }
 
@@ -232,7 +294,9 @@ pub fn move_task_to_swimlane(
     lane_id: String,
     index: u32,
     swimlane: Option<SwimlaneMoveDto>,
+    is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
+    let skip_side_effects = is_undo_redo.unwrap_or(false);
     let prev = state.store.task(id.clone()).ok().flatten();
     let prev_status = prev.as_ref().map(|t| t.status);
     let prev_lane = prev.as_ref().map(|t| t.lane_id.clone());
@@ -240,23 +304,34 @@ pub fn move_task_to_swimlane(
         .store
         .move_task_to_swimlane(id.clone(), lane_id, index, swimlane.map(Into::into))
         .map_err(map_err)?;
-    if prev_status != Some(TaskStatus::Done) && moved.status == TaskStatus::Done
-        && let Ok(Some(spawned)) =
-            recurrence::handle_task_completed(&state.store, &state.recurrence_path(), &id)
-    {
-        let _ = app.emit("recurrence:spawned", &spawned);
+    if !skip_side_effects {
+        if prev_status != Some(TaskStatus::Done) && moved.status == TaskStatus::Done
+            && let Ok(Some(spawned)) =
+                recurrence::handle_task_completed(&state.store, &state.recurrence_path(), &id)
+        {
+            let _ = app.emit("recurrence:spawned", &spawned);
+        }
+        if prev_lane.as_deref() != Some(moved.lane_id.as_str()) || prev_status != Some(moved.status) {
+            automation::dispatch_for_app(
+                &app,
+                &state,
+                AutomationEvent::TaskMovedToLane {
+                    task: moved.clone(),
+                },
+            );
+            automation::check_and_dispatch_parent_subtasks_done(&app, &state, &moved);
+        }
     }
-    if prev_lane.as_deref() != Some(moved.lane_id.as_str()) || prev_status != Some(moved.status) {
-        automation::dispatch_for_app(
-            &app,
-            &state,
-            AutomationEvent::TaskMovedToLane {
-                task: moved.clone(),
-            },
-        );
-        automation::check_and_dispatch_parent_subtasks_done(&app, &state, &moved);
-    }
-    emit_state_changed(&app, &state.store, "main", "task_moved");
+    emit_state_changed(
+        &app,
+        &state.store,
+        "main",
+        if skip_side_effects {
+            "undo_redo"
+        } else {
+            "task_moved"
+        },
+    );
     Ok(moved)
 }
 
@@ -266,7 +341,9 @@ pub fn set_task_status(
     state: State<'_, AppState>,
     id: String,
     status: TaskStatus,
+    is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
+    let skip_side_effects = is_undo_redo.unwrap_or(false);
     let prev_status = state
         .store
         .task(id.clone())
@@ -274,23 +351,34 @@ pub fn set_task_status(
         .flatten()
         .map(|t| t.status);
     let updated = state.store.set_task_status(id.clone(), status).map_err(map_err)?;
-    if prev_status != Some(TaskStatus::Done) && updated.status == TaskStatus::Done
-        && let Ok(Some(spawned)) =
-            recurrence::handle_task_completed(&state.store, &state.recurrence_path(), &id)
-    {
-        let _ = app.emit("recurrence:spawned", &spawned);
+    if !skip_side_effects {
+        if prev_status != Some(TaskStatus::Done) && updated.status == TaskStatus::Done
+            && let Ok(Some(spawned)) =
+                recurrence::handle_task_completed(&state.store, &state.recurrence_path(), &id)
+        {
+            let _ = app.emit("recurrence:spawned", &spawned);
+        }
+        if prev_status != Some(updated.status) {
+            automation::dispatch_for_app(
+                &app,
+                &state,
+                AutomationEvent::TaskMovedToLane {
+                    task: updated.clone(),
+                },
+            );
+            automation::check_and_dispatch_parent_subtasks_done(&app, &state, &updated);
+        }
     }
-    if prev_status != Some(updated.status) {
-        automation::dispatch_for_app(
-            &app,
-            &state,
-            AutomationEvent::TaskMovedToLane {
-                task: updated.clone(),
-            },
-        );
-        automation::check_and_dispatch_parent_subtasks_done(&app, &state, &updated);
-    }
-    emit_state_changed(&app, &state.store, "main", "task_status");
+    emit_state_changed(
+        &app,
+        &state.store,
+        "main",
+        if skip_side_effects {
+            "undo_redo"
+        } else {
+            "task_status"
+        },
+    );
     Ok(updated)
 }
 
@@ -300,7 +388,9 @@ pub fn set_task_labels(
     state: State<'_, AppState>,
     task_id: String,
     label_ids: Vec<String>,
+    is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
+    let skip_side_effects = is_undo_redo.unwrap_or(false);
     let before_labels: std::collections::HashSet<String> = state
         .store
         .task(task_id.clone())
@@ -312,35 +402,145 @@ pub fn set_task_labels(
         .store
         .set_task_labels(task_id, label_ids)
         .map_err(map_err)?;
-    for lbl in &updated.label_ids {
-        if !before_labels.contains(lbl) {
-            automation::dispatch_for_app(
-                &app,
-                &state,
-                AutomationEvent::LabelAdded {
-                    task: updated.clone(),
-                    label_id: lbl.clone(),
-                },
-            );
+    if !skip_side_effects {
+        for lbl in &updated.label_ids {
+            if !before_labels.contains(lbl) {
+                automation::dispatch_for_app(
+                    &app,
+                    &state,
+                    AutomationEvent::LabelAdded {
+                        task: updated.clone(),
+                        label_id: lbl.clone(),
+                    },
+                );
+            }
         }
     }
-    emit_state_changed(&app, &state.store, "main", "task_labels");
+    emit_state_changed(
+        &app,
+        &state.store,
+        "main",
+        if skip_side_effects {
+            "undo_redo"
+        } else {
+            "task_labels"
+        },
+    );
     Ok(updated)
 }
 
 #[tauri::command]
-pub fn archive_task(state: State<'_, AppState>, id: String) -> Result<TaskItem, String> {
-    state.store.archive_task(id).map_err(map_err)
+pub fn archive_task(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    is_undo_redo: Option<bool>,
+) -> Result<TaskItem, String> {
+    let archived = state.store.archive_task(id).map_err(map_err)?;
+    emit_state_changed(
+        &app,
+        &state.store,
+        "main",
+        if is_undo_redo.unwrap_or(false) {
+            "undo_redo"
+        } else {
+            "task_archived"
+        },
+    );
+    Ok(archived)
 }
 
 #[tauri::command]
-pub fn restore_task(state: State<'_, AppState>, id: String) -> Result<TaskItem, String> {
-    state.store.restore_task(id).map_err(map_err)
+pub fn restore_task(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    is_undo_redo: Option<bool>,
+) -> Result<TaskItem, String> {
+    let restored = state.store.restore_task(id).map_err(map_err)?;
+    emit_state_changed(
+        &app,
+        &state.store,
+        "main",
+        if is_undo_redo.unwrap_or(false) {
+            "undo_redo"
+        } else {
+            "task_restored"
+        },
+    );
+    Ok(restored)
 }
 
 #[tauri::command]
-pub fn delete_task(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    state.store.delete_task(id).map_err(map_err)
+pub fn delete_task(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    is_undo_redo: Option<bool>,
+) -> Result<(), String> {
+    state.store.delete_task(id).map_err(map_err)?;
+    emit_state_changed(
+        &app,
+        &state.store,
+        "main",
+        if is_undo_redo.unwrap_or(false) {
+            "undo_redo"
+        } else {
+            "task_deleted"
+        },
+    );
+    Ok(())
+}
+
+/// Soft-delete a task (archive) while keeping its metadata and physical files in
+/// `attachments/` intact during the Undo toast window.
+#[tauri::command]
+pub fn schedule_task_delete(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<TaskItem, String> {
+    let archived = state.store.archive_task(id.clone()).map_err(map_err)?;
+    if let Ok(mut pending) = state.pending_hard_deletes.lock() {
+        pending.insert(id);
+    }
+    emit_state_changed(&app, &state.store, "main", "task_soft_deleted");
+    Ok(archived)
+}
+
+/// Cancel a pending soft-delete and restore the task without firing automations.
+#[tauri::command]
+pub fn cancel_scheduled_task_delete(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<TaskItem, String> {
+    if let Ok(mut pending) = state.pending_hard_deletes.lock() {
+        pending.remove(&id);
+    }
+    let restored = state.store.restore_task(id).map_err(map_err)?;
+    emit_state_changed(&app, &state.store, "main", "undo_redo");
+    Ok(restored)
+}
+
+/// Permanently delete a task (and its attachment files) only if it is still queued.
+#[tauri::command]
+pub fn flush_scheduled_task_delete(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<bool, String> {
+    let should_delete = state
+        .pending_hard_deletes
+        .lock()
+        .map(|mut pending| pending.remove(&id))
+        .unwrap_or(false);
+    if !should_delete {
+        return Ok(false);
+    }
+    state.store.delete_task(id).map_err(map_err)?;
+    emit_state_changed(&app, &state.store, "main", "task_deleted");
+    Ok(true)
 }
 
 #[tauri::command]
@@ -453,4 +653,58 @@ pub fn search_items(
         .store
         .search(query, limit.unwrap_or(20))
         .map_err(map_err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+    use uuid::Uuid;
+
+    #[test]
+    fn soft_delete_preserves_attachments_until_flushed_and_cancel_restores() {
+        let dir = std::env::temp_dir().join(format!("ferro-soft-del-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("FerroBoard.sqlite");
+        let att_src = dir.join("spec.txt");
+        std::fs::write(&att_src, b"attachment-payload").unwrap();
+
+        let store = ferro_core::ProjectStore::open(db_path.to_string_lossy().into_owned()).unwrap();
+        let proj = store.create_project("UndoSafe".into()).unwrap();
+        let todo = store
+            .lanes(proj.id.clone())
+            .unwrap()
+            .into_iter()
+            .find(|l| l.status == TaskStatus::Todo)
+            .unwrap();
+        let task = store.create_task(todo.id, "Keep attachment".into(), false).unwrap();
+        let att = store
+            .add_attachment(task.id.clone(), att_src.to_string_lossy().into_owned(), None)
+            .unwrap();
+        let stored_path = store.attachment_path(att.id.clone()).unwrap();
+        assert!(std::path::Path::new(&stored_path).exists());
+
+        // Soft-delete (archive + queue) keeps file intact
+        let mut pending: HashSet<String> = HashSet::new();
+        let archived = store.archive_task(task.id.clone()).unwrap();
+        assert!(archived.archived_at.is_some());
+        pending.insert(task.id.clone());
+        assert!(std::path::Path::new(&stored_path).exists());
+
+        // Undo cancels soft-delete and restores task with file intact
+        assert!(pending.remove(&task.id));
+        let restored = store.restore_task(task.id.clone()).unwrap();
+        assert!(restored.archived_at.is_none());
+        assert!(std::path::Path::new(&stored_path).exists());
+
+        // Soft-delete again and flush hard-deletes task and file
+        store.archive_task(task.id.clone()).unwrap();
+        pending.insert(task.id.clone());
+        assert!(pending.remove(&task.id));
+        store.delete_task(task.id).unwrap();
+        assert!(!std::path::Path::new(&stored_path).exists());
+
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

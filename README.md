@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.5-5856D6?logo=github&logoColor=white" alt="Latest Release v0.1.5" /></a>
+  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.7-5856D6?logo=github&logoColor=white" alt="Latest Release v0.1.7" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.91%2B-000000?logo=rust&logoColor=white" alt="Rust 1.91+" /></a>
   <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white" alt="Tauri v2" /></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=0A0A0A" alt="React 19" /></a>
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="#download-latest--tải-bản-mới-nhất-v015"><strong>⬇ Download v0.1.5</strong></a> ·
+  <a href="#download-latest--tải-bản-mới-nhất-v017"><strong>⬇ Download v0.1.7</strong></a> ·
   <a href="#visual-showcase--hình-ảnh-giao-diện"><strong>Screenshots</strong></a> ·
   <a href="#english"><strong>English</strong></a> ·
   <a href="#tiếng-việt"><strong>Tiếng Việt</strong></a> ·
@@ -30,19 +30,21 @@
 
 ---
 
-## Download Latest / Tải bản mới nhất (`v0.1.5`)
+## Download Latest / Tải bản mới nhất (`v0.1.7`)
 
-> **Latest Release:** [`v0.1.5`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.5) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime
+> **Latest Release:** [`v0.1.7`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.7) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime
 
 | File | Size | Description / Mô tả | Direct Link |
 | :--- | ---: | :--- | :---: |
-| **`Ferro-Board_0.1.5_x64-setup.exe`** | 4.83 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.5/Ferro-Board_0.1.5_x64-setup.exe) |
-| **`Ferro-Board_0.1.5_x64_en-US.msi`** | 6.47 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.5/Ferro-Board_0.1.5_x64_en-US.msi) |
-| **`ferroboard_0.1.5_x64.exe`** | 3.80 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.5/ferroboard_0.1.5_x64.exe) |
-| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.5/SHA256SUMS.txt) |
+| **`Ferro-Board_0.1.7_x64-setup.exe`** | 4.95 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.7/Ferro-Board_0.1.7_x64-setup.exe) |
+| **`Ferro-Board_0.1.7_x64_en-US.msi`** | 6.62 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.7/Ferro-Board_0.1.7_x64_en-US.msi) |
+| **`ferroboard_0.1.7_x64.exe`** | 3.80 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.7/ferroboard_0.1.7_x64.exe) |
+| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.7/SHA256SUMS.txt) |
 
 **Release History / Lịch sử phiên bản:**
-[`v0.1.5` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.5) ·
+[`v0.1.7` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.7) ·
+[`v0.1.6`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.6) ·
+[`v0.1.5`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.5) ·
 [`v0.1.4`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.4) ·
 [`v0.1.3`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.3) ·
 [`v0.1.2`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.2) ·
@@ -86,6 +88,16 @@ Chuyển đổi tức thì giữa **Material 3 Expressive** và **Liquid Glass**
   - **Pomodoro / Focus Mode (`F`):** Distraction-free timer overlay (`25/5`, `50/10`, Custom), subtasks checklist, offline Web Audio chime, and automatic time logging.
   - **Multi-Select Bulk Action Bar** (`Ctrl/Cmd+Click`, `Shift+Click`) and **Keyboard-First Navigation** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
   - **Global Quick Capture (`Ctrl+Shift+Space`)**, **System Tray** background mode, and **Desktop Notifications** (due dates & long-running timers).
+
+- **What's New in `v0.1.7`**
+  - **Smart Quick Add (VI/EN shared parser):** IME-safe natural-language parser (`smartTaskParser.ts`) shared across Main Window and Quick Capture (`Ctrl+Shift+Space`) supporting NFC normalization, accented/unaccented Vietnamese & English dates (`hôm nay`, `ngày mai`, `t2..t7`, `today`, `tomorrow`, `next week`), priorities (`!urgent`..`!low`, `!1..4`), existing `#Labels` (ignoring PR numbers like `#12`), and `@Project` tokens with dismissible preview chips.
+  - **Saved Views (`saved-views.json`):** Save any Board filter combination (including relative due-date presets `Today`, `Overdue`, `Next 7d`, `None`) with custom icons on the Sidebar and broken-reference warnings.
+  - **Quick Inline & Hover Actions:** Zero-height-shift `position: absolute` card overlay actions (**Timer**, **Priority**, **Due Date**), plus **Double-click / `F2`** inline title rename guarded by `ReloadGuard` and IME composition safety.
+  - **Global Delta Undo / Redo + CAS Guard (`Ctrl+Z` / `Ctrl+Y`):** Up to 25 compound steps in RAM with Compare-And-Swap conflict protection against external AI/CLI updates, `is_undo_redo = true` backend guard (no re-triggered automations or duplicate recurring spawns), and attachment-safe soft-delete.
+  - **Daily Review (`React.lazy`):** End-of-day summary aggregating local-timezone Focus Time (overlap-deduplicated), overdue/today unfinished task selection (excluding archived projects & recurring templates), and 1-click Rollover / Backlog with **Time-Block sync** bundled into 1 Undo step.
+  - **Spotlight 2-Column Global Search (`Ctrl+K`):** Weighted diacritic-insensitive Vietnamese search across keys, titles, subtasks, labels, Markdown notes, attachments, and recent history (capped at 5), paired with a lazy read-only Markdown Live Preview pane (never mounts CodeMirror).
+  - **Split View (`Ctrl+\`) & Root Drag Coordinator:** Side-by-side workspace (`min-width: 420px`/pane, `Alt+←/→` pane focus, floating `TaskDetailPanel` modal fallback on narrow laptop widths), unified under a single `@dnd-kit` `RootDragCoordinator` for seamless cross-pane Board ↔ Time-Blocking / Calendar drag-and-drop.
+  - **Flagship Motion Graphic (M3 Expressive & Liquid Glass):** Shared motion token hub (`motion.ts`), `RollingNumber` tabular counters, resize-suppressed animated charts (`clip-path` fills, `pathLength` burndown line draw, heatmap fade), ref-based RAF `GraphView` dragging with 28px magnetic port snap + live DFS cycle guard + selective flowing dashed edges paused on `document.hidden`, velocity-based drag tilt, M3 shared-element Portal morphing, and local Liquid Glass mouse-tracking specular rim highlights.
 
 - **What's New in `v0.1.5`**
   - **Spatial Dependency Graph (`GraphView`, lazy `15.87 kB`):** Pan & Zoom canvas (`translate3d` GPU), drag ports to create `Blocks` links (with DFS cycle guard), **Critical Path** DAG highlighting, and topological **Auto-layout** saved per project (`graph-layout.json`).
@@ -193,6 +205,16 @@ Ferro Board builds its Rust domain core (`crates/ferro-core`) upon **[OpenBoard]
   - **Chế độ Tập trung / Pomodoro (`F`):** Hẹn giờ toàn màn hình (`25/5`, `50/10`, tùy chỉnh), checklist subtask, chuông Web Audio ngoại tuyến 100%, và tự động ghi thời gian.
   - **Chọn nhiều & Thanh thao tác hàng loạt** (`Ctrl/Cmd+Click`, `Shift+Click`) cùng **Điều hướng bàn phím** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
   - **Thêm nhanh toàn cục (`Ctrl+Shift+Space`)**, **Khay hệ thống (System Tray)**, và **Thông báo Desktop** (nhắc hạn & nhắc timer chạy lâu).
+
+- **Điểm mới trên `v0.1.7`**
+  - **Smart Quick Add (Việt/Anh dùng chung):** Bộ phân tích ngôn ngữ tự nhiên thuần (`smartTaskParser.ts`) an toàn IME dùng chung cho cửa sổ chính và **Quick Capture (`Ctrl+Shift+Space`)**, chuẩn hóa NFC, hỗ trợ ngày tiếng Việt có/không dấu & tiếng Anh (`hôm nay`, `ngày mai`, `t2..t7`, `today`, `tomorrow`, `next week`), độ ưu tiên (`!urgent`..`!low`, `!1..4`), nhãn `#Label` đã tồn tại (không bắt nhầm `#12` trong `"Review PR #12"`), và `@Project` kèm chip preview bấm `×` để giữ chữ thường.
+  - **Saved Views (`saved-views.json`):** Ghim bất kỳ tổ hợp bộ lọc nào (kèm mốc ngày tương đối `Hôm nay`, `Quá hạn`, `7 ngày tới`, `Không có`) lên Sidebar với icon tùy chỉnh và cảnh báo nhẹ khi tham chiếu bị xóa.
+  - **Quick Inline & Hover Actions:** Thanh thao tác nhanh `position: absolute` (không làm giật chiều cao thẻ) gồm **Timer**, **Priority**, **Due Date**, hỗ trợ `:hover` & `:focus-within`, cùng **Nhấp đúp / `F2`** đổi tên inline có `ReloadGuard` & an toàn IME.
+  - **Global Delta Undo / Redo + CAS Guard (`Ctrl+Z` / `Ctrl+Y`):** Lưu tối đa 25 bước delta (gom bulk action & Daily Rollover thành 1 bước), kiểm tra **Compare-And-Swap** chống ghi đè dữ liệu từ AI/CLI, truyền cờ `is_undo_redo = true` tránh chạy lại automation/recurring, và giữ tạm metadata/attachments khi xóa thẻ trong thời gian Toast hoàn tác còn mở.
+  - **Tổng kết cuối ngày — Daily Review (`React.lazy`):** Gom Focus Time theo múi giờ máy (khử phiên chồng lấp), lọc việc tồn đọng (loại project lưu trữ & thẻ lặp gốc), 1-click **Dời sang ngày mai** hoặc **Đẩy về Backlog** đồng bộ **Time-Block** trong 1 bước Undo duy nhất.
+  - **Spotlight Search 2 cột (`Ctrl+K`):** Tìm kiếm bỏ dấu tiếng Việt & xếp hạng theo trọng số xuyên mã thẻ, tiêu đề, subtasks, nhãn, ghi chú Markdown, đính kèm và lịch sử (giới hạn 5 kết quả lịch sử), kèm cột **Live Preview Markdown chỉ đọc** tải trễ (không mount CodeMirror).
+  - **Split View (`Ctrl+\`) & Root Drag Coordinator:** Chia đôi màn hình (`min-width: 420px`/khung, `Alt+←/→` chuyển khung, `TaskDetailPanel` tự chuyển thành floating modal khi bật Split View), gom dưới 1 `RootDragCoordinator` duy nhất để kéo thả xuyên 2 khung Board ↔ Time-Blocking / Calendar.
+  - **Flagship Motion Graphic (M3 Expressive & Liquid Glass):** Trung tâm token chuyển động (`motion.ts`), `RollingNumber` tabular-nums, biểu đồ nội suy tách bạch pha resize (`clip-path` bar fill, `pathLength` burndown draw, heatmap fade), `GraphView` cập nhật dây Bezier qua `ref` trong RAF kèm bắt nam châm `28px` + cảnh báo DFS đỏ trực tiếp + dòng chảy chọn lọc tạm dừng khi `document.hidden`, physics drag tilt, M3 Portal morphing, và specular rim cục bộ riêng Liquid Glass.
 
 - **Điểm mới trên `v0.1.5`**
   - **Bản đồ phụ thuộc (`GraphView`, lazy `15.87 kB`):** Canvas Pan & Zoom mượt (`translate3d`), kéo chấm nối tạo liên kết `Blocks` (kèm DFS chặn vòng lặp), làm nổi bật **Đường găng (Critical Path)** và **Auto-layout** phân tầng theo dự án (`graph-layout.json`).
