@@ -8,6 +8,7 @@ import type {
   AppSettings,
   AutostartStatus,
   ColorMode,
+  DeepWorkSettings,
   DesignSystem,
   GlassStylePreset,
   LiquidGlassSettings,
@@ -31,6 +32,17 @@ export const DEFAULT_LIQUID_GLASS: LiquidGlassSettings = {
   blurPx: GLASS_STYLE_PRESETS.standard.blurPx,
   surfaceOpacity: GLASS_STYLE_PRESETS.standard.surfaceOpacity,
   rimBrightness: GLASS_STYLE_PRESETS.standard.rimBrightness,
+};
+
+export const DEFAULT_DEEP_WORK: DeepWorkSettings = {
+  contextTrackingEnabled: false,
+  osFocusAssistEnabled: false,
+  workApps: ['code.exe', 'idea64.exe', 'figma.exe', 'windowsterminal.exe', 'devenv.exe'],
+  distractionApps: ['steam.exe', 'epicgameslauncher.exe', 'discord.exe'],
+  dropShelfEnabled: true,
+  dropShelfShortcut: 'Alt+Shift+D',
+  ambientScene: 'off',
+  ambientVolume: 40,
 };
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
@@ -96,6 +108,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     shortcutEnabled: true,
     shortcut: 'Ctrl+Shift+W',
   },
+  deepWork: { ...DEFAULT_DEEP_WORK },
 };
 
 function mergeSettings(raw?: Partial<AppSettings> | null): AppSettings {
@@ -229,6 +242,32 @@ function mergeSettings(raw?: Partial<AppSettings> | null): AppSettings {
           ? raw.widget.shortcut.trim()
           : DEFAULT_APP_SETTINGS.widget.shortcut,
     },
+    deepWork: {
+      contextTrackingEnabled: Boolean(raw.deepWork?.contextTrackingEnabled),
+      osFocusAssistEnabled: Boolean(raw.deepWork?.osFocusAssistEnabled),
+      workApps: Array.isArray(raw.deepWork?.workApps)
+        ? raw.deepWork.workApps
+        : [...DEFAULT_DEEP_WORK.workApps],
+      distractionApps: Array.isArray(raw.deepWork?.distractionApps)
+        ? raw.deepWork.distractionApps
+        : [...DEFAULT_DEEP_WORK.distractionApps],
+      dropShelfEnabled: raw.deepWork?.dropShelfEnabled ?? DEFAULT_DEEP_WORK.dropShelfEnabled,
+      dropShelfShortcut:
+        typeof raw.deepWork?.dropShelfShortcut === 'string' && raw.deepWork.dropShelfShortcut.trim()
+          ? raw.deepWork.dropShelfShortcut.trim()
+          : DEFAULT_DEEP_WORK.dropShelfShortcut,
+      ambientScene:
+        raw.deepWork?.ambientScene === 'brown' ||
+        raw.deepWork?.ambientScene === 'pink' ||
+        raw.deepWork?.ambientScene === 'rain' ||
+        raw.deepWork?.ambientScene === 'cafe'
+          ? raw.deepWork.ambientScene
+          : 'off',
+      ambientVolume:
+        typeof raw.deepWork?.ambientVolume === 'number'
+          ? Math.min(100, Math.max(0, Math.round(raw.deepWork.ambientVolume)))
+          : DEFAULT_DEEP_WORK.ambientVolume,
+    },
   };
 }
 
@@ -264,6 +303,7 @@ function extractAppSettings(state: SettingsStore): AppSettings {
     updater: state.updater,
     localAi: state.localAi,
     widget: state.widget,
+    deepWork: state.deepWork,
   };
 }
 
@@ -335,6 +375,7 @@ interface SettingsStore extends AppSettings {
   setLastSeenVersion: (version: string) => void;
   setLocalAiSettings: (patch: Partial<LocalAiSettings>) => void;
   setWidgetSettings: (patch: Partial<WidgetSettings>) => void;
+  setDeepWorkSettings: (patch: Partial<DeepWorkSettings>) => void;
   refreshShortcutStatus: () => Promise<void>;
   saveNow: () => void;
 }
@@ -653,6 +694,20 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
           patch.opacityPercent !== undefined
             ? Math.min(100, Math.max(50, Math.round(patch.opacityPercent)))
             : state.widget.opacityPercent,
+      },
+    }));
+    schedulePersist(extractAppSettings(get()), false);
+  },
+
+  setDeepWorkSettings: (patch) => {
+    set((state) => ({
+      deepWork: {
+        ...(state.deepWork ?? DEFAULT_DEEP_WORK),
+        ...patch,
+        ambientVolume:
+          patch.ambientVolume !== undefined
+            ? Math.min(100, Math.max(0, Math.round(patch.ambientVolume)))
+            : (state.deepWork?.ambientVolume ?? DEFAULT_DEEP_WORK.ambientVolume),
       },
     }));
     schedulePersist(extractAppSettings(get()), false);

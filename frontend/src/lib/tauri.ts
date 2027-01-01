@@ -302,7 +302,7 @@ export async function sendDesktopNotification(
 export async function getUpdaterStatus(): Promise<UpdaterConfigStatus> {
   if (!isTauri()) {
     return {
-      currentVersion: '1.0.0',
+      currentVersion: '1.1.0',
       configured: false,
       endpoint:
         'https://github.com/leileen/Ferro-Board/releases/latest/download/latest.json',
@@ -1992,4 +1992,248 @@ export async function onNotification(
   return listen<InboxNotification>('ferro:notification', (event) => {
     handler(event.payload);
   });
+}
+
+// ── v1.1.0 Stage 1–5: Domain Events, Custom Fields, Gantt Cascade, Git Binding, Telemetry & Deep Work ──
+
+export async function onDomainEvent(
+  handler: (payload: import('./types').FerroDomainEvent) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<import('./types').FerroDomainEvent>('ferro:domain-event', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function listCustomFieldDefs(
+  projectId: string,
+): Promise<import('./types').CustomFieldDef[]> {
+  if (!isTauri()) return [];
+  return invoke<import('./types').CustomFieldDef[]>('list_custom_field_defs', { projectId });
+}
+
+export async function upsertCustomFieldDef(
+  def: import('./types').CustomFieldDef,
+): Promise<import('./types').CustomFieldDef> {
+  return invoke<import('./types').CustomFieldDef>('upsert_custom_field_def', { def });
+}
+
+export async function deleteCustomFieldDef(fieldId: string): Promise<void> {
+  return invoke<void>('delete_custom_field_def', { fieldId });
+}
+
+export async function getCustomFieldsForTasks(
+  taskIds: string[],
+): Promise<Record<string, import('./types').CustomFieldValue[]>> {
+  if (!isTauri() || taskIds.length === 0) return {};
+  return invoke<Record<string, import('./types').CustomFieldValue[]>>(
+    'get_custom_fields_for_tasks',
+    { taskIds },
+  );
+}
+
+export async function setCustomFieldValue(
+  taskId: string,
+  fieldId: string,
+  valueText: string | null,
+  valueNum: number | null,
+  valueJson: string | null,
+): Promise<import('./types').CustomFieldValue> {
+  return invoke<import('./types').CustomFieldValue>('set_custom_field_value', {
+    taskId,
+    fieldId,
+    valueText,
+    valueNum,
+    valueJson,
+  });
+}
+
+export async function deleteCustomFieldValue(
+  taskId: string,
+  fieldId: string,
+): Promise<void> {
+  return invoke<void>('delete_custom_field_value', { taskId, fieldId });
+}
+
+export async function getProjectGanttData(
+  projectId: string,
+): Promise<import('./types').ProjectGanttData> {
+  if (!isTauri()) {
+    return {
+      tasks: [],
+      schedules: [],
+      blocksEdges: [],
+      customFieldDefs: [],
+      customFieldValues: {},
+    };
+  }
+  return invoke<import('./types').ProjectGanttData>('get_project_gantt_data', { projectId });
+}
+
+export async function listTaskSchedules(
+  projectId: string,
+): Promise<import('./types').TaskSchedule[]> {
+  if (!isTauri()) return [];
+  return invoke<import('./types').TaskSchedule[]>('list_task_schedules', { projectId });
+}
+
+export async function upsertTaskSchedule(
+  taskId: string,
+  startDate: string | null,
+  endDate: string | null,
+): Promise<import('./types').TaskSchedule> {
+  return invoke<import('./types').TaskSchedule>('upsert_task_schedule', {
+    taskId,
+    startDate,
+    endDate,
+  });
+}
+
+export async function previewGanttCascade(
+  projectId: string,
+  rootTaskId: string,
+  newDueDate: string,
+  skipWeekends = false,
+): Promise<import('./types').CascadePreview> {
+  return invoke<import('./types').CascadePreview>('preview_gantt_cascade', {
+    projectId,
+    rootTaskId,
+    newDueDate,
+    skipWeekends,
+  });
+}
+
+export async function applyGanttCascade(
+  shifts: import('./types').CascadeApplyItem[],
+): Promise<void> {
+  return invoke<void>('apply_gantt_cascade', { shifts });
+}
+
+export async function getGitLinkConfig(
+  projectId: string,
+): Promise<import('./types').GitLinkConfig | null> {
+  if (!isTauri()) return null;
+  return invoke<import('./types').GitLinkConfig | null>('get_git_link_config', { projectId });
+}
+
+export async function upsertGitLinkConfig(
+  config: import('./types').GitLinkConfig,
+): Promise<import('./types').GitLinkConfig> {
+  return invoke<import('./types').GitLinkConfig>('upsert_git_link_config', { config });
+}
+
+export async function getTaskGitActivity(
+  projectId: string,
+  taskCode: string,
+  taskTitle: string,
+): Promise<import('./types').TaskGitActivity> {
+  if (!isTauri()) {
+    return {
+      repoPath: null,
+      currentBranch: null,
+      matchingBranches: [],
+      commits: [],
+      dirtyStatus: { isDirty: false, changedCount: 0, sampleFiles: [] },
+      suggestedBranch: `feat/${taskCode.toLowerCase()}`,
+    };
+  }
+  return invoke<import('./types').TaskGitActivity>('get_task_git_activity', {
+    projectId,
+    taskCode,
+    taskTitle,
+  });
+}
+
+export async function createTaskGitBranch(
+  projectId: string,
+  branchName: string,
+  forceIfDirty = false,
+): Promise<import('./types').BranchCreateResult> {
+  return invoke<import('./types').BranchCreateResult>('create_task_git_branch', {
+    projectId,
+    branchName,
+    forceIfDirty,
+  });
+}
+
+export async function openProjectRepoInIde(
+  projectId: string,
+  ide: 'vscode' | 'explorer' = 'vscode',
+): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('open_project_repo_in_ide', { projectId, ide });
+}
+
+export async function reportAgentTelemetry(
+  agentName: string,
+  taskId: string,
+  status: 'running' | 'waiting' | 'done',
+  currentStep: string,
+): Promise<import('./types').AgentTelemetryEntry> {
+  return invoke<import('./types').AgentTelemetryEntry>('report_agent_telemetry', {
+    agentName,
+    taskId,
+    status,
+    currentStep,
+  });
+}
+
+export async function listLiveAgentTelemetry(
+  taskId?: string | null,
+): Promise<import('./types').AgentTelemetryEntry[]> {
+  if (!isTauri()) return [];
+  return invoke<import('./types').AgentTelemetryEntry[]>('list_live_agent_telemetry', {
+    taskId: taskId ?? null,
+  });
+}
+
+export async function clearAgentTelemetry(taskId?: string | null): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('clear_agent_telemetry', { taskId: taskId ?? null });
+}
+
+export async function toggleDropShelf(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>('toggle_drop_shelf');
+}
+
+export async function showDropShelf(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('show_drop_shelf');
+}
+
+export async function hideDropShelf(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke<void>('hide_drop_shelf');
+}
+
+export async function dropShelfIngestItem(payload: {
+  mode: 'new-task' | 'attach-focus';
+  kind: 'file' | 'url' | 'text';
+  content: string;
+  taskId?: string | null;
+  projectId?: string | null;
+}): Promise<{ ok: boolean; taskId: string | null; message: string }> {
+  return invoke('drop_shelf_ingest_item', { payload });
+}
+
+export async function getDeepWorkSummary(
+  days = 7,
+): Promise<import('./types').FocusTelemetrySummary> {
+  if (!isTauri()) {
+    return {
+      totalSecs: 0,
+      workSecs: 0,
+      distractionSecs: 0,
+      neutralSecs: 0,
+      deepWorkRatio: 0,
+      topApps: [],
+    };
+  }
+  return invoke<import('./types').FocusTelemetrySummary>('get_deep_work_summary', { days });
+}
+
+export async function getFocusAssistStatus(): Promise<{ supported: boolean; dndActive: boolean }> {
+  if (!isTauri()) return { supported: false, dndActive: false };
+  return invoke<{ supported: boolean; dndActive: boolean }>('get_focus_assist_status');
 }

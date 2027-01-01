@@ -34,7 +34,7 @@ interface UpdaterStore {
 }
 
 export const useUpdaterStore = create<UpdaterStore>((set, get) => ({
-  currentVersion: '1.0.0',
+  currentVersion: '1.1.0',
   configured: false,
   endpoint:
     'https://github.com/leileen/Ferro-Board/releases/latest/download/latest.json',

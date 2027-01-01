@@ -3,6 +3,8 @@ import { Check, Play, Square } from 'lucide-react';
 
 import { Badge } from '@/design-system/primitives';
 import type { BadgeVariant } from '@/design-system/primitives';
+import { CustomFieldBadges } from '@/features/custom-fields/CustomFieldBadges';
+import { AgentPulsePill } from '@/features/mcp-hub/AgentPulsePill';
 import { useT } from '@/i18n';
 import { formatDurationShort } from '@/lib/format';
 import type {
@@ -320,6 +322,10 @@ export function ListView({
                 >
                   {task.title}
                 </span>
+                <AgentPulsePill taskId={task.id} />
+                <div className="hidden xl:block">
+                  <CustomFieldBadges taskId={task.id} />
+                </div>
               </div>
 
               <div className="flex shrink-0 items-center gap-2">

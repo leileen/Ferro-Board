@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BarChart3,
   Bookmark,
+  CalendarClock,
   CalendarDays,
   CalendarRange,
   Clock,
@@ -60,6 +61,7 @@ const NAV_ITEMS: { id: WorkspaceView; labelKey: TranslationKey; icon: typeof Hom
   { id: 'overview', labelKey: 'nav.overview', icon: LayoutGrid },
   { id: 'board', labelKey: 'nav.board', icon: Kanban },
   { id: 'calendar', labelKey: 'nav.calendar', icon: CalendarDays },
+  { id: 'gantt', labelKey: 'nav.gantt', icon: CalendarClock },
   { id: 'graph', labelKey: 'nav.graph', icon: Network },
   { id: 'insights', labelKey: 'nav.insights', icon: BarChart3 },
   { id: 'cycles', labelKey: 'nav.cycles', icon: CalendarRange },
@@ -132,6 +134,7 @@ export function Sidebar({ open, isCompact, onCloseCompact }: SidebarProps) {
               }}
               aria-current={active ? 'page' : undefined}
               data-sliding-active={active ? 'true' : undefined}
+              data-tour-id={`sidebar.nav-${id}`}
               className="fb-btn relative z-10 flex h-9 w-full cursor-pointer items-center gap-2.5 px-3 text-left text-xs"
               style={{
                 borderRadius: 'var(--fb-radius-nav)',

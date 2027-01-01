@@ -30,6 +30,7 @@ import {
   formatHoursMinutes,
   heatmapLevelColor,
 } from './insightsUtils';
+import { DeepWorkInsightsCard } from './DeepWorkInsightsCard';
 
 interface InsightsViewProps {
   activeProject: Project | null;
@@ -846,6 +847,8 @@ export function InsightsView({ activeProject }: InsightsViewProps) {
           heatmap={heatmap}
           burndown={burndown}
         />
+
+        <DeepWorkInsightsCard rangeDays={rangeDays} />
 
         <BurndownChartCard
           burndown={burndown}

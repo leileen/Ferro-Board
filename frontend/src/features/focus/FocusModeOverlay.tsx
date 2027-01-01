@@ -22,6 +22,8 @@ import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { playSoftChime } from './chime';
+import { AMBIENT_SCENES, sharedSoundscape } from './soundscape';
+import { useSettingsStore } from '@/stores/useSettingsStore';
 
 const RING_RADIUS = 108;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -61,6 +63,10 @@ export function FocusModeOverlay() {
   const markFinishedEarly = useFocusStore((s) => s.markFinishedEarly);
   const recordLogged = useFocusStore((s) => s.recordLogged);
   const toggleSound = useFocusStore((s) => s.toggleSound);
+  const deepWork = useSettingsStore((s) => s.deepWork);
+  const setDeepWorkSettings = useSettingsStore((s) => s.setDeepWorkSettings);
+  const ambientScene = deepWork?.ambientScene ?? 'off';
+  const ambientVolume = deepWork?.ambientVolume ?? 40;
 
   const [subtasks, setSubtasks] = useState<TaskItem[]>([]);
   const [customMode, setCustomMode] = useState(false);
@@ -68,6 +74,20 @@ export function FocusModeOverlay() {
   const [breakDraft, setBreakDraft] = useState(String(breakMinutes));
 
   const isOpen = activeOverlay?.kind === 'focus-mode';
+
+  useEffect(() => {
+    if (!soundEnabled || ambientScene === 'off') {
+      sharedSoundscape.fadeOutAndSuspend(300);
+      return;
+    }
+    if (status === 'running' && phase === 'work') {
+      sharedSoundscape.play(ambientScene, ambientVolume);
+    } else if (status === 'paused' || phase === 'break') {
+      sharedSoundscape.fadeOutAndSuspend(500);
+    } else if (!isOpen) {
+      sharedSoundscape.stop(false);
+    }
+  }, [soundEnabled, ambientScene, ambientVolume, status, phase, isOpen]);
 
   // Seed active task when opened from TaskDetailPanel or keyboard shortcut
   useEffect(() => {
@@ -175,7 +195,7 @@ export function FocusModeOverlay() {
       role="dialog"
       aria-modal="true"
       aria-label={t('focus.title')}
-      className="fixed inset-0 flex items-center justify-center p-6"
+      className="fixed inset-0 flex items-center justify-center overflow-y-auto p-3 sm:p-6"
       style={{
         zIndex: 'var(--fb-z-dialog)',
         background: isGlass
@@ -186,7 +206,7 @@ export function FocusModeOverlay() {
       }}
     >
       {/* Top right controls */}
-      <div className="fixed right-6 top-6 flex items-center gap-2">
+      <div className="fixed right-3 top-3 z-20 flex items-center gap-2 sm:right-6 sm:top-6">
         <Button
           variant={isGlass ? 'secondary' : 'tonal'}
           size="sm"
@@ -208,7 +228,7 @@ export function FocusModeOverlay() {
 
       {/* Main island */}
       <div
-        className={`relative flex w-full max-w-2xl flex-col items-center gap-6 px-8 py-8 ${
+        className={`relative my-auto flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col items-center gap-4 overflow-y-auto px-5 py-5 sm:gap-5 sm:px-8 sm:py-7 ${
           isGlass ? 'fb-focus-island-glass' : 'fb-focus-island-m3'
         }`}
       >
@@ -526,6 +546,58 @@ export function FocusModeOverlay() {
               )}
             </div>
           ) : null}
+
+          <div
+            data-tour-id="focus.soundscape"
+            className="mt-2 flex flex-col gap-2 rounded-xl p-2.5"
+            style={{
+              background: isGlass
+                ? 'rgba(255, 255, 255, 0.1)'
+                : 'var(--fb-surface-container-highest)',
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                Ambient Soundscape (Web Audio)
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {AMBIENT_SCENES.map((scene) => (
+                  <button
+                    key={scene}
+                    type="button"
+                    onClick={() => {
+                      setDeepWorkSettings({ ambientScene: scene });
+                      if (scene === 'off') sharedSoundscape.stop(true);
+                      else sharedSoundscape.play(scene, ambientVolume);
+                    }}
+                    className="cursor-pointer rounded-full border-0 px-2 py-0.5 text-[10px] font-medium uppercase"
+                    style={{
+                      background: ambientScene === scene ? 'var(--fb-primary)' : 'transparent',
+                      color: ambientScene === scene ? 'var(--fb-on-primary)' : 'var(--fb-on-surface-variant)',
+                    }}
+                  >
+                    {scene}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-[10px]" style={{ color: 'var(--fb-on-surface-variant)' }}>
+              <span>Vol</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={ambientVolume}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setDeepWorkSettings({ ambientVolume: v });
+                  sharedSoundscape.setVolume(v);
+                }}
+                className="flex-1"
+              />
+              <span className="tabular-nums w-8 text-right">{ambientVolume}%</span>
+            </label>
+          </div>
         </div>
       </div>
     </div>

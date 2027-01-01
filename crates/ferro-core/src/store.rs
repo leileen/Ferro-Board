@@ -1779,6 +1779,152 @@ impl ProjectStore {
         Ok(())
     }
 
+    // ── v1.1.0 Extension Tables (Custom Fields, Schedule, Git Links, Telemetry) ──
+
+    pub fn list_custom_field_defs(&self, project_id: &str) -> Result<Vec<crate::extensions::CustomFieldDef>, CoreError> {
+        crate::extensions::list_custom_field_defs(&self.connection(), project_id)
+    }
+
+    pub fn upsert_custom_field_def(
+        &self,
+        def: crate::extensions::CustomFieldDef,
+    ) -> Result<crate::extensions::CustomFieldDef, CoreError> {
+        crate::extensions::upsert_custom_field_def(&self.connection(), &def)
+    }
+
+    pub fn delete_custom_field_def(&self, field_id: &str) -> Result<(), CoreError> {
+        crate::extensions::delete_custom_field_def(&self.connection(), field_id)
+    }
+
+    pub fn get_custom_fields_for_tasks(
+        &self,
+        task_ids: &[String],
+    ) -> Result<HashMap<String, Vec<crate::extensions::CustomFieldValue>>, CoreError> {
+        crate::extensions::get_custom_fields_for_tasks(&self.connection(), task_ids)
+    }
+
+    pub fn set_custom_field_value(
+        &self,
+        task_id: &str,
+        field_id: &str,
+        value_text: Option<String>,
+        value_num: Option<f64>,
+        value_json: Option<String>,
+    ) -> Result<crate::extensions::CustomFieldValue, CoreError> {
+        crate::extensions::set_custom_field_value(
+            &self.connection(),
+            task_id,
+            field_id,
+            value_text,
+            value_num,
+            value_json,
+        )
+    }
+
+    pub fn delete_custom_field_value(&self, task_id: &str, field_id: &str) -> Result<(), CoreError> {
+        crate::extensions::delete_custom_field_value(&self.connection(), task_id, field_id)
+    }
+
+    pub fn list_task_schedules_for_project(
+        &self,
+        project_id: &str,
+    ) -> Result<Vec<crate::extensions::TaskSchedule>, CoreError> {
+        crate::extensions::list_task_schedules_for_project(&self.connection(), project_id)
+    }
+
+    pub fn upsert_task_schedule(
+        &self,
+        task_id: &str,
+        start_date: Option<&str>,
+        end_date: Option<&str>,
+    ) -> Result<crate::extensions::TaskSchedule, CoreError> {
+        crate::extensions::upsert_task_schedule(&self.connection(), task_id, start_date, end_date)
+    }
+
+    /// Atomically updates multiple tasks' due dates and schedule ranges in one SQLite transaction.
+    pub fn apply_schedule_batch(
+        &self,
+        updates: &[(String, Option<String>, Option<String>)],
+    ) -> Result<(), CoreError> {
+        let mut conn = self.connection();
+        let tx = db::write(&mut conn)?;
+        for (task_id, start_date, end_date) in updates {
+            let clean_end = end_date.as_deref().map(str::trim).filter(|s| !s.is_empty());
+            let clean_start = start_date.as_deref().map(str::trim).filter(|s| !s.is_empty());
+            tx.execute(
+                "UPDATE task SET due_date = ?2 WHERE id = ?1",
+                rusqlite::params![task_id, clean_end],
+            )?;
+            crate::extensions::upsert_task_schedule(&tx, task_id, clean_start, clean_end)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn get_git_link_config(
+        &self,
+        project_id: &str,
+    ) -> Result<Option<crate::extensions::GitLinkConfig>, CoreError> {
+        crate::extensions::get_git_link_config(&self.connection(), project_id)
+    }
+
+    pub fn upsert_git_link_config(
+        &self,
+        config: &crate::extensions::GitLinkConfig,
+    ) -> Result<crate::extensions::GitLinkConfig, CoreError> {
+        crate::extensions::upsert_git_link_config(&self.connection(), config)
+    }
+
+    pub fn record_focus_telemetry(
+        &self,
+        session_id: &str,
+        app_name: &str,
+        category: &str,
+        duration_secs: i64,
+    ) -> Result<crate::extensions::FocusTelemetryRecord, CoreError> {
+        crate::extensions::record_focus_telemetry(
+            &self.connection(),
+            session_id,
+            app_name,
+            category,
+            duration_secs,
+        )
+    }
+
+    pub fn get_focus_telemetry_summary(
+        &self,
+        since_ms: i64,
+    ) -> Result<crate::extensions::FocusTelemetrySummary, CoreError> {
+        crate::extensions::get_focus_telemetry_summary(&self.connection(), since_ms)
+    }
+
+    pub fn upsert_agent_telemetry(
+        &self,
+        agent_name: &str,
+        task_id: &str,
+        status: &str,
+        current_step: &str,
+    ) -> Result<crate::extensions::AgentTelemetryEntry, CoreError> {
+        crate::extensions::upsert_agent_telemetry(
+            &self.connection(),
+            agent_name,
+            task_id,
+            status,
+            current_step,
+        )
+    }
+
+    pub fn list_agent_telemetry(
+        &self,
+        task_id: Option<&str>,
+    ) -> Result<Vec<crate::extensions::AgentTelemetryEntry>, CoreError> {
+        crate::extensions::list_agent_telemetry(&self.connection(), task_id)
+    }
+
+    pub fn clear_agent_telemetry(&self, task_id: Option<&str>) -> Result<(), CoreError> {
+        crate::extensions::clear_agent_telemetry(&self.connection(), task_id)
+    }
+
     /// Safely replaces the live SQLite file on disk with `backup_path` (releasing WAL/SHM locks first)
     /// and reopens the connection. Rolls back to `pre_restore_path` if reopening fails.
     pub fn replace_database_file(

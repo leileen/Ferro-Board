@@ -15,6 +15,8 @@ import {
 import { useSpecularHighlight } from '@/design-system/useSpecularHighlight';
 import { Badge } from '@/design-system/primitives';
 import type { BadgeVariant } from '@/design-system/primitives';
+import { CustomFieldBadges } from '@/features/custom-fields/CustomFieldBadges';
+import { AgentPulsePill } from '@/features/mcp-hub/AgentPulsePill';
 import { useT } from '@/i18n';
 import { addDaysIso, formatDuration, formatDurationShort, todayIso } from '@/lib/format';
 import type {
@@ -419,6 +421,11 @@ export const TaskCard = memo(function TaskCard({
             {task.title}
           </p>
         )}
+
+        <CustomFieldBadges taskId={task.id} />
+        <div className="mt-1 empty:hidden">
+          <AgentPulsePill taskId={task.id} />
+        </div>
 
         {/* Meta badges */}
         {(prefs.showLabels && taskLabels.length > 0) ||

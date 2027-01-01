@@ -265,6 +265,59 @@ fn default_widget_height() -> u32 {
 fn default_widget_shortcut() -> String {
     "Ctrl+Shift+W".to_string()
 }
+fn default_drop_shelf_shortcut() -> String {
+    "Alt+Shift+D".to_string()
+}
+fn default_ambient_scene() -> String {
+    "off".to_string()
+}
+fn default_ambient_volume() -> u32 {
+    40
+}
+fn default_work_apps() -> Vec<String> {
+    vec![
+        "code.exe".to_string(),
+        "idea64.exe".to_string(),
+        "figma.exe".to_string(),
+        "windowsterminal.exe".to_string(),
+        "devenv.exe".to_string(),
+    ]
+}
+fn default_distraction_apps() -> Vec<String> {
+    vec![
+        "steam.exe".to_string(),
+        "epicgameslauncher.exe".to_string(),
+        "discord.exe".to_string(),
+    ]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DeepWorkSettings {
+    pub context_tracking_enabled: bool,
+    pub os_focus_assist_enabled: bool,
+    pub work_apps: Vec<String>,
+    pub distraction_apps: Vec<String>,
+    pub drop_shelf_enabled: bool,
+    pub drop_shelf_shortcut: String,
+    pub ambient_scene: String,
+    pub ambient_volume: u32,
+}
+
+impl Default for DeepWorkSettings {
+    fn default() -> Self {
+        Self {
+            context_tracking_enabled: false, // STRICT opt-in
+            os_focus_assist_enabled: false,
+            work_apps: default_work_apps(),
+            distraction_apps: default_distraction_apps(),
+            drop_shelf_enabled: default_true(),
+            drop_shelf_shortcut: default_drop_shelf_shortcut(),
+            ambient_scene: default_ambient_scene(),
+            ambient_volume: default_ambient_volume(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
@@ -316,6 +369,7 @@ pub struct AppSettings {
     pub updater: UpdaterSettings,
     pub local_ai: LocalAiSettings,
     pub widget: WidgetSettings,
+    pub deep_work: DeepWorkSettings,
 }
 
 impl Default for AppSettings {
@@ -338,6 +392,7 @@ impl Default for AppSettings {
             updater: UpdaterSettings::default(),
             local_ai: LocalAiSettings::default(),
             widget: WidgetSettings::default(),
+            deep_work: DeepWorkSettings::default(),
         }
     }
 }

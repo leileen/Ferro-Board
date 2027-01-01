@@ -176,6 +176,8 @@ export function SettingsView({ initialTab }: SettingsViewProps) {
   const setUpdaterSettings = useSettingsStore((s) => s.setUpdaterSettings);
   const widgetSettings = useSettingsStore((s) => s.widget);
   const setWidgetSettings = useSettingsStore((s) => s.setWidgetSettings);
+  const deepWork = useSettingsStore((s) => s.deepWork);
+  const setDeepWorkSettings = useSettingsStore((s) => s.setDeepWorkSettings);
   const ghostShortcut = useCompanionStore((s) => s.prefs.ghostShortcut);
 
   const updaterVersion = useUpdaterStore((s) => s.currentVersion);
@@ -1223,6 +1225,38 @@ export function SettingsView({ initialTab }: SettingsViewProps) {
                   {t('settings.sendTestNotification')}
                 </Button>
               </SettingRow>
+
+              <SettingRow
+                id="deep-work-context-tracking"
+                highlighted={false}
+                title={locale === 'vi' ? 'Context Tracking (Tối ưu Deep Work — Opt-in)' : 'Context Tracking (Deep Work — Opt-in)'}
+                description={
+                  locale === 'vi'
+                    ? 'Mặc định tắt. Chỉ lưu cục bộ tên tiến trình đang active trong phiên Focus (không đọc tiêu đề cửa sổ).'
+                    : 'Off by default. Stores only active process basename locally during Focus (never window titles).'
+                }
+              >
+                <Switch
+                  checked={Boolean(deepWork?.contextTrackingEnabled)}
+                  onCheckedChange={(v) => setDeepWorkSettings({ contextTrackingEnabled: v })}
+                />
+              </SettingRow>
+
+              <SettingRow
+                id="deep-work-os-dnd"
+                highlighted={false}
+                title={locale === 'vi' ? 'Tự bật Windows Focus Assist (DND) khi Focus' : 'Auto-enable Windows Focus Assist (DND)'}
+                description={
+                  locale === 'vi'
+                    ? 'Tự khôi phục trạng thái cũ khi kết thúc Focus hoặc thoát ứng dụng.'
+                    : 'Safely restores previous OS state when Focus ends or the app quits.'
+                }
+              >
+                <Switch
+                  checked={Boolean(deepWork?.osFocusAssistEnabled)}
+                  onCheckedChange={(v) => setDeepWorkSettings({ osFocusAssistEnabled: v })}
+                />
+              </SettingRow>
             </div>
           ) : null}
 
@@ -1257,6 +1291,30 @@ export function SettingsView({ initialTab }: SettingsViewProps) {
                   >
                     {t('widget.toggle')}
                   </Button>
+                </SettingRow>
+                <SettingRow
+                  id="drop-shelf-toggle"
+                  highlighted={false}
+                  title="Liquid Glass Drop Shelf (Alt+Shift+D)"
+                  description={
+                    locale === 'vi'
+                      ? 'Khay thả nổi mép trên màn hình, chỉ trượt xuống khi đang kéo file thật hoặc nhấn Alt+Shift+D.'
+                      : 'Top-edge floating shelf shown only during real drags or Alt+Shift+D.'
+                  }
+                >
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      onClick={() => void api.toggleDropShelf()}
+                    >
+                      {locale === 'vi' ? 'Hiện/Ẩn' : 'Toggle'}
+                    </Button>
+                    <Switch
+                      checked={deepWork?.dropShelfEnabled ?? true}
+                      onCheckedChange={(v) => setDeepWorkSettings({ dropShelfEnabled: v })}
+                    />
+                  </div>
                 </SettingRow>
                 <SettingRow
                   id="widget-startup"

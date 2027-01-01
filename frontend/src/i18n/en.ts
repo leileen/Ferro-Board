@@ -691,6 +691,7 @@ export const en = {
 
   // v0.1.5 Stage 1: Spatial Dependency Graph
   'nav.graph': 'Graph',
+  'nav.gantt': 'Timeline',
   'graph.title': 'Dependency Graph',
   'graph.subtitle': '{nodes} nodes · {edges} links · Drag ports to connect',
   'graph.zoomIn': 'Zoom in',

@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.0-5856D6?logo=github&logoColor=white" alt="Latest Release v1.0.0" /></a>
+  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v1.1.0-5856D6?logo=github&logoColor=white" alt="Latest Release v1.1.0" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.91%2B-000000?logo=rust&logoColor=white" alt="Rust 1.91+" /></a>
   <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white" alt="Tauri v2" /></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=0A0A0A" alt="React 19" /></a>
@@ -30,19 +30,20 @@
 
 ---
 
-## Download Latest / Tải bản mới nhất (`v1.0.0`)
+## Download Latest / Tải bản mới nhất (`v1.1.0`)
 
-> **Latest Release:** [`v1.0.0`](https://github.com/leileen/Ferro-Board/releases/tag/v1.0.0) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Evergreen bootstrapper · **Ed25519 Signed Auto-Updater**
+> **Latest Release:** [`v1.1.0`](https://github.com/leileen/Ferro-Board/releases/tag/v1.1.0) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Evergreen bootstrapper · **Interactive Demo Engine**
 
 | File | Size | Description / Mô tả | Direct Link |
 | :--- | ---: | :--- | :---: |
-| **`Ferro-Board_1.0.0_x64-setup.exe`** | 5.40 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.0.0/Ferro-Board_1.0.0_x64-setup.exe) |
-| **`Ferro-Board_1.0.0_x64_en-US.msi`** | 7.21 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.0.0/Ferro-Board_1.0.0_x64_en-US.msi) |
-| **`ferroboard_1.0.0_x64.exe`** | 3.83 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.0.0/ferroboard_1.0.0_x64.exe) |
-| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.0.0/SHA256SUMS.txt) |
+| **`Ferro-Board_1.1.0_x64-setup.exe`** | 5.53 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.1.0/Ferro-Board_1.1.0_x64-setup.exe) |
+| **`Ferro-Board_1.1.0_x64_en-US.msi`** | 7.39 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.1.0/Ferro-Board_1.1.0_x64_en-US.msi) |
+| **`ferroboard_1.1.0_x64.exe`** | 3.85 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.1.0/ferroboard_1.1.0_x64.exe) |
+| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.1.0/SHA256SUMS.txt) |
 
 **Release History / Lịch sử phiên bản:**
-[`v1.0.0` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v1.0.0) ·
+[`v1.1.0` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v1.1.0) ·
+[`v1.0.0`](https://github.com/leileen/Ferro-Board/releases/tag/v1.0.0) ·
 [`v0.1.9`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.9) ·
 [`v0.1.8`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.8) ·
 [`v0.1.7`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.7) ·

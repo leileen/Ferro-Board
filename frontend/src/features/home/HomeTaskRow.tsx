@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { CalendarPlus, Check, Flag, Pause, Play } from 'lucide-react';
 
 import { paletteHex } from '@/design-system/spaceTheme';
+import { AgentPulsePill } from '@/features/mcp-hub/AgentPulsePill';
 import { useT } from '@/i18n';
 import type {
   OriginRect,
@@ -199,6 +200,7 @@ export const HomeTaskRow = memo(function HomeTaskRow({
             {task.title}
           </button>
         )}
+        <AgentPulsePill taskId={task.id} />
 
         {/* Label pills (compact, desktop) */}
         {!editing && visibleLabels.length > 0 ? (

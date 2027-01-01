@@ -18,6 +18,8 @@ import { ShortcutsDialog } from '@/features/shortcuts/ShortcutsDialog';
 import { TaskDetailPanel } from '@/features/task-panel/TaskDetailPanel';
 import { UpdateDialog } from '@/features/updater/UpdateDialog';
 import { APP_RELEASE_VERSION, WhatsNewDialog } from '@/features/whats-new/WhatsNewDialog';
+import { DemoSandboxHost } from '@/features/changelog/DemoSandboxHost';
+import { SpotlightTourOverlay } from '@/features/changelog/SpotlightTourOverlay';
 import { useT } from '@/i18n';
 import type { SmartTaskParseResult } from '@/lib/smartTaskParser';
 import * as api from '@/lib/tauri';
@@ -34,6 +36,7 @@ import {
   onCompanionRequestTimerSync,
   onCompanionVisibilityChanged,
   onDbChanged,
+  onDomainEvent,
   onFocusSync,
   onRecurrenceSpawned,
   onStateChanged,
@@ -266,6 +269,7 @@ function AppShell() {
 
   useEffect(() => {
     let unlistenDb: (() => void) | undefined;
+    let unlistenDomain: (() => void) | undefined;
     let unlistenRec: (() => void) | undefined;
     let unlistenAuto: (() => void) | undefined;
     let unlistenState: (() => void) | undefined;
@@ -352,6 +356,14 @@ function AppShell() {
     }).then((fn) => {
       unlistenDb = fn;
     });
+    void onDomainEvent((event) => {
+      if (event.type === 'agentRunStateChanged') {
+        void useWorkspaceStore.getState().refreshAgentTelemetry();
+      }
+    }).then((fn) => {
+      unlistenDomain = fn;
+    });
+    void useWorkspaceStore.getState().refreshAgentTelemetry();
     void onStateChanged((payload) => {
       if (payload.source !== 'main') {
         void handleExternalDbChange(payload.dataVersion);
@@ -451,6 +463,7 @@ function AppShell() {
     });
     return () => {
       unlistenDb?.();
+      unlistenDomain?.();
       unlistenRec?.();
       unlistenAuto?.();
       unlistenState?.();
@@ -864,6 +877,9 @@ function AppShell() {
           </div>
         </form>
       </Dialog>
+
+      <SpotlightTourOverlay />
+      <DemoSandboxHost />
     </ThemeProvider>
   );
 }

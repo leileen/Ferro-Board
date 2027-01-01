@@ -28,18 +28,26 @@ const isCompanion =
   (window.__FERRO_WINDOW__ === 'companion' ||
     window.location.search.includes('mode=companion'));
 
+const isDropShelf =
+  typeof window !== 'undefined' &&
+  (window.__FERRO_WINDOW__ === 'drop-shelf' ||
+    window.location.search.includes('mode=drop-shelf'));
+
 const App = lazy(() => import('./App'));
 const QuickCaptureApp = lazy(
   () => import('./features/quick-capture/QuickCaptureApp'),
 );
 const WidgetApp = lazy(() => import('./widget/WidgetApp'));
 const CompanionApp = lazy(() => import('./companion/CompanionApp'));
+const DropShelfApp = lazy(() => import('./drop-shelf/DropShelfApp'));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <Suspense fallback={null}>
-        {isCompanion ? (
+        {isDropShelf ? (
+          <DropShelfApp />
+        ) : isCompanion ? (
           <CompanionApp />
         ) : isWidget ? (
           <WidgetApp />

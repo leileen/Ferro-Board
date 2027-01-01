@@ -233,6 +233,22 @@ pub const TOOLS: &[Tool] = &[
         },
     },
     Tool {
+        name: "report_agent_telemetry",
+        description: "Report live AI agent execution status and current step for a task (shown in Ferro Board Live Pulse Pill and Agent Live Log).",
+        schema: || {
+            json!({
+                "type": "object",
+                "properties": {
+                    "agent_name": { "type": "string", "description": "Agent name, e.g. claude or codex" },
+                    "task_id": { "type": "string", "description": "Task id (UUID or KEY-NUM like FB-42)" },
+                    "status": { "type": "string", "enum": ["running", "waiting", "done"] },
+                    "current_step": { "type": "string", "description": "Short summary of the current step" }
+                },
+                "required": ["agent_name", "task_id", "status", "current_step"]
+            })
+        },
+    },
+    Tool {
         name: "release_task",
         description: "Hand a work item back without finishing it, so another agent can claim it. It stays in its lane. Moving an item to done releases it too.",
         schema: || {
@@ -486,6 +502,17 @@ pub fn call(store: &Arc<ProjectStore>, tool: &str, args: &Value) -> Result<Value
         "create_module" => create_module(store, &args),
         "update_task" => update_task(store, &args),
         "claim_task" => claim_task(store, &args),
+        "report_agent_telemetry" => {
+            let agent_name = args.required("agent_name")?;
+            let raw_task = args.required("task_id")?;
+            let resolved_id = find_task(store, &raw_task)
+                .map(|(_, t)| t.id)
+                .unwrap_or(raw_task);
+            let status = args.required("status")?;
+            let current_step = args.required("current_step")?;
+            let entry = store.upsert_agent_telemetry(&agent_name, &resolved_id, &status, &current_step)?;
+            Ok(serde_json::to_value(entry).unwrap_or_else(|_| json!({ "ok": true })))
+        }
         "release_task" => release_task(store, &args),
         "archive_task" => archive_task(store, &args),
         "restore_task" => restore_task(store, &args),
@@ -3077,6 +3104,7 @@ mod tests {
                 "create_module",
                 "update_task",
                 "claim_task",
+                "report_agent_telemetry",
                 "release_task",
                 "archive_task",
                 "log_time",

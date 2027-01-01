@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability for Ferro Board main, quick-capture, floating widget, and companion windows",
-  "windows": ["main", "quick-capture", "widget", "companion"],
+  "description": "Default capability for Ferro Board main, quick-capture, floating widget, companion, and drop-shelf windows",
+  "windows": ["main", "quick-capture", "widget", "companion", "drop-shelf"],
   "permissions": [
     "core:default",
     "core:event:default",

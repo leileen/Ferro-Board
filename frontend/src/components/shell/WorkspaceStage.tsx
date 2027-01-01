@@ -38,6 +38,12 @@ const GraphView = lazy(() =>
   })),
 );
 
+const GanttView = lazy(() =>
+  import('@/features/gantt/GanttView').then((m) => ({
+    default: m.GanttView,
+  })),
+);
+
 const SplitViewLayout = lazy(() =>
   import('@/components/shell/SplitViewLayout').then((m) => ({
     default: m.SplitViewLayout,
@@ -170,6 +176,16 @@ export function WorkspaceStage({ activeProject }: WorkspaceStageProps) {
           </div>
         ) : activeView === 'calendar' ? (
           <CalendarView project={activeProject} />
+        ) : activeView === 'gantt' ? (
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center p-8 text-xs" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                {t('common.loading')}
+              </div>
+            }
+          >
+            <GanttView project={activeProject} />
+          </Suspense>
         ) : activeView === 'graph' ? (
           <Suspense
             fallback={

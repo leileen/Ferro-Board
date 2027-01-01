@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 import * as api from '@/lib/tauri';
-import type { TaskItem, TimeBlock } from '@/lib/types';
+import type { CascadeApplyItem, TaskItem, TimeBlock } from '@/lib/types';
 
 export const MAX_UNDO_STEPS = 25;
 
@@ -58,6 +58,16 @@ export type UndoOperation =
   | {
       kind: 'timeblock-delete';
       block: TimeBlock;
+    }
+  | {
+      kind: 'gantt-cascade';
+      shifts: Array<{
+        taskId: string;
+        beforeStart: string | null;
+        beforeDue: string | null;
+        afterStart: string | null;
+        afterDue: string | null;
+      }>;
     };
 
 export interface UndoEntry {
@@ -94,6 +104,7 @@ export interface UndoExecutor {
   deleteTask: (id: string, isUndoRedo: boolean) => Promise<unknown>;
   upsertTimeBlock: (block: TimeBlock) => Promise<TimeBlock>;
   deleteTimeBlock: (id: string) => Promise<void>;
+  applyGanttCascade?: (shifts: CascadeApplyItem[]) => Promise<void>;
   refreshAll?: () => Promise<void>;
 }
 
@@ -120,6 +131,7 @@ const DEFAULT_EXECUTOR: UndoExecutor = {
   deleteTask: (id, isUndoRedo) => api.deleteTask(id, isUndoRedo),
   upsertTimeBlock: (block) => api.upsertTimeBlock(block),
   deleteTimeBlock: (id) => api.deleteTimeBlock(id),
+  applyGanttCascade: (shifts) => api.applyGanttCascade(shifts),
 };
 
 function arraysEqualUnordered(a: string[], b: string[]): boolean {
@@ -205,6 +217,15 @@ async function checkCasGuard(
       if (current.title !== op.title) {
         return { ok: false, tasks: cached };
       }
+    } else if (op.kind === 'gantt-cascade') {
+      for (const s of op.shifts) {
+        const current = await loadTask(s.taskId);
+        if (!current) return { ok: false, tasks: cached };
+        const expectedDue = direction === 'undo' ? s.afterDue : s.beforeDue;
+        if (!valuesMatch(current.due_date, expectedDue)) {
+          return { ok: false, tasks: cached };
+        }
+      }
     }
   }
 
@@ -273,6 +294,17 @@ async function executeOperations(
         await executor.upsertTimeBlock(op.block);
       } else {
         await executor.deleteTimeBlock(op.block.id);
+      }
+    } else if (op.kind === 'gantt-cascade') {
+      const batch: CascadeApplyItem[] = op.shifts.map((s) => ({
+        taskId: s.taskId,
+        startDate: direction === 'undo' ? s.beforeStart : s.afterStart,
+        dueDate: direction === 'undo' ? s.beforeDue : s.afterDue,
+      }));
+      if (executor.applyGanttCascade) {
+        await executor.applyGanttCascade(batch);
+      } else {
+        await api.applyGanttCascade(batch);
       }
     }
   }

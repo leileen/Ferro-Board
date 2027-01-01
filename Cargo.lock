@@ -1368,7 +1368,7 @@ dependencies = [
 
 [[package]]
 name = "ferro-board"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "aes-gcm",
  "argon2",
@@ -1390,6 +1390,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-process",
  "tauri-plugin-updater",
+ "tokio",
  "toml_edit 0.25.22+spec-1.1.0",
  "uuid",
  "window-vibrancy 0.6.0",
@@ -1405,6 +1406,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.27",
+ "tokio",
  "uniffi",
  "uuid",
 ]

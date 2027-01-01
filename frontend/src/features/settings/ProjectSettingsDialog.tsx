@@ -14,6 +14,7 @@ import { PALETTE_HEX } from '@/design-system/spaceTheme';
 import { useT } from '@/i18n';
 import * as api from '@/lib/tauri';
 import type { ThemeMode } from '@/lib/types';
+import { CustomFieldsManager } from '@/features/custom-fields/CustomFieldsManager';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
@@ -108,6 +109,7 @@ export function ProjectSettingsDialog() {
             <TabsTrigger value="theme">SpaceTheme</TabsTrigger>
             <TabsTrigger value="labels">{t('task.labels')}</TabsTrigger>
             <TabsTrigger value="modules">Modules</TabsTrigger>
+            <TabsTrigger value="custom-fields">Fields</TabsTrigger>
           </TabsList>
 
           <TabsContent value="general">
@@ -370,6 +372,9 @@ export function ProjectSettingsDialog() {
                 ))}
               </ul>
             </div>
+          </TabsContent>
+          <TabsContent value="custom-fields">
+            <CustomFieldsManager projectId={project.id} />
           </TabsContent>
         </Tabs>
       ) : null}

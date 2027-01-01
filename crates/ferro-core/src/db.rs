@@ -91,7 +91,7 @@ pub(crate) fn prepare(conn: &Connection) -> Result<(), CoreError> {
     }
 }
 
-/// Non-breaking v1.0.0 extension table and composite indexes applied after core migrations.
+/// Non-breaking v1.0/v1.1 extension tables and composite indexes applied after core migrations.
 /// Leaves `PRAGMA user_version` and the 20 core tables untouched for 100% export/schema compatibility.
 pub(crate) fn ensure_ferro_extensions(conn: &Connection) -> Result<(), CoreError> {
     conn.execute_batch(
@@ -101,7 +101,67 @@ pub(crate) fn ensure_ferro_extensions(conn: &Connection) -> Result<(), CoreError
          );
          CREATE INDEX IF NOT EXISTS idx_task_project_status_due ON task (project_id, status, due_date);
          CREATE INDEX IF NOT EXISTS idx_task_project_archived_order ON task (project_id, archived_at, sort_order);
-         CREATE INDEX IF NOT EXISTS idx_task_change_at ON task_change (at);",
+         CREATE INDEX IF NOT EXISTS idx_task_change_at ON task_change (at);
+
+         CREATE TABLE IF NOT EXISTS ferro_custom_field_defs (
+             id           TEXT PRIMARY KEY,
+             project_id   TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+             name         TEXT NOT NULL,
+             field_type   TEXT NOT NULL,
+             options_json TEXT NOT NULL DEFAULT '[]',
+             position     INTEGER NOT NULL DEFAULT 0,
+             show_on_card INTEGER NOT NULL DEFAULT 0,
+             created_at   INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_cf_defs_project ON ferro_custom_field_defs (project_id, position);
+
+         CREATE TABLE IF NOT EXISTS ferro_custom_field_values (
+             task_id    TEXT NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+             field_id   TEXT NOT NULL REFERENCES ferro_custom_field_defs(id) ON DELETE CASCADE,
+             value_text TEXT,
+             value_num  REAL,
+             value_json TEXT,
+             updated_at INTEGER NOT NULL,
+             PRIMARY KEY (task_id, field_id)
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_cf_vals_task_field ON ferro_custom_field_values (task_id, field_id);
+         CREATE INDEX IF NOT EXISTS idx_ferro_cf_vals_field_num ON ferro_custom_field_values (field_id, value_num);
+
+         CREATE TABLE IF NOT EXISTS ferro_task_schedule (
+             task_id    TEXT PRIMARY KEY REFERENCES task(id) ON DELETE CASCADE,
+             start_date TEXT,
+             end_date   TEXT,
+             updated_at INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_schedule_dates ON ferro_task_schedule (start_date, end_date);
+
+         CREATE TABLE IF NOT EXISTS ferro_git_links (
+             project_id    TEXT PRIMARY KEY REFERENCES project(id) ON DELETE CASCADE,
+             repo_path     TEXT NOT NULL,
+             auto_scan     INTEGER NOT NULL DEFAULT 1,
+             branch_prefix TEXT NOT NULL DEFAULT 'feat/'
+         );
+
+         CREATE TABLE IF NOT EXISTS ferro_focus_telemetry (
+             id            TEXT PRIMARY KEY,
+             session_id    TEXT NOT NULL,
+             app_name      TEXT NOT NULL,
+             category      TEXT NOT NULL,
+             duration_secs INTEGER NOT NULL,
+             recorded_at   INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_focus_telemetry_time ON ferro_focus_telemetry (recorded_at, category);
+
+         CREATE TABLE IF NOT EXISTS ferro_agent_telemetry (
+             id           TEXT PRIMARY KEY,
+             agent_name   TEXT NOT NULL,
+             task_id      TEXT NOT NULL,
+             status       TEXT NOT NULL,
+             current_step TEXT NOT NULL,
+             started_at   INTEGER NOT NULL,
+             updated_at   INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_agent_telemetry_task ON ferro_agent_telemetry (task_id, updated_at);",
     )?;
     Ok(())
 }

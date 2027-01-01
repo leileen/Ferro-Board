@@ -18,7 +18,7 @@ export type DesignSystem = 'm3-expressive' | 'liquid-glass';
 
 export type ColorMode = 'light' | 'dark' | 'system';
 
-export type WorkspaceView = 'home' | 'overview' | 'board' | 'calendar' | 'graph' | 'insights' | 'cycles';
+export type WorkspaceView = 'home' | 'overview' | 'board' | 'calendar' | 'gantt' | 'graph' | 'insights' | 'cycles';
 
 export type BoardLayout = 'kanban' | 'list';
 
@@ -795,6 +795,7 @@ export interface AppSettings {
   updater: UpdaterSettings;
   localAi: LocalAiSettings;
   widget: WidgetSettings;
+  deepWork?: DeepWorkSettings;
 }
 
 export interface SampleDataStatus {
@@ -1186,4 +1187,162 @@ export interface OriginRect {
   top: number;
   width: number;
   height: number;
+}
+
+// ── v1.1.0 Types: Custom Fields, Gantt Cascade, Git Live-Binding, Telemetry & Deep Work ──
+
+export type CustomFieldType =
+  | 'number'
+  | 'currency'
+  | 'select'
+  | 'multi_select'
+  | 'date_range'
+  | 'url'
+  | 'checkbox'
+  | 'progress';
+
+export interface CustomFieldDef {
+  id: string;
+  projectId: string;
+  name: string;
+  fieldType: CustomFieldType;
+  optionsJson: string;
+  position: number;
+  showOnCard: boolean;
+  createdAt: number;
+}
+
+export interface CustomFieldValue {
+  taskId: string;
+  fieldId: string;
+  valueText: string | null;
+  valueNum: number | null;
+  valueJson: string | null;
+  updatedAt: number;
+}
+
+export interface TaskSchedule {
+  taskId: string;
+  startDate: string | null;
+  endDate: string | null;
+  updatedAt: number;
+}
+
+export interface GanttEdgeDto {
+  id: string;
+  sourceId: string;
+  targetId: string;
+}
+
+export interface ProjectGanttData {
+  tasks: TaskItem[];
+  schedules: TaskSchedule[];
+  blocksEdges: GanttEdgeDto[];
+  customFieldDefs: CustomFieldDef[];
+  customFieldValues: Record<string, CustomFieldValue[]>;
+}
+
+export interface CascadeShift {
+  taskId: string;
+  beforeStart: string | null;
+  beforeDue: string | null;
+  afterStart: string;
+  afterDue: string;
+  shiftDays: number;
+}
+
+export interface CascadePreview {
+  rootTaskId: string;
+  cycleDetected: boolean;
+  cycleNodes: string[];
+  shifts: CascadeShift[];
+  totalShiftDays: number;
+}
+
+export interface CascadeApplyItem {
+  taskId: string;
+  startDate: string | null;
+  dueDate: string | null;
+}
+
+export interface GitLinkConfig {
+  projectId: string;
+  repoPath: string;
+  autoScan: boolean;
+  branchPrefix: string;
+}
+
+export interface LocalGitCommitSummary {
+  sha: string;
+  shortSha: string;
+  message: string;
+  author: string;
+  date: string;
+}
+
+export interface DirtyTreeStatus {
+  isDirty: boolean;
+  changedCount: number;
+  sampleFiles: string[];
+}
+
+export interface TaskGitActivity {
+  repoPath: string | null;
+  currentBranch: string | null;
+  matchingBranches: string[];
+  commits: LocalGitCommitSummary[];
+  dirtyStatus: DirtyTreeStatus;
+  suggestedBranch: string;
+}
+
+export interface BranchCreateResult {
+  created: boolean;
+  branchName: string;
+  dirtyWarning: DirtyTreeStatus | null;
+  message: string;
+}
+
+export interface AgentTelemetryEntry {
+  id: string;
+  agentName: string;
+  taskId: string;
+  status: 'running' | 'waiting' | 'done';
+  currentStep: string;
+  startedAt: number;
+  updatedAt: number;
+}
+
+export interface AppCategoryUsage {
+  appName: string;
+  category: 'work' | 'distraction' | 'neutral' | string;
+  durationSecs: number;
+}
+
+export interface FocusTelemetrySummary {
+  totalSecs: number;
+  workSecs: number;
+  distractionSecs: number;
+  neutralSecs: number;
+  deepWorkRatio: number;
+  topApps: AppCategoryUsage[];
+}
+
+export type FerroDomainEvent =
+  | { type: 'taskUpdated'; taskId: string; fields: string[] }
+  | { type: 'gitHeadChanged'; projectId: string; branch: string }
+  | { type: 'gitCommitDetected'; projectId: string; taskCode: string; sha: string; message: string }
+  | { type: 'agentRunStateChanged'; agentId: string; taskId: string; status: string; stepSummary: string }
+  | { type: 'focusSessionChanged'; active: boolean; taskId: string | null };
+
+export type AmbientScene = 'off' | 'brown' | 'pink' | 'rain' | 'cafe';
+
+export interface DeepWorkSettings {
+  contextTrackingEnabled: boolean;
+  osFocusAssistEnabled: boolean;
+  workApps: string[];
+  distractionApps: string[];
+  dropShelfEnabled: boolean;
+  dropShelfShortcut: string;
+  ambientScene: AmbientScene;
+  ambientVolume: number;
 }

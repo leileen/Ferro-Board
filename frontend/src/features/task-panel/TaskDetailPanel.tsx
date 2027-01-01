@@ -65,6 +65,9 @@ import { useUndoStore } from '@/stores/useUndoStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { TaskNotesEnhancements } from './TaskNotesEnhancements';
+import { TaskCustomFieldsSection } from '@/features/custom-fields/TaskCustomFieldsSection';
+import { TaskGitActivitySection } from './TaskGitActivitySection';
+import { AgentLiveLogSection } from '@/features/mcp-hub/AgentLiveLogSection';
 
 const MarkdownEditor = lazy(() =>
   import('./MarkdownEditor').then((m) => ({ default: m.MarkdownEditor })),
@@ -600,7 +603,7 @@ export function TaskDetailPanel() {
           ) : null}
 
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList className="w-full flex-wrap">
+            <TabsList className="w-full flex-nowrap overflow-x-auto">
               <TabsTrigger value="details" className="px-2 text-[11px]">{t('task.details')}</TabsTrigger>
               <TabsTrigger value="subtasks" className="px-2 text-[11px]">
                 {t('task.subtasks')} ({subtasks.length})
@@ -991,6 +994,16 @@ export function TaskDetailPanel() {
                   </Button>
                 </div>
               </form>
+
+              <div className="mt-4 flex flex-col gap-3">
+                <TaskCustomFieldsSection taskId={task.id} projectId={task.project_id} />
+                <TaskGitActivitySection
+                  projectId={task.project_id}
+                  taskCode={`${project?.key ?? 'TASK'}-${task.number}`}
+                  taskTitle={task.title}
+                />
+                <AgentLiveLogSection taskId={task.id} />
+              </div>
             </TabsContent>
 
             {/* Subtasks */}

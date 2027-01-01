@@ -19,8 +19,13 @@ export function SettingsDialog() {
       onClose={closeOverlay}
       title={t('settings.title')}
       maxWidth="66rem"
+      bodyScroll={false}
     >
-      {isOpen ? <SettingsView initialTab={initialTab} /> : null}
+      {isOpen ? (
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+          <SettingsView initialTab={initialTab} />
+        </div>
+      ) : null}
     </Dialog>
   );
 }

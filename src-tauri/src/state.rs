@@ -4,16 +4,19 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
-use ferro_core::ProjectStore;
+use ferro_core::{DomainEventBus, ProjectStore};
 use ferro_core::connector::app::ConnectorHub;
 
 use crate::companion::{self, CompanionPrefs};
 use crate::quick_capture::ShortcutStatus;
 use crate::settings::{self, AppSettings};
+use crate::vault::{self, VaultContext, VaultHandle, VaultSnapshot};
 use tauri_plugin_global_shortcut::Shortcut;
 
 pub struct AppState {
     pub store: Arc<ProjectStore>,
+    pub vault: VaultHandle,
+    pub event_bus: Arc<DomainEventBus>,
     pub connectors: Arc<ConnectorHub>,
     pub db_path: PathBuf,
     pub settings: Arc<RwLock<AppSettings>>,
@@ -28,9 +31,12 @@ pub struct AppState {
     pub shortcut_status: Arc<Mutex<ShortcutStatus>>,
     pub ghost_shortcut_status: Arc<Mutex<ShortcutStatus>>,
     pub widget_shortcut_status: Arc<Mutex<ShortcutStatus>>,
+    pub drop_shelf_shortcut_status: Arc<Mutex<ShortcutStatus>>,
     pub qc_shortcut: Arc<Mutex<Option<Shortcut>>>,
     pub ghost_shortcut: Arc<Mutex<Option<Shortcut>>>,
     pub widget_shortcut: Arc<Mutex<Option<Shortcut>>>,
+    pub drop_shelf_shortcut: Arc<Mutex<Option<Shortcut>>>,
+    pub os_dnd_prev_state: Arc<Mutex<Option<Option<u32>>>>,
     pub quick_capture_last_shown: Arc<Mutex<Option<Instant>>>,
     pub pending_hard_deletes: Arc<Mutex<HashSet<String>>>,
 }
@@ -80,9 +86,19 @@ impl AppState {
             registered: false,
             error: None,
         };
+        let initial_drop_shelf_status = ShortcutStatus {
+            enabled: true,
+            shortcut: "Alt+Shift+D".to_string(),
+            registered: false,
+            error: None,
+        };
+        let vault = VaultContext::new("default", db_path.clone(), Arc::clone(&store)).into_handle();
+        let event_bus = Arc::new(DomainEventBus::new(128));
 
         Ok(Self {
             store,
+            vault,
+            event_bus,
             connectors,
             db_path,
             settings: Arc::new(RwLock::new(initial_settings)),
@@ -97,12 +113,23 @@ impl AppState {
             shortcut_status: Arc::new(Mutex::new(initial_shortcut_status)),
             ghost_shortcut_status: Arc::new(Mutex::new(initial_ghost_status)),
             widget_shortcut_status: Arc::new(Mutex::new(initial_widget_status)),
+            drop_shelf_shortcut_status: Arc::new(Mutex::new(initial_drop_shelf_status)),
             qc_shortcut: Arc::new(Mutex::new(None)),
             ghost_shortcut: Arc::new(Mutex::new(None)),
             widget_shortcut: Arc::new(Mutex::new(None)),
+            drop_shelf_shortcut: Arc::new(Mutex::new(None)),
+            os_dnd_prev_state: Arc::new(Mutex::new(None)),
             quick_capture_last_shown: Arc::new(Mutex::new(None)),
             pending_hard_deletes: Arc::new(Mutex::new(HashSet::new())),
         })
+    }
+
+    pub fn vault_snapshot(&self) -> VaultSnapshot {
+        vault::snapshot_vault(&self.vault)
+    }
+
+    pub fn vault_store(&self) -> Arc<ProjectStore> {
+        vault::clone_vault_store(&self.vault)
     }
 
     pub fn data_dir(&self) -> PathBuf {

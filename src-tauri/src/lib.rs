@@ -1,14 +1,19 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::ShortcutState;
 
 mod automation;
 mod backup;
 mod commands;
 mod companion;
+mod deep_work;
 mod diagnostics;
+mod drop_shelf;
+mod gantt_cascade;
+mod git_binding;
+mod mcp_telemetry;
 mod migration;
 mod notifications;
 mod platform;
@@ -18,8 +23,10 @@ mod state;
 mod sync_engine;
 mod tray;
 mod util;
+mod vault;
 mod watcher;
 mod widget;
+mod window_coordinator;
 
 use state::AppState;
 
@@ -28,14 +35,19 @@ struct StopFlags {
     backups: Arc<std::sync::atomic::AtomicBool>,
     notifications: Arc<std::sync::atomic::AtomicBool>,
     sync: Arc<std::sync::atomic::AtomicBool>,
+    context_tracker: Arc<std::sync::atomic::AtomicBool>,
+    drop_shelf_monitor: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub(crate) fn shutdown_background_services(app: &tauri::AppHandle) {
+    deep_work::restore_windows_dnd_on_exit(app);
     if let Some(flags) = app.try_state::<StopFlags>() {
         flags.watcher.store(true, Ordering::Relaxed);
         flags.backups.store(true, Ordering::Relaxed);
         flags.notifications.store(true, Ordering::Relaxed);
         flags.sync.store(true, Ordering::Relaxed);
+        flags.context_tracker.store(true, Ordering::Relaxed);
+        flags.drop_shelf_monitor.store(true, Ordering::Relaxed);
     }
     if let Some(state) = app.try_state::<AppState>() {
         state.connectors.stop();
@@ -55,6 +67,9 @@ pub fn run() {
     let notif_store = Arc::clone(&app_state.store);
     let notif_settings = Arc::clone(&app_state.settings);
     let sync_store = Arc::clone(&app_state.store);
+    let context_tracker_store = Arc::clone(&app_state.store);
+    let context_tracker_settings = Arc::clone(&app_state.settings);
+    let context_tracker_focus = Arc::clone(&app_state.is_focus_active);
     let sync_state_path = app_state.sync_state_path();
     let sync_flag_ref = Arc::clone(&app_state.is_syncing);
     let paused_watcher = Arc::clone(&app_state.background_paused);
@@ -68,6 +83,7 @@ pub fn run() {
     let notifications_path_notif = app_state.notifications_state_path();
     let backups_dir = app_state.backups_dir();
     let connectors_setup = Arc::clone(&app_state.connectors);
+    let event_bus_bridge = Arc::clone(&app_state.event_bus);
     let initial_settings = app_state
         .settings
         .read()
@@ -82,7 +98,7 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
                     if event.state == ShortcutState::Pressed {
-                        let (is_ghost, is_widget) = app
+                        let (is_ghost, is_widget, is_drop_shelf) = app
                             .try_state::<AppState>()
                             .map(|s| {
                                 let g = s
@@ -97,13 +113,21 @@ pub fn run() {
                                     .ok()
                                     .and_then(|x| *x)
                                     .is_some_and(|sc| sc == *shortcut);
-                                (g, w)
+                                let d = s
+                                    .drop_shelf_shortcut
+                                    .lock()
+                                    .ok()
+                                    .and_then(|x| *x)
+                                    .is_some_and(|sc| sc == *shortcut);
+                                (g, w, d)
                             })
-                            .unwrap_or((false, false));
+                            .unwrap_or((false, false, false));
                         if is_ghost {
                             let _ = companion::toggle_ghost_mode(app);
                         } else if is_widget {
                             let _ = widget::toggle_widget(app);
+                        } else if is_drop_shelf {
+                            let _ = drop_shelf::toggle_drop_shelf_win(app);
                         } else {
                             quick_capture::toggle_quick_capture(app);
                         }
@@ -142,11 +166,36 @@ pub fn run() {
                 importing_sync,
             );
             connectors_setup.start();
+            // Bridge internal DomainEventBus -> Tauri event stream for live UI views.
+            {
+                let mut rx = event_bus_bridge.subscribe();
+                let bridge_app = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    loop {
+                        match rx.recv().await {
+                            Ok(event) => {
+                                let _ = bridge_app.emit("ferro:domain-event", &event);
+                            }
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                        }
+                    }
+                });
+            }
+            let context_tracker_flag = deep_work::spawn_context_tracker(
+                app.handle().clone(),
+                context_tracker_store,
+                context_tracker_settings,
+                context_tracker_focus,
+            );
+            let drop_shelf_monitor_flag = drop_shelf::spawn_drop_shelf_drag_monitor(app.handle().clone());
             app.manage(StopFlags {
                 watcher: watcher_flag,
                 backups: backup_flag,
                 notifications: notif_flag,
                 sync: sync_flag,
+                context_tracker: context_tracker_flag,
+                drop_shelf_monitor: drop_shelf_monitor_flag,
             });
 
             tray::setup_tray(
@@ -159,6 +208,7 @@ pub fn run() {
 
             let _ = quick_capture::ensure_quick_capture_window(app.handle(), false);
             let _ = companion::ensure_companion_window(app.handle());
+            let _ = drop_shelf::ensure_drop_shelf_window(app.handle(), false);
 
             if initial_settings.widget.open_on_startup {
                 let _ = widget::ensure_widget_window(app.handle(), true);
@@ -282,15 +332,7 @@ pub fn run() {
                             } else if !minimize_to_tray {
                                 state.is_quitting.store(true, Ordering::SeqCst);
                                 shutdown_background_services(app_handle);
-                                for aux in [
-                                    companion::COMPANION_WINDOW_LABEL,
-                                    widget::WIDGET_WINDOW_LABEL,
-                                    quick_capture::QUICK_CAPTURE_WINDOW_LABEL,
-                                ] {
-                                    if let Some(win) = app_handle.get_webview_window(aux) {
-                                        let _ = win.destroy();
-                                    }
-                                }
+                                window_coordinator::destroy_all_aux_windows(app_handle);
                                 app_handle.exit(0);
                             }
                         }
@@ -537,6 +579,34 @@ pub fn run() {
             commands::companion::companion_open_daily_review,
             commands::companion::companion_open_settings,
             commands::companion::ai_companion_briefing,
+            // v1.1.0 Stage 3: Custom Fields Core & Gantt Auto-Cascade
+            commands::custom_fields::list_custom_field_defs,
+            commands::custom_fields::upsert_custom_field_def,
+            commands::custom_fields::delete_custom_field_def,
+            commands::custom_fields::get_custom_fields_for_tasks,
+            commands::custom_fields::set_custom_field_value,
+            commands::custom_fields::delete_custom_field_value,
+            commands::gantt::get_project_gantt_data,
+            commands::gantt::list_task_schedules,
+            commands::gantt::upsert_task_schedule,
+            commands::gantt::preview_gantt_cascade,
+            commands::gantt::apply_gantt_cascade,
+            // v1.1.0 Stage 4: Local Git Live-Binding & Agent Live Telemetry
+            commands::git::get_git_link_config,
+            commands::git::upsert_git_link_config,
+            commands::git::get_task_git_activity,
+            commands::git::create_task_git_branch,
+            commands::git::open_project_repo_in_ide,
+            mcp_telemetry::report_agent_telemetry,
+            mcp_telemetry::list_live_agent_telemetry,
+            mcp_telemetry::clear_agent_telemetry,
+            // v1.1.0 Stage 5: Windows Native Deep Work Engine
+            drop_shelf::toggle_drop_shelf,
+            drop_shelf::show_drop_shelf,
+            drop_shelf::hide_drop_shelf,
+            drop_shelf::drop_shelf_ingest_item,
+            deep_work::get_deep_work_summary,
+            deep_work::get_focus_assist_status,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Ferro Board");

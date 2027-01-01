@@ -693,6 +693,7 @@ export const vi: Record<TranslationKey, string> = {
 
   // v0.1.5 Stage 1: Spatial Dependency Graph
   'nav.graph': 'Bản đồ',
+  'nav.gantt': 'Tiến độ',
   'graph.title': 'Bản đồ phụ thuộc',
   'graph.subtitle': '{nodes} nút · {edges} liên kết · Kéo chấm tròn phải để nối',
   'graph.zoomIn': 'Phóng to',

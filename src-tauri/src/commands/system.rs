@@ -260,15 +260,7 @@ pub fn clear_sample_data(
 #[tauri::command]
 pub fn prepare_for_update(app: AppHandle, state: State<'_, AppState>) -> Result<String, String> {
     // 1. Close/destroy auxiliary windows so nothing holds webview/DB locks during updater relaunch.
-    for aux in [
-        crate::companion::COMPANION_WINDOW_LABEL,
-        crate::widget::WIDGET_WINDOW_LABEL,
-        crate::quick_capture::QUICK_CAPTURE_WINDOW_LABEL,
-    ] {
-        if let Some(win) = app.get_webview_window(aux) {
-            let _ = win.destroy();
-        }
-    }
+    crate::window_coordinator::destroy_all_aux_windows(&app);
 
     // 2. Create pre-update WAL-safe backup.
     let backup = crate::backup::run_sqlite_backup(&state.store, &state.backups_dir(), "pre-update")?;
@@ -551,6 +543,22 @@ pub fn set_focus_dnd_active(state: State<'_, AppState>, active: bool) {
     state
         .is_focus_active
         .store(active, std::sync::atomic::Ordering::SeqCst);
+    let os_dnd_opt_in = state
+        .settings
+        .read()
+        .map(|g| g.deep_work.os_focus_assist_enabled)
+        .unwrap_or(false);
+    if active && os_dnd_opt_in {
+        crate::deep_work::set_windows_dnd_enabled(true, &state);
+    } else if !active {
+        crate::deep_work::set_windows_dnd_enabled(false, &state);
+    }
+    state
+        .event_bus
+        .publish(ferro_core::FerroDomainEvent::FocusSessionChanged {
+            active,
+            task_id: None,
+        });
 }
 
 #[tauri::command]

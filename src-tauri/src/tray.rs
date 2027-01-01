@@ -152,16 +152,7 @@ pub fn setup_tray(app: &AppHandle, locale: &str, shortcut: &str) -> tauri::Resul
                 }
                 crate::shutdown_background_services(app);
                 // Close main and all auxiliary windows cleanly so no background process lingers
-                for label in [
-                    crate::companion::COMPANION_WINDOW_LABEL,
-                    crate::widget::WIDGET_WINDOW_LABEL,
-                    crate::quick_capture::QUICK_CAPTURE_WINDOW_LABEL,
-                    "main",
-                ] {
-                    if let Some(win) = app.get_webview_window(label) {
-                        let _ = win.close();
-                    }
-                }
+                crate::window_coordinator::close_all_windows_for_quit(app);
                 app.exit(0);
             }
             _ => {}

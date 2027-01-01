@@ -3,6 +3,9 @@ import { create } from 'zustand';
 import * as api from '@/lib/tauri';
 import { useUndoStore } from '@/stores/useUndoStore';
 import type {
+  AgentTelemetryEntry,
+  CustomFieldDef,
+  CustomFieldValue,
   Cycle,
   HealthStatus,
   Lane,
@@ -15,6 +18,7 @@ import type {
   SwimlaneMoveDto,
   TaskItem,
   TaskLabel,
+  TaskSchedule,
   TaskStatus,
   TimeEntry,
   WorkspaceView,
@@ -37,6 +41,10 @@ interface WorkspaceStore {
   cycles: Cycle[];
   timeEntries: TimeEntry[];
   blockedTaskIds: string[];
+  customFieldDefs: CustomFieldDef[];
+  customFieldValues: Record<string, CustomFieldValue[]>;
+  taskSchedules: Record<string, TaskSchedule>;
+  agentTelemetry: AgentTelemetryEntry[];
   recurrenceRules: Record<string, RecurrenceRule>;
   allTasks: TaskItem[];
   activeView: WorkspaceView;
@@ -120,6 +128,18 @@ interface WorkspaceStore {
   logTime: (taskId: string, seconds: number, note?: string) => Promise<void>;
   deleteTimeEntry: (id: string) => Promise<void>;
 
+  // Custom Fields & Live Agent Telemetry (v1.1.0)
+  upsertCustomFieldDef: (def: CustomFieldDef) => Promise<CustomFieldDef | null>;
+  deleteCustomFieldDef: (fieldId: string) => Promise<void>;
+  setCustomFieldValue: (
+    taskId: string,
+    fieldId: string,
+    valueText: string | null,
+    valueNum: number | null,
+    valueJson: string | null,
+  ) => Promise<void>;
+  refreshAgentTelemetry: () => Promise<void>;
+
   // Data transfer
   importSampleData: () => Promise<void>;
 }
@@ -133,20 +153,41 @@ const EMPTY_DETAILS = {
   cycles: [] as Cycle[],
   timeEntries: [] as TimeEntry[],
   blockedTaskIds: [] as string[],
+  customFieldDefs: [] as CustomFieldDef[],
+  customFieldValues: {} as Record<string, CustomFieldValue[]>,
+  taskSchedules: {} as Record<string, TaskSchedule>,
 };
 
 async function loadProjectDetails(projectId: string) {
-  const [lanes, tasks, labels, modules, pins, cycles, timeEntries, blockedTaskIds] =
-    await Promise.all([
-      api.listLanes(projectId),
-      api.listTasks(projectId),
-      api.listLabels(projectId),
-      api.listModules(projectId),
-      api.listPins(projectId),
-      api.listCycles(projectId),
-      api.listProjectTimeEntries(projectId),
-      api.blockedTaskIds(projectId),
-    ]);
+  const [
+    lanes,
+    tasks,
+    labels,
+    modules,
+    pins,
+    cycles,
+    timeEntries,
+    blockedTaskIds,
+    customFieldDefs,
+    schedulesList,
+  ] = await Promise.all([
+    api.listLanes(projectId),
+    api.listTasks(projectId),
+    api.listLabels(projectId),
+    api.listModules(projectId),
+    api.listPins(projectId),
+    api.listCycles(projectId),
+    api.listProjectTimeEntries(projectId),
+    api.blockedTaskIds(projectId),
+    api.listCustomFieldDefs(projectId),
+    api.listTaskSchedules(projectId),
+  ]);
+  const taskIds = tasks.map((t) => t.id);
+  const customFieldValues = await api.getCustomFieldsForTasks(taskIds);
+  const taskSchedules: Record<string, TaskSchedule> = {};
+  for (const s of schedulesList) {
+    taskSchedules[s.taskId] = s;
+  }
   return {
     lanes,
     tasks,
@@ -156,6 +197,9 @@ async function loadProjectDetails(projectId: string) {
     cycles,
     timeEntries,
     blockedTaskIds,
+    customFieldDefs,
+    customFieldValues,
+    taskSchedules,
   };
 }
 
@@ -171,6 +215,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   projects: [],
   activeProjectId: null,
   ...EMPTY_DETAILS,
+  agentTelemetry: [],
   recurrenceRules: {},
   allTasks: [],
   activeView: 'board',
@@ -907,6 +952,72 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
       }));
     } catch (err) {
       set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  upsertCustomFieldDef: async (def) => {
+    try {
+      const saved = await api.upsertCustomFieldDef(def);
+      set((state) => {
+        const exists = state.customFieldDefs.some((d) => d.id === saved.id);
+        return {
+          customFieldDefs: exists
+            ? state.customFieldDefs.map((d) => (d.id === saved.id ? saved : d))
+            : [...state.customFieldDefs, saved],
+        };
+      });
+      return saved;
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+      return null;
+    }
+  },
+
+  deleteCustomFieldDef: async (fieldId) => {
+    try {
+      await api.deleteCustomFieldDef(fieldId);
+      set((state) => {
+        const nextValues: Record<string, CustomFieldValue[]> = {};
+        for (const [tid, list] of Object.entries(state.customFieldValues)) {
+          nextValues[tid] = list.filter((v) => v.fieldId !== fieldId);
+        }
+        return {
+          customFieldDefs: state.customFieldDefs.filter((d) => d.id !== fieldId),
+          customFieldValues: nextValues,
+        };
+      });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  setCustomFieldValue: async (taskId, fieldId, valueText, valueNum, valueJson) => {
+    try {
+      const saved = await api.setCustomFieldValue(taskId, fieldId, valueText, valueNum, valueJson);
+      set((state) => {
+        const existing = state.customFieldValues[taskId] ?? [];
+        const has = existing.some((v) => v.fieldId === fieldId);
+        const nextList = has
+          ? existing.map((v) => (v.fieldId === fieldId ? saved : v))
+          : [...existing, saved];
+        return {
+          customFieldValues: {
+            ...state.customFieldValues,
+            [taskId]: nextList,
+          },
+        };
+      });
+    } catch (err) {
+      set({ error: err instanceof Error ? err.message : String(err) });
+    }
+  },
+
+  refreshAgentTelemetry: async () => {
+    try {
+      const agentTelemetry = await api.listLiveAgentTelemetry(null);
+      set({ agentTelemetry });
+    } catch {
+      // non-fatal
     }
   },
 

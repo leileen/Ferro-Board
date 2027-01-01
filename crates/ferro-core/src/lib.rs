@@ -10,6 +10,8 @@ pub mod connector;
 mod db;
 mod discard;
 mod error;
+pub mod events;
+pub mod extensions;
 mod external_import;
 mod feed;
 pub mod ffi;
@@ -23,6 +25,11 @@ mod transfer;
 pub use apply::{Refusal as ApplyRefusal, Summary as ApplySummary};
 pub use attachments::AttachmentCopies;
 pub use error::CoreError;
+pub use events::{DomainEventBus, FerroDomainEvent};
+pub use extensions::{
+    AgentTelemetryEntry, AppCategoryUsage, CustomFieldDef, CustomFieldType, CustomFieldValue,
+    FieldAdapter, FocusTelemetryRecord, FocusTelemetrySummary, GitLinkConfig, TaskSchedule,
+};
 pub use external_import::{
     ExternalImportFormat, ExternalImportPreview, ExternalImportPreviewRow, ExternalImportResult,
     execute_external_import, preview_external_import,

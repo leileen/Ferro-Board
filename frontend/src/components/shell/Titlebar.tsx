@@ -4,6 +4,7 @@ import {
   Bot,
   Columns2,
   Copy,
+  Gift,
   Layers,
   Minus,
   Moon,
@@ -33,9 +34,11 @@ import {
 import type { Project } from '@/lib/types';
 import { useFocusStore } from '@/stores/useFocusStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
+import { useSettingsStore } from '@/stores/useSettingsStore';
 import { canUseSplitView, useSplitViewStore } from '@/stores/useSplitViewStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
+import { APP_RELEASE_VERSION } from '@/features/changelog/ChangelogModal';
 
 interface TitlebarProps {
   activeProject: Project | null;
@@ -54,6 +57,8 @@ export function Titlebar({
   const { designSystem, resolvedTheme, toggleDesignSystem, cycleColorMode } =
     useTheme();
   const openOverlay = usePresentationStore((s) => s.openOverlay);
+  const lastSeenVersion = useSettingsStore((s) => s.lastSeenVersion);
+  const hasUnreadChangelog = lastSeenVersion !== APP_RELEASE_VERSION;
   const externalSyncCount = useWorkspaceStore((s) => s.externalSyncCount);
   const pendingReload = useWorkspaceStore((s) => s.pendingReload);
   const splitEnabled = useSplitViewStore((s) => s.enabled);
@@ -160,11 +165,11 @@ export function Titlebar({
       </div>
 
       {/* Center: Command Palette trigger */}
-      <div className="flex flex-1 justify-center px-2" data-tauri-drag-region>
+      <div className="flex min-w-0 flex-1 justify-center px-1 sm:px-2" data-tauri-drag-region>
         <button
           type="button"
           onClick={() => openOverlay({ kind: 'command-palette' })}
-          className="fb-btn fb-btn-expressive flex h-8 w-full max-w-xs cursor-pointer items-center justify-between gap-2 px-3 text-xs"
+          className="fb-btn fb-btn-expressive flex h-8 w-full max-w-[180px] cursor-pointer items-center justify-between gap-2 px-3 text-xs md:max-w-[260px] lg:max-w-xs"
           style={{
             background: 'var(--fb-input-bg)',
             border: '1px solid var(--fb-input-border)',
@@ -201,6 +206,29 @@ export function Titlebar({
           </Badge>
         ) : null}
 
+        <Tooltip content={t('whatsNew.openBtn')}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="relative h-7 w-7"
+            data-tour-id="topbar.changelog"
+            onClick={() => openOverlay({ kind: 'whats-new' })}
+            aria-label={t('whatsNew.openBtn')}
+          >
+            <Gift size={14} />
+            {hasUnreadChangelog ? (
+              <span
+                aria-hidden="true"
+                className="absolute right-1 top-1 h-2 w-2 rounded-full"
+                style={{
+                  background: 'var(--fb-primary)',
+                  boxShadow: '0 0 0 2px var(--fb-surface)',
+                }}
+              />
+            ) : null}
+          </Button>
+        </Tooltip>
+
         <Tooltip content={t('inbox.title')}>
           <Button
             variant={unreadNotifications > 0 ? 'tonal' : 'ghost'}
@@ -227,6 +255,7 @@ export function Titlebar({
                 ? 'tabular-nums h-7 px-2 text-[11px]'
                 : 'h-7 w-7'
             }
+            data-tour-id="topbar.agent"
             onClick={() => openOverlay({ kind: 'agent-activity' })}
             aria-label={t('agentFeed.title')}
           >
@@ -244,6 +273,7 @@ export function Titlebar({
                 ? 'tabular-nums h-7 px-2.5 text-[11px]'
                 : 'h-7 w-7'
             }
+            data-tour-id="topbar.focus"
             onClick={() => openOverlay({ kind: 'focus-mode' })}
             aria-label={t('focus.title')}
           >
@@ -290,6 +320,7 @@ export function Titlebar({
           <Button
             variant="tonal"
             size="sm"
+            data-tour-id="topbar.design-system"
             onClick={toggleDesignSystem}
             className="h-7 px-2.5 text-[11px]"
             aria-label={t('titlebar.switchDs')}
@@ -313,6 +344,7 @@ export function Titlebar({
             variant="ghost"
             size="icon"
             className="h-7 w-7"
+            data-tour-id="topbar.theme-mode"
             onClick={cycleColorMode}
             aria-label={t('titlebar.toggleMode')}
           >

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
+  CalendarClock,
   CalendarDays,
   CalendarRange,
   Cloud,
@@ -48,6 +49,9 @@ import type {
   TaskTemplate,
 } from '@/lib/types';
 import { usePresentationStore } from '@/stores/usePresentationStore';
+import { useDemoSandboxStore } from '@/stores/useDemoSandboxStore';
+import { getAllInteractiveDemos, pickText } from '@/features/changelog/registry';
+import { useLocaleStore } from '@/i18n';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 const SpotlightPreviewPane = lazy(() =>
@@ -270,6 +274,28 @@ export function CommandPalette() {
         action: () => openOverlay({ kind: 'quick-guide' }),
       },
       {
+        id: 'action-changelog',
+        group: 'Demo',
+        label: useLocaleStore.getState().locale === 'vi' ? 'Changelog & Demo tương tác (v1.1.0)' : 'Changelog & Interactive Demos (v1.1.0)',
+        hint: 'v1.1.0',
+        icon: Sparkles,
+        action: () => openOverlay({ kind: 'whats-new' }),
+      },
+      ...getAllInteractiveDemos().map((feature) => {
+        const loc = useLocaleStore.getState().locale;
+        return {
+          id: `demo-${feature.id}`,
+          group: 'Demo',
+          label: `Demo: ${pickText(feature.title, loc)}`,
+          hint: `v${feature.version}`,
+          icon: Zap,
+          action: () => {
+            closeOverlay();
+            window.setTimeout(() => useDemoSandboxStore.getState().startDemo(feature), 40);
+          },
+        };
+      }),
+      {
         id: 'action-new-project',
         group: 'Actions',
         label: t('nav.newProject'),
@@ -367,6 +393,17 @@ export function CommandPalette() {
         icon: CalendarDays,
         action: () => {
           setActiveView('calendar');
+          closeOverlay();
+        },
+      },
+      {
+        id: 'view-gantt',
+        group: 'Navigate',
+        label: t('nav.gantt'),
+        hint: 'Gantt',
+        icon: CalendarClock,
+        action: () => {
+          setActiveView('gantt');
           closeOverlay();
         },
       },

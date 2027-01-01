@@ -159,7 +159,7 @@ export const SETTINGS_SEARCH_ITEMS: SettingsSearchItem[] = [
   { rowId: 'diagnostics-panel', categoryId: 'data-backups', titleKey: 'diagnostics.title', descKey: 'diagnostics.desc', keywords: 'suc khoe du lieu storage diagnostics dung luong integrity check vacuum orphan don rac' },
   { rowId: 'import-export', categoryId: 'data-backups', titleKey: 'settings.importExportTitle', keywords: 'nhap xuat import export json v17 bundle trello csv notion todoist jira linear markdown html pdf' },
   { rowId: 'updater-panel', categoryId: 'updates-about', titleKey: 'updater.aboutTitle', descKey: 'updater.autoCheckDesc', keywords: 'cap nhat update version phien ban ed25519 github release win10 win11' },
-  { rowId: 'onboarding-panel', categoryId: 'updates-about', titleKey: 'settings.onboarding', descKey: 'settings.onboardingDesc', keywords: 'onboarding chao mung huong dan quick guide sample data du lieu mau xoa' },
+  { rowId: 'onboarding-panel', categoryId: 'updates-about', titleKey: 'settings.onboarding', descKey: 'settings.onboardingDesc', keywords: 'onboarding chao mung huong dan quick guide changelog demo sandbox tour whats new sample data du lieu mau xoa' },
 ];
 
 export function stripDiacritics(input: string): string {
