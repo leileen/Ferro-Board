@@ -617,6 +617,11 @@ fn evaluate_recursive(
 }
 
 pub fn dispatch_for_app(app: &AppHandle, state: &AppState, event: AutomationEvent) {
+    if state.background_paused.load(Ordering::SeqCst)
+        || state.is_importing.load(Ordering::SeqCst)
+    {
+        return;
+    }
     let app_clone = app.clone();
     let notifier = move |title: &str, body: &str| {
         let _ = notifications::send_notification(&app_clone, title, body);

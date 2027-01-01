@@ -36,23 +36,44 @@ pub fn parse_shortcut(shortcut_str: &str) -> Result<Shortcut, String> {
         .map_err(|err| format!("Invalid shortcut '{trimmed}': {err}"))
 }
 
+pub fn suspend_global_shortcuts(app: &AppHandle) {
+    let _ = app.global_shortcut().unregister_all();
+}
+
+pub fn resume_global_shortcuts(app: &AppHandle) -> (ShortcutStatus, ShortcutStatus) {
+    sync_global_shortcuts(app)
+}
+
 pub fn sync_global_shortcuts(app: &AppHandle) -> (ShortcutStatus, ShortcutStatus) {
-    let (qc_enabled, qc_str, ghost_str) = app
+    let (qc_enabled, qc_str, ghost_str, widget_enabled, widget_str) = app
         .try_state::<AppState>()
         .map(|s| {
-            let (qe, qs) = s
+            let (qe, qs, we, ws) = s
                 .settings
                 .read()
-                .map(|g| (g.quick_capture.enabled, g.quick_capture.shortcut.clone()))
-                .unwrap_or((true, "Ctrl+Shift+Space".to_string()));
+                .map(|g| {
+                    (
+                        g.quick_capture.enabled,
+                        g.quick_capture.shortcut.clone(),
+                        g.widget.shortcut_enabled,
+                        g.widget.shortcut.clone(),
+                    )
+                })
+                .unwrap_or((true, "Ctrl+Shift+Space".to_string(), true, "Ctrl+Shift+W".to_string()));
             let gs = s
                 .companion_prefs
                 .read()
                 .map(|g| g.ghost_shortcut.clone())
                 .unwrap_or_else(|_| "Alt+Shift+P".to_string());
-            (qe, qs, gs)
+            (qe, qs, gs, we, ws)
         })
-        .unwrap_or((true, "Ctrl+Shift+Space".to_string(), "Alt+Shift+P".to_string()));
+        .unwrap_or((
+            true,
+            "Ctrl+Shift+Space".to_string(),
+            "Alt+Shift+P".to_string(),
+            true,
+            "Ctrl+Shift+W".to_string(),
+        ));
 
     let _ = app.global_shortcut().unregister_all();
 
@@ -136,6 +157,55 @@ pub fn sync_global_shortcuts(app: &AppHandle) -> (ShortcutStatus, ShortcutStatus
         }
     };
 
+    let mut widget_parsed: Option<Shortcut> = None;
+    let widget_trimmed = widget_str.trim().to_string();
+    let widget_status = if !widget_enabled || widget_trimmed.is_empty() {
+        ShortcutStatus {
+            enabled: widget_enabled,
+            shortcut: widget_trimmed,
+            registered: false,
+            error: None,
+        }
+    } else {
+        match parse_shortcut(&widget_trimmed) {
+            Ok(sc) if qc_parsed.as_ref() == Some(&sc) => ShortcutStatus {
+                enabled: true,
+                shortcut: widget_trimmed,
+                registered: false,
+                error: Some("Conflicts with Quick Capture shortcut.".to_string()),
+            },
+            Ok(sc) if ghost_parsed.as_ref() == Some(&sc) => ShortcutStatus {
+                enabled: true,
+                shortcut: widget_trimmed,
+                registered: false,
+                error: Some("Conflicts with Ghost Mode shortcut.".to_string()),
+            },
+            Ok(sc) => match app.global_shortcut().register(sc) {
+                Ok(()) => {
+                    widget_parsed = Some(sc);
+                    ShortcutStatus {
+                        enabled: true,
+                        shortcut: widget_trimmed,
+                        registered: true,
+                        error: None,
+                    }
+                }
+                Err(err) => ShortcutStatus {
+                    enabled: true,
+                    shortcut: widget_trimmed,
+                    registered: false,
+                    error: Some(err.to_string()),
+                },
+            },
+            Err(err) => ShortcutStatus {
+                enabled: true,
+                shortcut: widget_trimmed,
+                registered: false,
+                error: Some(err),
+            },
+        }
+    };
+
     if let Some(state) = app.try_state::<AppState>() {
         if let Ok(mut g) = state.qc_shortcut.lock() {
             *g = qc_parsed;
@@ -143,8 +213,14 @@ pub fn sync_global_shortcuts(app: &AppHandle) -> (ShortcutStatus, ShortcutStatus
         if let Ok(mut g) = state.ghost_shortcut.lock() {
             *g = ghost_parsed;
         }
+        if let Ok(mut g) = state.widget_shortcut.lock() {
+            *g = widget_parsed;
+        }
         if let Ok(mut g) = state.ghost_shortcut_status.lock() {
             *g = ghost_status.clone();
+        }
+        if let Ok(mut g) = state.widget_shortcut_status.lock() {
+            *g = widget_status.clone();
         }
     }
 
@@ -171,19 +247,22 @@ pub fn ensure_quick_capture_window(
     }
 
     let url = WebviewUrl::App("index.html".into());
-    WebviewWindowBuilder::new(app, QUICK_CAPTURE_WINDOW_LABEL, url)
+    let window = WebviewWindowBuilder::new(app, QUICK_CAPTURE_WINDOW_LABEL, url)
         .initialization_script("window.__FERRO_WINDOW__ = 'quick-capture';")
         .title("Ferro Board — Quick Capture")
         .inner_size(560.0, 340.0)
         .resizable(false)
         .decorations(false)
         .transparent(true)
+        .shadow(false)
         .always_on_top(true)
         .skip_taskbar(true)
         .center()
         .focused(visible)
         .visible(visible)
-        .build()
+        .build()?;
+    crate::platform::apply_initial_window_background(&window, false, true);
+    Ok(window)
 }
 
 pub fn show_quick_capture(app: &AppHandle) {

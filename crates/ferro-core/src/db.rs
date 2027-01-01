@@ -82,12 +82,28 @@ pub(crate) fn prepare(conn: &Connection) -> Result<(), CoreError> {
         }
         let Some(migrate) = MIGRATIONS.get(applied) else {
             transaction.commit()?;
+            ensure_ferro_extensions(conn)?;
             return feed::prepare_session(conn);
         };
         migrate(&transaction)?;
         transaction.pragma_update(None, "user_version", applied as i64 + 1)?;
         transaction.commit()?;
     }
+}
+
+/// Non-breaking v1.0.0 extension table and composite indexes applied after core migrations.
+/// Leaves `PRAGMA user_version` and the 20 core tables untouched for 100% export/schema compatibility.
+pub(crate) fn ensure_ferro_extensions(conn: &Connection) -> Result<(), CoreError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS ferro_meta (
+             key   TEXT PRIMARY KEY,
+             value TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_task_project_status_due ON task (project_id, status, due_date);
+         CREATE INDEX IF NOT EXISTS idx_task_project_archived_order ON task (project_id, archived_at, sort_order);
+         CREATE INDEX IF NOT EXISTS idx_task_change_at ON task_change (at);",
+    )?;
+    Ok(())
 }
 
 fn create_projects_and_tasks(conn: &Connection) -> Result<(), CoreError> {

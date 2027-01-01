@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Calendar,
   CalendarRange,
   ChevronUp,
   Flag,
@@ -11,13 +12,14 @@ import {
 
 import { Badge, Button } from '@/design-system/primitives';
 import { useT } from '@/i18n';
+import { addDaysIso } from '@/lib/format';
 import type { Cycle, Lane, Priority, TaskItem, TaskLabel } from '@/lib/types';
 import { useBoardSelectionStore } from '@/stores/useBoardSelectionStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { useUndoStore, type UndoOperation } from '@/stores/useUndoStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
-type OpenMenu = 'lane' | 'priority' | 'cycle' | 'label' | 'delete' | null;
+type OpenMenu = 'lane' | 'priority' | 'due' | 'cycle' | 'label' | 'delete' | null;
 
 const PRIORITIES: Priority[] = ['urgent', 'high', 'medium', 'low', 'none'];
 
@@ -49,10 +51,10 @@ export function BulkActionBar({
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [busy, setBusy] = useState(false);
 
-  if (selectedIds.length === 0) return null;
+  if (selectedIds.length < 2) return null;
 
   const selectedTasks = tasks.filter((item) => selectedIds.includes(item.id));
-  if (selectedTasks.length === 0) return null;
+  if (selectedTasks.length < 2) return null;
 
   const runBatch = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -130,6 +132,25 @@ export function BulkActionBar({
             after: { priority },
           });
           await updateTask({ ...task, priority });
+        }
+      }
+      if (ops.length > 0) {
+        pushCompoundUndo(t('undo.bulkUpdatedToast', { count: ops.length }), ops);
+      }
+    });
+
+  const handleSetDueDate = (nextDue: string | null) =>
+    void runBatch(async () => {
+      const ops: UndoOperation[] = [];
+      for (const task of selectedTasks) {
+        if (task.due_date !== nextDue) {
+          ops.push({
+            kind: 'task-fields',
+            taskId: task.id,
+            before: { due_date: task.due_date },
+            after: { due_date: nextDue },
+          });
+          await updateTask({ ...task, due_date: nextDue });
         }
       }
       if (ops.length > 0) {
@@ -306,6 +327,60 @@ export function BulkActionBar({
                   {t(`priority.${p}`)}
                 </button>
               ))}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Reschedule Due Date */}
+        <div className="relative">
+          <Button
+            variant={openMenu === 'due' ? 'tonal' : 'ghost'}
+            size="sm"
+            disabled={busy}
+            onClick={() => toggleMenu('due')}
+          >
+            <Calendar size={13} />
+            {t('bulk.dueDate')}
+            <ChevronUp size={12} />
+          </Button>
+          {openMenu === 'due' ? (
+            <div className="fb-bulk-popover w-48 p-1.5">
+              <button
+                type="button"
+                onClick={() => handleSetDueDate(addDaysIso(1))}
+                className="fb-bulk-popover-item"
+              >
+                +1 {t('bulk.day')}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetDueDate(addDaysIso(3))}
+                className="fb-bulk-popover-item"
+              >
+                +3 {t('bulk.days')}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetDueDate(addDaysIso(7))}
+                className="fb-bulk-popover-item"
+              >
+                +7 {t('bulk.days')}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetDueDate(null)}
+                className="fb-bulk-popover-item"
+              >
+                {t('quickCapture.clearDate')}
+              </button>
+              <input
+                type="date"
+                aria-label={t('bulk.dueDate')}
+                onChange={(e) => {
+                  if (e.target.value) handleSetDueDate(e.target.value);
+                }}
+                className="fb-input mt-1 h-7 w-full px-2 text-[11px]"
+              />
             </div>
           ) : null}
         </div>

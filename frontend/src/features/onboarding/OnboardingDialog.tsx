@@ -2,18 +2,12 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   Check,
-  Code2,
   Database,
-  FolderKanban,
   Globe,
   Moon,
-  Palette,
-  PenTool,
   PlusSquare,
   Rocket,
-  ShoppingBag,
   Sun,
 } from 'lucide-react';
 
@@ -30,28 +24,13 @@ import {
 } from '@/design-system/primitives';
 import { AccentColorPicker } from '@/features/settings/AccentColorPicker';
 import { SUPPORTED_LOCALES, useT, type TranslationKey } from '@/i18n';
-import type { WorkFieldId } from '@/lib/types';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { DesignSystemPreviewCard } from './DesignSystemPreviewCard';
 
-const TOTAL_STEPS = 4;
-
-const WORK_FIELDS: {
-  id: WorkFieldId;
-  labelKey: TranslationKey;
-  hintKey: TranslationKey;
-  icon: typeof Code2;
-}[] = [
-  { id: 'dev', labelKey: 'workField.dev', hintKey: 'workField.dev.hint', icon: Code2 },
-  { id: 'design', labelKey: 'workField.design', hintKey: 'workField.design.hint', icon: Palette },
-  { id: 'business', labelKey: 'workField.business', hintKey: 'workField.business.hint', icon: ShoppingBag },
-  { id: 'content', labelKey: 'workField.content', hintKey: 'workField.content.hint', icon: PenTool },
-  { id: 'pm', labelKey: 'workField.pm', hintKey: 'workField.pm.hint', icon: FolderKanban },
-  { id: 'personal', labelKey: 'workField.personal', hintKey: 'workField.personal.hint', icon: BookOpen },
-];
+const TOTAL_STEPS = 3;
 
 export function OnboardingDialog() {
   const t = useT();
@@ -130,9 +109,8 @@ export function OnboardingDialog() {
 
   const stepMeta: Record<number, { title: string; desc: string }> = {
     1: { title: t('onboarding.step1.title'), desc: t('onboarding.step1.desc') },
-    2: { title: t('onboarding.step2.title'), desc: t('onboarding.step2.desc') },
-    3: { title: t('onboarding.step3.title'), desc: t('onboarding.step3.desc') },
-    4: { title: t('onboarding.step4.title'), desc: t('onboarding.step4.desc') },
+    2: { title: t('onboarding.step3.title'), desc: t('onboarding.step3.desc') },
+    3: { title: t('onboarding.step4.title'), desc: t('onboarding.step4.desc') },
   };
 
   return (
@@ -146,7 +124,7 @@ export function OnboardingDialog() {
       <div className="flex flex-col gap-5">
         {/* Progress indicator */}
         <div className="flex items-center gap-2" aria-label="Onboarding progress">
-          {[1, 2, 3, 4].map((idx) => {
+          {[1, 2, 3].map((idx) => {
             const active = idx === step;
             const completed = idx < step;
             return (
@@ -194,70 +172,68 @@ export function OnboardingDialog() {
         {/* Step body */}
         <div className="min-h-[240px]">
           {step === 1 ? (
-            <div className="grid gap-3 pt-1 sm:grid-cols-2">
-              {SUPPORTED_LOCALES.map((item) => {
-                const selected = locale === item.code;
-                return (
-                  <button
-                    key={item.code}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => setLocale(item.code)}
-                    className="fb-btn flex cursor-pointer items-center justify-between gap-3 p-4 text-left"
-                    style={{
-                      background: selected
-                        ? 'var(--fb-primary-container)'
-                        : 'var(--fb-card-bg)',
-                      color: selected
-                        ? 'var(--fb-on-primary-container)'
-                        : 'var(--fb-on-surface)',
-                      border: selected
-                        ? '2px solid var(--fb-primary)'
-                        : '1px solid var(--fb-outline-variant)',
-                      borderRadius: 'var(--fb-radius-card)',
-                    }}
-                  >
-                    <span className="flex items-center gap-3">
-                      <span
-                        className="flex h-10 w-10 items-center justify-center rounded-full"
-                        style={{
-                          background: selected
-                            ? 'var(--fb-primary)'
-                            : 'var(--fb-surface-container-high)',
-                          color: selected
-                            ? 'var(--fb-on-primary)'
-                            : 'var(--fb-on-surface-variant)',
-                        }}
-                      >
-                        <Globe size={18} />
-                      </span>
-                      <span className="flex flex-col">
-                        <span className="text-sm font-semibold">
-                          {item.nativeName}
-                        </span>
+            <div className="flex flex-col gap-4">
+              <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                {SUPPORTED_LOCALES.map((item) => {
+                  const selected = locale === item.code;
+                  return (
+                    <button
+                      key={item.code}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setLocale(item.code)}
+                      className="fb-btn flex cursor-pointer items-center justify-between gap-3 p-4 text-left"
+                      style={{
+                        background: selected
+                          ? 'var(--fb-primary-container)'
+                          : 'var(--fb-card-bg)',
+                        color: selected
+                          ? 'var(--fb-on-primary-container)'
+                          : 'var(--fb-on-surface)',
+                        border: selected
+                          ? '2px solid var(--fb-primary)'
+                          : '1px solid var(--fb-outline-variant)',
+                        borderRadius: 'var(--fb-radius-card)',
+                      }}
+                    >
+                      <span className="flex items-center gap-3">
                         <span
-                          className="text-xs"
+                          className="flex h-10 w-10 items-center justify-center rounded-full"
                           style={{
+                            background: selected
+                              ? 'var(--fb-primary)'
+                              : 'var(--fb-surface-container-high)',
                             color: selected
-                              ? 'var(--fb-on-primary-container)'
+                              ? 'var(--fb-on-primary)'
                               : 'var(--fb-on-surface-variant)',
-                            opacity: 0.85,
                           }}
                         >
-                          {item.name}
+                          <Globe size={18} />
+                        </span>
+                        <span className="flex flex-col">
+                          <span className="text-sm font-semibold">
+                            {item.nativeName}
+                          </span>
+                          <span
+                            className="text-xs"
+                            style={{
+                              color: selected
+                                ? 'var(--fb-on-primary-container)'
+                                : 'var(--fb-on-surface-variant)',
+                              opacity: 0.85,
+                            }}
+                          >
+                            {item.name}
+                          </span>
                         </span>
                       </span>
-                    </span>
-                    {selected ? <Check size={16} strokeWidth={3} /> : null}
-                  </button>
-                );
-              })}
-            </div>
-          ) : step === 2 ? (
-            <div className="flex flex-col gap-4">
+                      {selected ? <Check size={16} strokeWidth={3} /> : null}
+                    </button>
+                  );
+                })}
+              </div>
               <div className="grid gap-3 sm:grid-cols-[1.2fr_1fr]">
                 <Input
-                  autoFocus
                   label={t('onboarding.displayName')}
                   placeholder={t('onboarding.displayNamePlaceholder')}
                   value={profile.displayName}
@@ -279,46 +255,8 @@ export function OnboardingDialog() {
                   </span>
                 </div>
               </div>
-
-              <div className="flex flex-col gap-2">
-                <span
-                  className="text-xs font-medium"
-                  style={{ color: 'var(--fb-on-surface-variant)' }}
-                >
-                  {t('onboarding.workFieldPrompt')}
-                </span>
-                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                  {WORK_FIELDS.map(({ id, labelKey, icon: Icon }) => {
-                    const selected = profile.workField === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => setProfile({ workField: id })}
-                        className="fb-btn flex cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left text-xs font-medium"
-                        style={{
-                          background: selected
-                            ? 'var(--fb-primary-container)'
-                            : 'var(--fb-card-bg)',
-                          color: selected
-                            ? 'var(--fb-on-primary-container)'
-                            : 'var(--fb-on-surface)',
-                          border: selected
-                            ? '2px solid var(--fb-primary)'
-                            : '1px solid var(--fb-outline-variant)',
-                          borderRadius: 'var(--fb-radius-input)',
-                        }}
-                      >
-                        <Icon size={15} className="shrink-0" />
-                        <span className="truncate">{t(labelKey)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
             </div>
-          ) : step === 3 ? (
+          ) : step === 2 ? (
             <div className="flex flex-col gap-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <DesignSystemPreviewCard

@@ -22,10 +22,15 @@ pub struct AppState {
     pub companion_pending_show: Arc<AtomicBool>,
     pub is_quitting: Arc<AtomicBool>,
     pub is_syncing: Arc<AtomicBool>,
+    pub is_importing: Arc<AtomicBool>,
+    pub background_paused: Arc<AtomicBool>,
+    pub is_focus_active: Arc<AtomicBool>,
     pub shortcut_status: Arc<Mutex<ShortcutStatus>>,
     pub ghost_shortcut_status: Arc<Mutex<ShortcutStatus>>,
+    pub widget_shortcut_status: Arc<Mutex<ShortcutStatus>>,
     pub qc_shortcut: Arc<Mutex<Option<Shortcut>>>,
     pub ghost_shortcut: Arc<Mutex<Option<Shortcut>>>,
+    pub widget_shortcut: Arc<Mutex<Option<Shortcut>>>,
     pub quick_capture_last_shown: Arc<Mutex<Option<Instant>>>,
     pub pending_hard_deletes: Arc<Mutex<HashSet<String>>>,
 }
@@ -69,6 +74,12 @@ impl AppState {
             registered: false,
             error: None,
         };
+        let initial_widget_status = ShortcutStatus {
+            enabled: initial_settings.widget.shortcut_enabled,
+            shortcut: initial_settings.widget.shortcut.clone(),
+            registered: false,
+            error: None,
+        };
 
         Ok(Self {
             store,
@@ -80,10 +91,15 @@ impl AppState {
             companion_pending_show: Arc::new(AtomicBool::new(false)),
             is_quitting: Arc::new(AtomicBool::new(false)),
             is_syncing: Arc::new(AtomicBool::new(false)),
+            is_importing: Arc::new(AtomicBool::new(false)),
+            background_paused: Arc::new(AtomicBool::new(false)),
+            is_focus_active: Arc::new(AtomicBool::new(false)),
             shortcut_status: Arc::new(Mutex::new(initial_shortcut_status)),
             ghost_shortcut_status: Arc::new(Mutex::new(initial_ghost_status)),
+            widget_shortcut_status: Arc::new(Mutex::new(initial_widget_status)),
             qc_shortcut: Arc::new(Mutex::new(None)),
             ghost_shortcut: Arc::new(Mutex::new(None)),
+            widget_shortcut: Arc::new(Mutex::new(None)),
             quick_capture_last_shown: Arc::new(Mutex::new(None)),
             pending_hard_deletes: Arc::new(Mutex::new(HashSet::new())),
         })
@@ -138,6 +154,14 @@ impl AppState {
 
     pub fn companion_prefs_path(&self) -> PathBuf {
         self.data_dir().join("companion-prefs.json")
+    }
+
+    pub fn project_templates_path(&self) -> PathBuf {
+        self.data_dir().join("project-templates.json")
+    }
+
+    pub fn notifications_state_path(&self) -> PathBuf {
+        self.data_dir().join("notifications-state.json")
     }
 }
 

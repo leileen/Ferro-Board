@@ -37,6 +37,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   version: 1,
   onboardingCompleted: false,
   hasSeenQuickGuide: false,
+  lastSeenVersion: '',
   locale: 'en',
   designSystem: 'm3-expressive',
   colorMode: 'system',
@@ -70,6 +71,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     dueDateLeadHours: 24,
     timerReminder: true,
     timerThresholdMinutes: 120,
+    timeBlockReminder: true,
+    timeBlockLeadMinutes: 5,
+    dndDuringFocus: true,
   },
   updater: {
     autoCheckOnLaunch: true,
@@ -89,6 +93,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     y: null,
     width: 320,
     height: 420,
+    shortcutEnabled: true,
+    shortcut: 'Ctrl+Shift+W',
   },
 };
 
@@ -98,6 +104,7 @@ function mergeSettings(raw?: Partial<AppSettings> | null): AppSettings {
     version: raw.version ?? DEFAULT_APP_SETTINGS.version,
     onboardingCompleted: Boolean(raw.onboardingCompleted),
     hasSeenQuickGuide: Boolean(raw.hasSeenQuickGuide),
+    lastSeenVersion: typeof raw.lastSeenVersion === 'string' ? raw.lastSeenVersion : '',
     locale: raw.locale === 'vi' ? 'vi' : 'en',
     designSystem:
       raw.designSystem === 'liquid-glass' ? 'liquid-glass' : 'm3-expressive',
@@ -166,6 +173,16 @@ function mergeSettings(raw?: Partial<AppSettings> | null): AppSettings {
         typeof raw.notifications?.timerThresholdMinutes === 'number'
           ? Math.min(720, Math.max(15, Math.round(raw.notifications.timerThresholdMinutes)))
           : DEFAULT_APP_SETTINGS.notifications.timerThresholdMinutes,
+      timeBlockReminder:
+        raw.notifications?.timeBlockReminder ??
+        DEFAULT_APP_SETTINGS.notifications.timeBlockReminder,
+      timeBlockLeadMinutes:
+        typeof raw.notifications?.timeBlockLeadMinutes === 'number'
+          ? Math.min(60, Math.max(1, Math.round(raw.notifications.timeBlockLeadMinutes)))
+          : DEFAULT_APP_SETTINGS.notifications.timeBlockLeadMinutes,
+      dndDuringFocus:
+        raw.notifications?.dndDuringFocus ??
+        DEFAULT_APP_SETTINGS.notifications.dndDuringFocus,
     },
     updater: {
       autoCheckOnLaunch:
@@ -205,6 +222,12 @@ function mergeSettings(raw?: Partial<AppSettings> | null): AppSettings {
         typeof raw.widget?.height === 'number'
           ? Math.max(240, Math.round(raw.widget.height))
           : DEFAULT_APP_SETTINGS.widget.height,
+      shortcutEnabled:
+        raw.widget?.shortcutEnabled ?? DEFAULT_APP_SETTINGS.widget.shortcutEnabled,
+      shortcut:
+        typeof raw.widget?.shortcut === 'string' && raw.widget.shortcut.trim()
+          ? raw.widget.shortcut.trim()
+          : DEFAULT_APP_SETTINGS.widget.shortcut,
     },
   };
 }
@@ -227,6 +250,7 @@ function extractAppSettings(state: SettingsStore): AppSettings {
     version: state.version,
     onboardingCompleted: state.onboardingCompleted,
     hasSeenQuickGuide: state.hasSeenQuickGuide,
+    lastSeenVersion: state.lastSeenVersion,
     locale: state.locale,
     designSystem: state.designSystem,
     colorMode: state.colorMode,
@@ -308,6 +332,7 @@ interface SettingsStore extends AppSettings {
   setQuickCaptureSettings: (patch: Partial<QuickCaptureSettings>) => Promise<void>;
   setNotificationSettings: (patch: Partial<NotificationSettings>) => void;
   setUpdaterSettings: (patch: Partial<UpdaterSettings>) => void;
+  setLastSeenVersion: (version: string) => void;
   setLocalAiSettings: (patch: Partial<LocalAiSettings>) => void;
   setWidgetSettings: (patch: Partial<WidgetSettings>) => void;
   refreshShortcutStatus: () => Promise<void>;
@@ -601,6 +626,11 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
     set((state) => ({
       updater: { ...state.updater, ...patch },
     }));
+    schedulePersist(extractAppSettings(get()), true);
+  },
+
+  setLastSeenVersion: (version) => {
+    set({ lastSeenVersion: version });
     schedulePersist(extractAppSettings(get()), true);
   },
 

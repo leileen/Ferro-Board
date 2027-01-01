@@ -257,10 +257,13 @@ export function GraphView({ project }: GraphViewProps) {
   const pushToast = useToastStore((s) => s.pushToast);
   const externalSyncCount = useWorkspaceStore((s) => s.externalSyncCount);
   const tasksVersion = useWorkspaceStore((s) => s.tasks);
+  const cycles = useWorkspaceStore((s) => s.cycles);
 
   const [nodes, setNodes] = useState<GraphNode[]>([]);
   const [edges, setEdges] = useState<GraphEdge[]>([]);
   const [positions, setPositions] = useState<Record<string, NodePosition>>({});
+  const [scopeCycleId, setScopeCycleId] = useState<string>('auto');
+  const [showAllNodes, setShowAllNodes] = useState(false);
   const [loading, setLoading] = useState(true);
   const [highlightCritical, setHighlightCritical] = useState(false);
   const [criticalPath, setCriticalPath] = useState<CriticalPathResult>({
@@ -383,6 +386,35 @@ export function GraphView({ project }: GraphViewProps) {
     setLoading(true);
     void loadGraph();
   }, [loadGraph, externalSyncCount, tasksVersion.length]);
+
+  const visibleNodes = useMemo(() => {
+    let filtered = nodes;
+    if (scopeCycleId !== 'all' && scopeCycleId !== 'auto') {
+      const idsInCycle = new Set(
+        tasksVersion.filter((item) => item.cycle_id === scopeCycleId).map((item) => item.id),
+      );
+      filtered = nodes.filter((n) => idsInCycle.has(n.id));
+    }
+    if (!showAllNodes && scopeCycleId !== 'all' && filtered.length > 100) {
+      return filtered.slice(0, 80);
+    }
+    return filtered;
+  }, [nodes, scopeCycleId, tasksVersion, showAllNodes]);
+
+  const visibleNodeIdSet = useMemo(
+    () => new Set(visibleNodes.map((n) => n.id)),
+    [visibleNodes],
+  );
+
+  const visibleEdges = useMemo(
+    () =>
+      edges.filter(
+        (e) => visibleNodeIdSet.has(e.sourceId) && visibleNodeIdSet.has(e.targetId),
+      ),
+    [edges, visibleNodeIdSet],
+  );
+
+  const isGraphCapped = visibleNodes.length < nodes.length && scopeCycleId === 'auto' && !showAllNodes;
 
   const criticalNodeSet = useMemo(
     () => new Set(highlightCritical ? criticalPath.nodeIds : []),
@@ -769,6 +801,26 @@ export function GraphView({ project }: GraphViewProps) {
             </Tooltip>
           </div>
 
+          {cycles.length > 0 ? (
+            <select
+              value={scopeCycleId}
+              onChange={(e) => {
+                setScopeCycleId(e.target.value);
+                setShowAllNodes(false);
+              }}
+              aria-label="Graph cycle scope"
+              className="fb-input h-8 px-2.5 text-xs"
+            >
+              <option value="auto">{t('graph.scopeAuto')}</option>
+              <option value="all">{t('graph.scopeAll')}</option>
+              {cycles.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
           <Button
             variant="secondary"
             size="sm"
@@ -806,6 +858,27 @@ export function GraphView({ project }: GraphViewProps) {
           </Button>
         </div>
       </div>
+
+      {/* Large-project SVG guard banner */}
+      {isGraphCapped ? (
+        <div
+          className="mx-5 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-[var(--fb-radius-input)] px-3 py-2 text-xs"
+          style={{
+            background: 'var(--fb-warning-container)',
+            color: 'var(--fb-on-warning-container)',
+          }}
+        >
+          <span>
+            {t('graph.cappedNotice', {
+              shown: visibleNodes.length,
+              total: nodes.length,
+            })}
+          </span>
+          <Button variant="secondary" size="sm" onClick={() => setShowAllNodes(true)}>
+            {t('graph.showAllBtn')}
+          </Button>
+        </div>
+      ) : null}
 
       {/* Canvas Container */}
       <div
@@ -887,7 +960,7 @@ export function GraphView({ project }: GraphViewProps) {
                   </marker>
                 </defs>
 
-                {edges.map((edge) => {
+                {visibleEdges.map((edge) => {
                   const src = positions[edge.sourceId];
                   const dst = positions[edge.targetId];
                   if (!src || !dst) return null;
@@ -983,7 +1056,7 @@ export function GraphView({ project }: GraphViewProps) {
               </svg>
 
               {/* Node Cards Layer */}
-              {nodes.map((node) => {
+              {visibleNodes.map((node) => {
                 const pos = positions[node.id] ?? { x: 48, y: 48 };
                 const isCritical = criticalNodeSet.has(node.id);
                 const dimmed = highlightCritical && !isCritical && criticalPath.length > 0;

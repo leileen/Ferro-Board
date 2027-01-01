@@ -110,6 +110,43 @@ html[data-window="companion"] #root {
   transition: none !important;
 }
 
+/* Windows 10 native parity: 1px adaptive hairline border around main window (hidden when maximized) */
+html[data-os="win10"]:not([data-window]):not([data-maximized="true"]) #root::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  border: 1px solid var(--fb-win10-border, rgba(15, 23, 42, 0.18));
+}
+
+html[data-os="win10"][data-window-focused="false"]:not([data-window]):not([data-maximized="true"]) #root::after {
+  border-color: var(--fb-win10-border-unfocused, rgba(15, 23, 42, 0.1));
+}
+
+html[data-os="win10"][data-theme="dark"]:not([data-window]):not([data-maximized="true"]) #root::after {
+  border-color: var(--fb-win10-border, rgba(255, 255, 255, 0.18));
+}
+
+html[data-os="win10"][data-theme="dark"][data-window-focused="false"]:not([data-window]):not([data-maximized="true"]) #root::after {
+  border-color: var(--fb-win10-border-unfocused, rgba(255, 255, 255, 0.09));
+}
+
+html[data-os="win10"][data-maximized="true"] #root::after {
+  display: none;
+}
+
+/* Deeper mesh + backdrop tuning on Win10 Liquid Glass fallback (no Win11 Mica) */
+html[data-os="win10"][data-design-system="liquid-glass"] {
+  --fb-backdrop-mesh-opacity: 0.72;
+  --fb-backdrop-saturate: 1.38;
+}
+
+html[data-os="win10"][data-design-system="liquid-glass"][data-theme="dark"] {
+  --fb-backdrop-mesh-opacity: 0.66;
+  --fb-backdrop-saturate: 1.42;
+}
+
 button,
 input,
 textarea,
@@ -1140,5 +1177,111 @@ select option {
   .fc-pet-zzz,
   .fc-bubble-in {
     animation: none !important;
+  }
+}
+
+/* ── v1.0.0 Settings 2-Column Master-Detail & Container Query ── */
+.fb-settings-shell {
+  container-type: inline-size;
+  container-name: fb-settings;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 18px;
+  height: min(68vh, 620px);
+  min-height: 440px;
+}
+
+.fb-settings-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  border-right: 1px solid var(--fb-divider-color, var(--fb-outline-variant));
+}
+
+.fb-settings-pane {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.fb-settings-pane-inner {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 24px;
+}
+
+.fb-settings-sticky-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 2px 0 10px;
+  background: var(--fb-overlay-bg, var(--fb-surface-container-lowest));
+  border-bottom: 1px solid var(--fb-divider-color, var(--fb-outline-variant));
+}
+
+.fb-setting-group {
+  background: var(--fb-card-bg);
+  border: 1px solid var(--fb-card-border, var(--fb-outline-variant));
+  border-radius: var(--fb-radius-card);
+  overflow: hidden;
+}
+
+.fb-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 16px;
+  transition: background-color 180ms ease, box-shadow 260ms ease;
+}
+
+.fb-setting-row + .fb-setting-row {
+  border-top: 1px solid var(--fb-divider-color, var(--fb-outline-variant));
+}
+
+.fb-setting-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.fb-setting-highlight {
+  box-shadow: inset 0 0 0 2px var(--fb-primary);
+  background: color-mix(in oklab, var(--fb-primary-container) 36%, transparent);
+}
+
+@container fb-settings (max-width: 760px) {
+  .fb-settings-shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 12px;
+    height: min(72vh, 660px);
+  }
+
+  .fb-settings-rail {
+    border-right: none;
+    border-bottom: 1px solid var(--fb-divider-color, var(--fb-outline-variant));
+    padding-right: 0;
+    padding-bottom: 10px;
+    max-height: 150px;
+  }
+
+  .fb-settings-nav-groups {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    padding-bottom: 4px;
+  }
+
+  .fb-settings-nav-group-label {
+    display: none;
   }
 }

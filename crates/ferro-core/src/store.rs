@@ -1612,6 +1612,265 @@ impl ProjectStore {
         *self.actor.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = actor;
     }
 
+    /// Runs `VACUUM INTO` to write a consistent, standalone SQLite snapshot without blocking readers/writers.
+    pub fn vacuum_into(&self, dest_path: &Path) -> Result<(), CoreError> {
+        if let Some(parent) = dest_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)?;
+        }
+        if dest_path.exists() {
+            let _ = std::fs::remove_file(dest_path);
+        }
+        let dest_str = dest_path.to_string_lossy().into_owned();
+        let conn = self.connection();
+        conn.execute("VACUUM INTO ?1", [&dest_str])?;
+        Ok(())
+    }
+
+    /// Runs `PRAGMA integrity_check` on the live store connection.
+    pub fn integrity_check(&self) -> Result<Vec<String>, CoreError> {
+        let conn = self.connection();
+        let mut stmt = conn.prepare("PRAGMA integrity_check")?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Runs `PRAGMA integrity_check` read-only on a standalone SQLite file (e.g. a backup before restore).
+    pub fn check_sqlite_file_integrity(path: &Path) -> Result<Vec<String>, CoreError> {
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let mut stmt = conn.prepare("PRAGMA integrity_check")?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Runs `VACUUM` to reclaim unused pages and compact the database file.
+    pub fn vacuum(&self) -> Result<(), CoreError> {
+        let conn = self.connection();
+        conn.execute_batch("VACUUM;")?;
+        Ok(())
+    }
+
+    /// Flushes and truncates the WAL journal into the main database file.
+    pub fn wal_checkpoint_truncate(&self) -> Result<(i32, i32, i32), CoreError> {
+        let conn = self.connection();
+        let row = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+            Ok((r.get::<_, i32>(0)?, r.get::<_, i32>(1)?, r.get::<_, i32>(2)?))
+        })?;
+        Ok(row)
+    }
+
+    /// Returns every storage_key recorded in the `attachment` table.
+    pub fn list_all_attachment_keys(&self) -> Result<Vec<String>, CoreError> {
+        let conn = self.connection();
+        let mut stmt = conn.prepare("SELECT storage_key FROM attachment")?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Returns true if an attachment row with `storage_key` already exists.
+    pub fn has_attachment_storage_key(&self, storage_key: &str) -> Result<bool, CoreError> {
+        let conn = self.connection();
+        let found: Option<i64> = conn
+            .query_row(
+                "SELECT 1 FROM attachment WHERE storage_key = ?1 LIMIT 1",
+                [storage_key],
+                |row| row.get(0),
+            )
+            .ok();
+        Ok(found.is_some())
+    }
+
+    /// Writes pre-compressed attachment bytes (e.g. WebP clipboard paste) atomically and records DB metadata if absent.
+    pub fn record_attachment_with_key(
+        &self,
+        task_id: &str,
+        storage_key: &str,
+        filename: &str,
+        mime_type: &str,
+        bytes: &[u8],
+    ) -> Result<(Attachment, bool), CoreError> {
+        let dir = attachments::require_dir(self.attachments_dir.as_deref())?;
+        attachments::validate_storage_key(storage_key)?;
+        let clean_name = attachments::validate_filename(filename)?;
+        std::fs::create_dir_all(dir)?;
+
+        let dest = dir.join(storage_key);
+        let existed_on_disk = dest.exists();
+        if !existed_on_disk {
+            let tmp = dir.join(format!(".tmp-{}", uuid::Uuid::new_v4().simple()));
+            std::fs::write(&tmp, bytes)?;
+            std::fs::rename(&tmp, &dest)?;
+        }
+
+        let mut connection = self.connection();
+        let transaction = db::write(&mut connection)?;
+        db::task(&transaction, task_id)?;
+
+        // Return existing row if the same SHA-256 key is already stored in `attachment` (UNIQUE constraint).
+        if let Some(existing) = transaction
+            .query_row(
+                "SELECT id, task_id, filename, storage_key, mime_type, size_bytes, created_at
+                 FROM attachment WHERE storage_key = ?1 LIMIT 1",
+                [storage_key],
+                |row| {
+                    Ok(Attachment {
+                        id: row.get(0)?,
+                        task_id: row.get(1)?,
+                        filename: row.get(2)?,
+                        storage_key: row.get(3)?,
+                        mime_type: row.get(4)?,
+                        size_bytes: row.get(5)?,
+                        created_at: row.get(6)?,
+                    })
+                },
+            )
+            .ok()
+        {
+            transaction.commit()?;
+            return Ok((existing, true));
+        }
+
+        let attachment = Attachment {
+            id: db::new_id(),
+            task_id: task_id.to_string(),
+            filename: clean_name,
+            storage_key: storage_key.to_string(),
+            mime_type: mime_type.to_string(),
+            size_bytes: bytes.len() as i64,
+            created_at: db::now_millis(),
+        };
+        db::write_attachment(&transaction, &attachment)?;
+        record(&transaction, task_id, "attachments", "", &attachment.filename, &self.current_actor())?;
+        transaction.commit()?;
+        Ok((attachment, existed_on_disk))
+    }
+
+    /// Returns all tasks including archived ones (used for orphan cleanup & sample-data checks).
+    pub fn all_tasks_including_archived(&self) -> Result<Vec<TaskItem>, CoreError> {
+        db::all_tasks(&self.connection())
+    }
+
+    /// Reads the `ferro_meta` extension table.
+    pub fn get_ferro_meta(&self, key: &str) -> Result<Option<String>, CoreError> {
+        let conn = self.connection();
+        match conn.query_row("SELECT value FROM ferro_meta WHERE key = ?1", [key], |row| row.get(0)) {
+            Ok(val) => Ok(Some(val)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    /// Writes a key-value entry into the `ferro_meta` extension table.
+    pub fn set_ferro_meta(&self, key: &str, value: &str) -> Result<(), CoreError> {
+        let conn = self.connection();
+        conn.execute(
+            "INSERT INTO ferro_meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            [key, value],
+        )?;
+        Ok(())
+    }
+
+    /// Deletes a key from the `ferro_meta` extension table.
+    pub fn delete_ferro_meta(&self, key: &str) -> Result<(), CoreError> {
+        let conn = self.connection();
+        conn.execute("DELETE FROM ferro_meta WHERE key = ?1", [key])?;
+        Ok(())
+    }
+
+    /// Safely replaces the live SQLite file on disk with `backup_path` (releasing WAL/SHM locks first)
+    /// and reopens the connection. Rolls back to `pre_restore_path` if reopening fails.
+    pub fn replace_database_file(
+        &self,
+        backup_path: &Path,
+        db_path: &Path,
+        pre_restore_path: &Path,
+    ) -> Result<(), CoreError> {
+        let mut conn_guard = self.connection();
+        let actor = self.current_actor();
+
+        // 1. Replace live connection with a temporary in-memory DB so Windows releases OS file locks.
+        let dummy = Connection::open_in_memory()?;
+        let old_conn = std::mem::replace(&mut *conn_guard, dummy);
+        crate::feed::clear_session(&old_conn);
+        drop(old_conn);
+
+        // 2. Delete stale WAL and SHM sidecar files (appended to full filename!).
+        let mut wal_os = db_path.as_os_str().to_os_string();
+        wal_os.push("-wal");
+        let wal_path = PathBuf::from(wal_os);
+
+        let mut shm_os = db_path.as_os_str().to_os_string();
+        shm_os.push("-shm");
+        let shm_path = PathBuf::from(shm_os);
+
+        let _ = std::fs::remove_file(&wal_path);
+        let _ = std::fs::remove_file(&shm_path);
+
+        // 3. Copy backup to sibling temp file, fsync, and replace atomically.
+        let tmp_path = db_path.with_file_name(format!(
+            ".restore-{}.sqlite.tmp",
+            uuid::Uuid::new_v4().simple()
+        ));
+        let copy_res = (|| -> Result<(), CoreError> {
+            std::fs::copy(backup_path, &tmp_path)?;
+            if let Ok(file) = std::fs::OpenOptions::new().append(true).open(&tmp_path) {
+                let _ = file.sync_all();
+            }
+            if let Err(_rename_err) = std::fs::rename(&tmp_path, db_path) {
+                let _ = std::fs::remove_file(db_path);
+                std::fs::rename(&tmp_path, db_path)?;
+            }
+            Ok(())
+        })();
+
+        if let Err(err) = copy_res {
+            let _ = std::fs::remove_file(&tmp_path);
+            // Attempt to reopen original/pre-restore DB
+            if let Ok(mut recovered) = Connection::open(db_path) {
+                recovered.set_transaction_behavior(TransactionBehavior::Immediate);
+                let _ = db::prepare(&recovered);
+                let _ = crate::feed::set_actor(&recovered, &actor);
+                *conn_guard = recovered;
+            }
+            return Err(err);
+        }
+
+        // 4. Reopen DB and verify schema/extensions. Fall back to pre_restore_path if needed.
+        let reopen = |path: &Path| -> Result<Connection, CoreError> {
+            let mut c = Connection::open(path)?;
+            c.set_transaction_behavior(TransactionBehavior::Immediate);
+            db::prepare(&c)?;
+            let _ = crate::feed::set_actor(&c, &actor);
+            Ok(c)
+        };
+
+        match reopen(db_path) {
+            Ok(new_conn) => {
+                *conn_guard = new_conn;
+                if let Ok(mut idx) = self.search_index.lock() {
+                    *idx = SearchIndex::default();
+                }
+                Ok(())
+            }
+            Err(open_err) => {
+                let _ = std::fs::remove_file(&wal_path);
+                let _ = std::fs::remove_file(&shm_path);
+                if pre_restore_path.exists() {
+                    let _ = std::fs::copy(pre_restore_path, db_path);
+                    if let Ok(recovered) = reopen(db_path) {
+                        *conn_guard = recovered;
+                        if let Ok(mut idx) = self.search_index.lock() {
+                            *idx = SearchIndex::default();
+                        }
+                    }
+                }
+                Err(open_err)
+            }
+        }
+    }
+
     pub(crate) fn current_actor(&self) -> String {
         self.actor.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }

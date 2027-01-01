@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Bell,
   Bot,
   Columns2,
   Copy,
@@ -40,12 +41,14 @@ interface TitlebarProps {
   activeProject: Project | null;
   onToggleSidebar: () => void;
   sidebarOpen: boolean;
+  unreadNotifications?: number;
 }
 
 export function Titlebar({
   activeProject,
   onToggleSidebar,
   sidebarOpen,
+  unreadNotifications = 0,
 }: TitlebarProps) {
   const t = useT();
   const { designSystem, resolvedTheme, toggleDesignSystem, cycleColorMode } =
@@ -197,6 +200,23 @@ export function Titlebar({
             {t('titlebar.synced', { count: externalSyncCount })}
           </Badge>
         ) : null}
+
+        <Tooltip content={t('inbox.title')}>
+          <Button
+            variant={unreadNotifications > 0 ? 'tonal' : 'ghost'}
+            size={unreadNotifications > 0 ? 'sm' : 'icon'}
+            className={
+              unreadNotifications > 0
+                ? 'tabular-nums h-7 px-2 text-[11px]'
+                : 'h-7 w-7'
+            }
+            onClick={() => openOverlay({ kind: 'notification-inbox' })}
+            aria-label={t('inbox.title')}
+          >
+            <Bell size={14} />
+            {unreadNotifications > 0 ? <span>{unreadNotifications}</span> : null}
+          </Button>
+        </Tooltip>
 
         <Tooltip content={t('agentFeed.topbarTooltip', { count: activeClaimCount })}>
           <Button

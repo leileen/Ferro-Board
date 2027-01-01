@@ -34,7 +34,7 @@ interface UpdaterStore {
 }
 
 export const useUpdaterStore = create<UpdaterStore>((set, get) => ({
-  currentVersion: '0.1.3',
+  currentVersion: '1.0.0',
   configured: false,
   endpoint:
     'https://github.com/leileen/Ferro-Board/releases/latest/download/latest.json',
@@ -121,6 +121,9 @@ export const useUpdaterStore = create<UpdaterStore>((set, get) => ({
     });
 
     try {
+      // Close aux windows, create pre-update SQLite backup, and flush WAL cleanly.
+      await api.prepareForUpdate();
+
       let downloaded = 0;
       let total = 0;
       await update.downloadAndInstall((event) => {

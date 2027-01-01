@@ -8,6 +8,8 @@ mod automation;
 mod backup;
 mod commands;
 mod companion;
+mod diagnostics;
+mod migration;
 mod notifications;
 mod platform;
 mod quick_capture;
@@ -55,6 +57,15 @@ pub fn run() {
     let sync_store = Arc::clone(&app_state.store);
     let sync_state_path = app_state.sync_state_path();
     let sync_flag_ref = Arc::clone(&app_state.is_syncing);
+    let paused_watcher = Arc::clone(&app_state.background_paused);
+    let paused_backup = Arc::clone(&app_state.background_paused);
+    let paused_notif = Arc::clone(&app_state.background_paused);
+    let paused_sync = Arc::clone(&app_state.background_paused);
+    let importing_notif = Arc::clone(&app_state.is_importing);
+    let importing_sync = Arc::clone(&app_state.is_importing);
+    let focus_active_notif = Arc::clone(&app_state.is_focus_active);
+    let timeblocks_path_notif = app_state.timeblocks_path();
+    let notifications_path_notif = app_state.notifications_state_path();
     let backups_dir = app_state.backups_dir();
     let connectors_setup = Arc::clone(&app_state.connectors);
     let initial_settings = app_state
@@ -71,12 +82,28 @@ pub fn run() {
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
                     if event.state == ShortcutState::Pressed {
-                        let is_ghost = app
+                        let (is_ghost, is_widget) = app
                             .try_state::<AppState>()
-                            .and_then(|s| s.ghost_shortcut.lock().ok().and_then(|g| *g))
-                            .is_some_and(|sc| sc == *shortcut);
+                            .map(|s| {
+                                let g = s
+                                    .ghost_shortcut
+                                    .lock()
+                                    .ok()
+                                    .and_then(|x| *x)
+                                    .is_some_and(|sc| sc == *shortcut);
+                                let w = s
+                                    .widget_shortcut
+                                    .lock()
+                                    .ok()
+                                    .and_then(|x| *x)
+                                    .is_some_and(|sc| sc == *shortcut);
+                                (g, w)
+                            })
+                            .unwrap_or((false, false));
                         if is_ghost {
                             let _ = companion::toggle_ghost_mode(app);
+                        } else if is_widget {
+                            let _ = widget::toggle_widget(app);
                         } else {
                             quick_capture::toggle_quick_capture(app);
                         }
@@ -86,18 +113,33 @@ pub fn run() {
         )
         .manage(app_state)
         .setup(move |app| {
-            let watcher_flag = watcher::spawn_db_watcher(app.handle().clone(), watcher_store);
-            let backup_flag = backup::spawn_backup_scheduler(backup_store, backups_dir);
+            let watcher_flag = watcher::spawn_db_watcher(
+                app.handle().clone(),
+                watcher_store,
+                paused_watcher,
+            );
+            let backup_flag = backup::spawn_backup_scheduler(
+                backup_store,
+                backups_dir,
+                paused_backup,
+            );
             let notif_flag = notifications::spawn_notification_scheduler(
                 app.handle().clone(),
                 notif_store,
                 notif_settings,
+                paused_notif,
+                importing_notif,
+                focus_active_notif,
+                timeblocks_path_notif,
+                notifications_path_notif,
             );
             let sync_flag = sync_engine::spawn_sync_worker(
                 app.handle().clone(),
                 sync_store,
                 sync_state_path,
                 sync_flag_ref,
+                paused_sync,
+                importing_sync,
             );
             connectors_setup.start();
             app.manage(StopFlags {
@@ -124,11 +166,20 @@ pub fn run() {
 
             if let Some(window) = app.get_webview_window("main") {
                 let is_dark = initial_settings.color_mode == "dark";
+                platform::apply_initial_window_background(&window, is_dark, false);
+                platform::configure_win10_frameless_snap(&window);
                 let _ = platform::apply_window_effect(
                     &window,
                     &initial_settings.design_system,
                     is_dark,
                 );
+                let win_clone = window.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    if !win_clone.is_visible().unwrap_or(true) {
+                        let _ = win_clone.show();
+                    }
+                });
             }
 
             let updater_configured = app
@@ -254,7 +305,11 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             // System
             commands::system::health_check,
+            commands::system::get_os_platform_info,
             commands::system::import_sample_data,
+            commands::system::get_sample_data_status,
+            commands::system::clear_sample_data,
+            commands::system::prepare_for_update,
             commands::system::set_window_effect,
             commands::system::load_app_settings,
             commands::system::save_app_settings,
@@ -264,11 +319,20 @@ pub fn run() {
             commands::system::get_autostart_status,
             commands::system::set_autostart_enabled,
             commands::system::get_quick_capture_status,
+            commands::system::get_widget_shortcut_status,
+            commands::system::suspend_global_shortcuts,
+            commands::system::resume_global_shortcuts,
             commands::system::open_quick_capture,
             commands::system::show_main_window,
             commands::system::hide_quick_capture,
             commands::system::send_test_notification,
             commands::system::send_desktop_notification,
+            commands::system::list_notifications,
+            commands::system::mark_notification_read,
+            commands::system::mark_all_notifications_read,
+            commands::system::snooze_notification,
+            commands::system::dismiss_notification,
+            commands::system::set_focus_dnd_active,
             commands::system::get_updater_status,
             // Projects, Lanes, Labels, Modules, Pins
             commands::projects::list_projects,
@@ -370,6 +434,13 @@ pub fn run() {
             // Transfer, Backups & CLI PATH
             commands::transfer::list_backups,
             commands::transfer::run_backup_now,
+            commands::transfer::restore_backup,
+            commands::transfer::get_storage_diagnostics,
+            commands::transfer::run_integrity_check,
+            commands::transfer::run_db_vacuum,
+            commands::transfer::scan_orphan_attachments,
+            commands::transfer::cleanup_orphan_attachments,
+            commands::transfer::export_project_report,
             commands::transfer::open_backups_folder,
             commands::transfer::export_json_to_file,
             commands::transfer::export_project_json_to_file,
@@ -402,6 +473,12 @@ pub fn run() {
             commands::templates::save_task_template,
             commands::templates::delete_task_template,
             commands::templates::create_task_from_template,
+            commands::templates::list_project_templates,
+            commands::templates::save_project_template,
+            commands::templates::delete_project_template,
+            commands::templates::create_project_from_template,
+            commands::images::paste_clipboard_image,
+            commands::images::read_attachment_image_data,
             commands::recurrence::list_recurrence_rules,
             commands::recurrence::get_task_recurrence,
             commands::recurrence::set_task_recurrence,

@@ -14,7 +14,11 @@ pub struct DbChangedPayload {
     pub timestamp: u64,
 }
 
-pub fn spawn_db_watcher(app_handle: AppHandle, store: Arc<ProjectStore>) -> Arc<AtomicBool> {
+pub fn spawn_db_watcher(
+    app_handle: AppHandle,
+    store: Arc<ProjectStore>,
+    background_paused: Arc<AtomicBool>,
+) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = Arc::clone(&stop);
 
@@ -27,6 +31,9 @@ pub fn spawn_db_watcher(app_handle: AppHandle, store: Arc<ProjectStore>) -> Arc<
                 thread::sleep(Duration::from_secs(1));
                 if stop_flag.load(Ordering::Relaxed) {
                     break;
+                }
+                if background_paused.load(Ordering::Relaxed) {
+                    continue;
                 }
 
                 if let Ok(current) = store.data_version() {

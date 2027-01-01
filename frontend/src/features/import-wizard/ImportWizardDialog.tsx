@@ -28,6 +28,20 @@ const FORMAT_OPTIONS: {
   extensions: string[];
 }[] = [
   {
+    id: 'trello-json',
+    titleKey: 'importWizard.format.trello-json',
+    hintKey: 'importWizard.format.trello-json.hint',
+    icon: FileJson,
+    extensions: ['json'],
+  },
+  {
+    id: 'generic-csv',
+    titleKey: 'importWizard.format.generic-csv',
+    hintKey: 'importWizard.format.generic-csv.hint',
+    icon: FileSpreadsheet,
+    extensions: ['csv'],
+  },
+  {
     id: 'jira-csv',
     titleKey: 'importWizard.format.jira-csv',
     hintKey: 'importWizard.format.jira-csv.hint',
@@ -349,7 +363,7 @@ export function ImportWizardDialog() {
         {step === 2 && preview ? (
           <div className="flex flex-col gap-4">
             {/* Stats */}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
               <div
                 className="p-3"
                 style={{
@@ -372,10 +386,24 @@ export function ImportWizardDialog() {
                 }}
               >
                 <div className="text-[11px]" style={{ color: 'var(--fb-on-surface-variant)' }}>
-                  {t('importWizard.statsLabels')}
+                  {t('importWizard.statsLanes')}
                 </div>
                 <div className="tabular-nums text-lg font-bold">
-                  {preview.uniqueLabels.length}
+                  {preview.laneCount}
+                </div>
+              </div>
+              <div
+                className="p-3"
+                style={{
+                  background: 'var(--fb-surface-container)',
+                  borderRadius: 'var(--fb-radius-input)',
+                }}
+              >
+                <div className="text-[11px]" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                  {t('importWizard.statsSubtasks')}
+                </div>
+                <div className="tabular-nums text-lg font-bold">
+                  {preview.subtaskCount}
                 </div>
               </div>
               <div
@@ -407,6 +435,20 @@ export function ImportWizardDialog() {
                 </Badge>
               </div>
             </div>
+
+            {preview.warnings.length > 0 ? (
+              <div
+                className="max-h-20 overflow-y-auto rounded-[var(--fb-radius-input)] px-3 py-2 text-[11px]"
+                style={{
+                  background: 'var(--fb-warning-container)',
+                  color: 'var(--fb-on-warning-container)',
+                }}
+              >
+                {preview.warnings.slice(0, 5).map((w, i) => (
+                  <div key={i}>{w}</div>
+                ))}
+              </div>
+            ) : null}
 
             {/* Destination */}
             <div className="flex flex-col gap-2">

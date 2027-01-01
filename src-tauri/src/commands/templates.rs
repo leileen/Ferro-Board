@@ -60,15 +60,15 @@ pub fn default_templates(locale: &str) -> Vec<TaskTemplate> {
                 built_in: true,
             },
             TaskTemplate {
-                id: "tpl-content-plan".to_string(),
-                name: "Kế hoạch nội dung (Content Plan)".to_string(),
-                description_markdown: "## Chủ đề & Đối tượng\n- Góc nhìn chính:\n- Đối tượng độc giả:\n\n## Dàn ý\n1. Mở bài:\n2. Nội dung chính:\n3. Kêu gọi hành động:\n".to_string(),
-                default_priority: Priority::Low,
-                default_labels: vec!["content".to_string()],
+                id: "tpl-release-checklist".to_string(),
+                name: "Danh sách phát hành (Release Checklist)".to_string(),
+                description_markdown: "## Mục tiêu phiên bản\n- Phiên bản:\n- Điểm nổi bật:\n\n## Kiểm tra trước khi phát hành\n- [ ] Chạy toàn bộ unit tests xanh\n- [ ] Build release thành công\n- [ ] Cập nhật CHANGELOG & README\n".to_string(),
+                default_priority: Priority::High,
+                default_labels: vec!["release".to_string()],
                 default_subtasks: vec![
-                    "Nghiên cứu từ khóa & dàn ý".to_string(),
-                    "Viết bản nháp".to_string(),
-                    "Chỉnh sửa & xuất bản".to_string(),
+                    "Đồng bộ số phiên bản".to_string(),
+                    "Chạy Stress Test & kiểm thử E2E".to_string(),
+                    "Đóng gói bộ cài & chữ ký".to_string(),
                 ],
                 built_in: true,
             },
@@ -102,15 +102,15 @@ pub fn default_templates(locale: &str) -> Vec<TaskTemplate> {
                 built_in: true,
             },
             TaskTemplate {
-                id: "tpl-content-plan".to_string(),
-                name: "Content Plan".to_string(),
-                description_markdown: "## Topic & Audience\n- Angle:\n- Target audience:\n\n## Outline\n1. Hook:\n2. Key takeaways:\n3. Call to action:\n".to_string(),
-                default_priority: Priority::Low,
-                default_labels: vec!["content".to_string()],
+                id: "tpl-release-checklist".to_string(),
+                name: "Release Checklist".to_string(),
+                description_markdown: "## Release Goal\n- Version:\n- Highlights:\n\n## Pre-Release Verification\n- [ ] All unit tests passing\n- [ ] Release build succeeds\n- [ ] Update CHANGELOG & README\n".to_string(),
+                default_priority: Priority::High,
+                default_labels: vec!["release".to_string()],
                 default_subtasks: vec![
-                    "Research & draft outline".to_string(),
-                    "Write first draft".to_string(),
-                    "Review & publish".to_string(),
+                    "Sync version numbers".to_string(),
+                    "Run stress test & E2E audit".to_string(),
+                    "Build installer & signatures".to_string(),
                 ],
                 built_in: true,
             },
@@ -313,6 +313,328 @@ pub fn create_task_from_template(
     )
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectTemplateLane {
+    pub name: String,
+    pub status: ferro_core::TaskStatus,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectTemplateLabel {
+    pub name: String,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectTemplate {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub icon: String,
+    #[serde(default)]
+    pub color: String,
+    #[serde(default)]
+    pub lanes: Vec<ProjectTemplateLane>,
+    #[serde(default)]
+    pub labels: Vec<ProjectTemplateLabel>,
+    #[serde(default)]
+    pub automation_names: Vec<String>,
+    #[serde(default)]
+    pub built_in: bool,
+}
+
+pub fn default_project_templates(locale: &str) -> Vec<ProjectTemplate> {
+    use ferro_core::TaskStatus;
+    if locale == "vi" {
+        vec![
+            ProjectTemplate {
+                id: "ptpl-software-sprint".into(),
+                name: "Software Sprint".into(),
+                description: "Quy trình phát triển phần mềm kèm Review, QA & tự động dừng timer.".into(),
+                icon: "code".into(),
+                color: "#5856D6".into(),
+                lanes: vec![
+                    ProjectTemplateLane { name: "Backlog".into(), status: TaskStatus::Backlog },
+                    ProjectTemplateLane { name: "Cần làm".into(), status: TaskStatus::Todo },
+                    ProjectTemplateLane { name: "Đang làm".into(), status: TaskStatus::Doing },
+                    ProjectTemplateLane { name: "Review / QA".into(), status: TaskStatus::Doing },
+                    ProjectTemplateLane { name: "Hoàn thành".into(), status: TaskStatus::Done },
+                ],
+                labels: vec![
+                    ProjectTemplateLabel { name: "bug".into(), color: "red".into() },
+                    ProjectTemplateLabel { name: "feature".into(), color: "blue".into() },
+                    ProjectTemplateLabel { name: "tech-debt".into(), color: "orange".into() },
+                ],
+                automation_names: vec!["Done -> Stop active timer".into()],
+                built_in: true,
+            },
+            ProjectTemplate {
+                id: "ptpl-product-launch".into(),
+                name: "Ra mắt sản phẩm".into(),
+                description: "Điều phối thiết kế, nội dung, QA và checklist phát hành.".into(),
+                icon: "rocket".into(),
+                color: "#0EA5E9".into(),
+                lanes: vec![
+                    ProjectTemplateLane { name: "Ý tưởng".into(), status: TaskStatus::Backlog },
+                    ProjectTemplateLane { name: "Chuẩn bị".into(), status: TaskStatus::Todo },
+                    ProjectTemplateLane { name: "Đang triển khai".into(), status: TaskStatus::Doing },
+                    ProjectTemplateLane { name: "Đã ra mắt".into(), status: TaskStatus::Done },
+                ],
+                labels: vec![
+                    ProjectTemplateLabel { name: "marketing".into(), color: "purple".into() },
+                    ProjectTemplateLabel { name: "docs".into(), color: "teal".into() },
+                    ProjectTemplateLabel { name: "release".into(), color: "green".into() },
+                ],
+                automation_names: vec!["All subtasks done -> Done".into()],
+                built_in: true,
+            },
+            ProjectTemplate {
+                id: "ptpl-personal-focus".into(),
+                name: "Tập trung cá nhân".into(),
+                description: "Không gian tối giản cho mục tiêu cá nhân & học tập hàng ngày.".into(),
+                icon: "target".into(),
+                color: "#10B981".into(),
+                lanes: vec![
+                    ProjectTemplateLane { name: "Sẽ làm".into(), status: TaskStatus::Backlog },
+                    ProjectTemplateLane { name: "Hôm nay".into(), status: TaskStatus::Todo },
+                    ProjectTemplateLane { name: "Đang tập trung".into(), status: TaskStatus::Doing },
+                    ProjectTemplateLane { name: "Xong".into(), status: TaskStatus::Done },
+                ],
+                labels: vec![
+                    ProjectTemplateLabel { name: "deep-work".into(), color: "indigo".into() },
+                    ProjectTemplateLabel { name: "reading".into(), color: "green".into() },
+                ],
+                automation_names: vec![],
+                built_in: true,
+            },
+        ]
+    } else {
+        vec![
+            ProjectTemplate {
+                id: "ptpl-software-sprint".into(),
+                name: "Software Sprint".into(),
+                description: "Engineering workflow with Review/QA column and auto-stop timer rule.".into(),
+                icon: "code".into(),
+                color: "#5856D6".into(),
+                lanes: vec![
+                    ProjectTemplateLane { name: "Backlog".into(), status: TaskStatus::Backlog },
+                    ProjectTemplateLane { name: "To Do".into(), status: TaskStatus::Todo },
+                    ProjectTemplateLane { name: "In Progress".into(), status: TaskStatus::Doing },
+                    ProjectTemplateLane { name: "Review / QA".into(), status: TaskStatus::Doing },
+                    ProjectTemplateLane { name: "Done".into(), status: TaskStatus::Done },
+                ],
+                labels: vec![
+                    ProjectTemplateLabel { name: "bug".into(), color: "red".into() },
+                    ProjectTemplateLabel { name: "feature".into(), color: "blue".into() },
+                    ProjectTemplateLabel { name: "tech-debt".into(), color: "orange".into() },
+                ],
+                automation_names: vec!["Done -> Stop active timer".into()],
+                built_in: true,
+            },
+            ProjectTemplate {
+                id: "ptpl-product-launch".into(),
+                name: "Product Launch".into(),
+                description: "Coordinate engineering, docs, QA, and launch communications.".into(),
+                icon: "rocket".into(),
+                color: "#0EA5E9".into(),
+                lanes: vec![
+                    ProjectTemplateLane { name: "Ideas".into(), status: TaskStatus::Backlog },
+                    ProjectTemplateLane { name: "Planned".into(), status: TaskStatus::Todo },
+                    ProjectTemplateLane { name: "Executing".into(), status: TaskStatus::Doing },
+                    ProjectTemplateLane { name: "Shipped".into(), status: TaskStatus::Done },
+                ],
+                labels: vec![
+                    ProjectTemplateLabel { name: "marketing".into(), color: "purple".into() },
+                    ProjectTemplateLabel { name: "docs".into(), color: "teal".into() },
+                    ProjectTemplateLabel { name: "release".into(), color: "green".into() },
+                ],
+                automation_names: vec!["All subtasks done -> Done".into()],
+                built_in: true,
+            },
+            ProjectTemplate {
+                id: "ptpl-personal-focus".into(),
+                name: "Personal Focus".into(),
+                description: "Calm, minimal workspace for daily goals and deep learning.".into(),
+                icon: "target".into(),
+                color: "#10B981".into(),
+                lanes: vec![
+                    ProjectTemplateLane { name: "Later".into(), status: TaskStatus::Backlog },
+                    ProjectTemplateLane { name: "Today".into(), status: TaskStatus::Todo },
+                    ProjectTemplateLane { name: "Focusing".into(), status: TaskStatus::Doing },
+                    ProjectTemplateLane { name: "Done".into(), status: TaskStatus::Done },
+                ],
+                labels: vec![
+                    ProjectTemplateLabel { name: "deep-work".into(), color: "indigo".into() },
+                    ProjectTemplateLabel { name: "reading".into(), color: "green".into() },
+                ],
+                automation_names: vec![],
+                built_in: true,
+            },
+        ]
+    }
+}
+
+pub fn load_project_templates(path: &Path, locale: &str) -> Result<Vec<ProjectTemplate>, String> {
+    if !path.exists() {
+        let seeded = default_project_templates(locale);
+        crate::util::write_json_atomic(path, &seeded)?;
+        return Ok(seeded);
+    }
+    crate::util::read_json_or_default::<Vec<ProjectTemplate>>(path)
+}
+
+pub fn create_project_from_template_in_store(
+    store: &ProjectStore,
+    project_templates_path: &Path,
+    automations_path: &Path,
+    locale: &str,
+    name: &str,
+    template_id: &str,
+) -> Result<ferro_core::Project, String> {
+    let list = load_project_templates(project_templates_path, locale)?;
+    let tpl = list
+        .into_iter()
+        .find(|item| item.id == template_id)
+        .ok_or_else(|| format!("Project template '{template_id}' not found."))?;
+
+    let mut project = store.create_project(name.trim().to_string()).map_err(map_err)?;
+    if !tpl.color.trim().is_empty() {
+        project.color = tpl.color.clone();
+        project = store.update_project(project).map_err(map_err)?;
+    }
+
+    // Configure lanes: rename defaults where statuses match, create extra lanes.
+    if !tpl.lanes.is_empty() {
+        let mut existing = store.lanes(project.id.clone()).map_err(map_err)?;
+        for desired in &tpl.lanes {
+            if let Some(pos) = existing.iter().position(|l| l.status == desired.status) {
+                let matched = existing.remove(pos);
+                let _ = store.rename_lane(matched.id, desired.name.clone());
+            } else {
+                let safe_status = if desired.status == ferro_core::TaskStatus::Backlog {
+                    ferro_core::TaskStatus::Todo
+                } else {
+                    desired.status
+                };
+                let _ = store.create_lane(project.id.clone(), desired.name.clone(), safe_status);
+            }
+        }
+    }
+
+    // Create default labels
+    for lbl in &tpl.labels {
+        let _ = store.create_label(project.id.clone(), lbl.name.clone(), lbl.color.clone());
+    }
+
+    // Seed project-scoped automation rules declared by template
+    if !tpl.automation_names.is_empty() {
+        let mut auto_data = crate::automation::load_automations(automations_path).unwrap_or_default();
+        for rule_name in &tpl.automation_names {
+            let lower = rule_name.to_lowercase();
+            let (trigger, action) = if lower.contains("timer") {
+                (
+                    crate::automation::AutomationTrigger::TaskMovedToLane {
+                        lane_id: None,
+                        status: Some(ferro_core::TaskStatus::Done),
+                    },
+                    crate::automation::AutomationAction::StopActiveTimer,
+                )
+            } else {
+                (
+                    crate::automation::AutomationTrigger::AllSubtasksDone,
+                    crate::automation::AutomationAction::MoveToLane {
+                        target_lane_id: None,
+                        target_status: Some(ferro_core::TaskStatus::Done),
+                    },
+                )
+            };
+            auto_data.rules.push(crate::automation::AutomationRule {
+                id: format!("rule-{}", Uuid::new_v4().simple()),
+                name: rule_name.clone(),
+                enabled: true,
+                project_id: Some(project.id.clone()),
+                trigger,
+                action,
+                last_run_at: None,
+                run_count: 0,
+            });
+        }
+        let _ = crate::automation::save_automations(automations_path, &auto_data);
+    }
+
+    Ok(project)
+}
+
+#[tauri::command]
+pub fn list_project_templates(state: State<'_, AppState>) -> Result<Vec<ProjectTemplate>, String> {
+    let locale = state.settings.read().map(|g| g.locale.clone()).unwrap_or_else(|_| "en".to_string());
+    load_project_templates(&state.project_templates_path(), &locale)
+}
+
+#[tauri::command]
+pub fn save_project_template(
+    state: State<'_, AppState>,
+    mut template: ProjectTemplate,
+) -> Result<Vec<ProjectTemplate>, String> {
+    let locale = state.settings.read().map(|g| g.locale.clone()).unwrap_or_else(|_| "en".to_string());
+    let name = template.name.trim().to_string();
+    if name.is_empty() {
+        return Err("Project template name cannot be empty.".to_string());
+    }
+    template.name = name;
+    if template.id.trim().is_empty() {
+        template.id = format!("ptpl-{}", Uuid::new_v4().simple());
+        template.built_in = false;
+    }
+    let path = state.project_templates_path();
+    let mut list = load_project_templates(&path, &locale)?;
+    if let Some(pos) = list.iter().position(|x| x.id == template.id) {
+        list[pos] = template;
+    } else {
+        list.push(template);
+    }
+    crate::util::write_json_atomic(&path, &list)?;
+    Ok(list)
+}
+
+#[tauri::command]
+pub fn delete_project_template(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Vec<ProjectTemplate>, String> {
+    let locale = state.settings.read().map(|g| g.locale.clone()).unwrap_or_else(|_| "en".to_string());
+    let path = state.project_templates_path();
+    let mut list = load_project_templates(&path, &locale)?;
+    list.retain(|x| x.id != id);
+    crate::util::write_json_atomic(&path, &list)?;
+    Ok(list)
+}
+
+#[tauri::command]
+pub fn create_project_from_template(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    template_id: String,
+) -> Result<ferro_core::Project, String> {
+    let locale = state.settings.read().map(|g| g.locale.clone()).unwrap_or_else(|_| "en".to_string());
+    let project = create_project_from_template_in_store(
+        &state.store,
+        &state.project_templates_path(),
+        &state.automations_path(),
+        &locale,
+        &name,
+        &template_id,
+    )?;
+    crate::util::emit_state_changed(&app, &state.store, "main", "project_created_from_template");
+    Ok(project)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -370,6 +692,34 @@ mod tests {
         assert_eq!(created.label_ids, vec![bug_label.id]);
         let subs = store.subtasks(created.id).unwrap();
         assert_eq!(subs.len(), 3);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn project_template_creates_lanes_labels_and_automations() {
+        let dir = temp_dir("proj-tpl");
+        let ptpl_path = dir.join("project-templates.json");
+        let auto_path = dir.join("automations.json");
+        let store = ProjectStore::open(":memory:".into()).unwrap();
+
+        let proj = create_project_from_template_in_store(
+            &store,
+            &ptpl_path,
+            &auto_path,
+            "en",
+            "Ferro Mobile",
+            "ptpl-software-sprint",
+        )
+        .unwrap();
+        assert_eq!(proj.name, "Ferro Mobile");
+        let lanes = store.lanes(proj.id.clone()).unwrap();
+        assert!(lanes.iter().any(|l| l.name == "Review / QA"));
+        let labels = store.labels(proj.id.clone()).unwrap();
+        assert_eq!(labels.len(), 3);
+        let autos = crate::automation::load_automations(&auto_path).unwrap();
+        assert_eq!(autos.rules.len(), 1);
+        assert_eq!(autos.rules[0].project_id.as_deref(), Some(proj.id.as_str()));
 
         let _ = fs::remove_dir_all(&dir);
     }

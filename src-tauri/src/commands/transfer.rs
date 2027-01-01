@@ -7,12 +7,15 @@ use ferro_core::{
 };
 use serde::Serialize;
 use serde_json::Value;
-use tauri::State;
+use tauri::{AppHandle, State};
 
-use crate::backup::{self, BackupEntry};
+use crate::backup::{self, BackupEntry, RestoreResult};
 use crate::commands::map_err;
+use crate::diagnostics::{self, IntegrityCheckReport, OrphanCleanupReport, StorageDiagnostics, VacuumReport};
+use crate::migration;
 use crate::platform::{self, CliPathStatus};
 use crate::state::AppState;
+use crate::util::emit_state_changed;
 
 #[tauri::command]
 pub fn list_backups(state: State<'_, AppState>) -> Result<Vec<BackupEntry>, String> {
@@ -29,6 +32,72 @@ pub fn run_backup_now(
         &state.backups_dir(),
         include_attachments.unwrap_or(true),
     )
+}
+
+#[tauri::command]
+pub fn restore_backup(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    filename: String,
+) -> Result<RestoreResult, String> {
+    backup::restore_backup_7_steps(&app, &state, &filename)
+}
+
+#[tauri::command]
+pub fn get_storage_diagnostics(state: State<'_, AppState>) -> StorageDiagnostics {
+    diagnostics::get_storage_diagnostics(&state.db_path, &state.backups_dir())
+}
+
+#[tauri::command]
+pub fn run_integrity_check(state: State<'_, AppState>) -> Result<IntegrityCheckReport, String> {
+    diagnostics::run_integrity_check(&state.store)
+}
+
+#[tauri::command]
+pub fn run_db_vacuum(state: State<'_, AppState>) -> Result<VacuumReport, String> {
+    diagnostics::run_db_vacuum(&state.store, &state.db_path)
+}
+
+#[tauri::command]
+pub fn scan_orphan_attachments(state: State<'_, AppState>) -> Result<OrphanCleanupReport, String> {
+    let pending = state
+        .pending_hard_deletes
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    diagnostics::scan_orphan_attachments(
+        &state.store,
+        &state.db_path,
+        &state.templates_path(),
+        &pending,
+        false,
+    )
+}
+
+#[tauri::command]
+pub fn cleanup_orphan_attachments(state: State<'_, AppState>) -> Result<OrphanCleanupReport, String> {
+    let pending = state
+        .pending_hard_deletes
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    diagnostics::scan_orphan_attachments(
+        &state.store,
+        &state.db_path,
+        &state.templates_path(),
+        &pending,
+        true,
+    )
+}
+
+#[tauri::command]
+pub fn export_project_report(
+    state: State<'_, AppState>,
+    project_id: String,
+    format: String,
+    destination: String,
+) -> Result<String, String> {
+    migration::export_project_report_to_file(&state.store, &project_id, &format, &destination)
 }
 
 #[tauri::command]
@@ -111,6 +180,7 @@ pub fn preview_external_import(
 
 #[tauri::command]
 pub fn execute_external_import(
+    app: AppHandle,
     state: State<'_, AppState>,
     target_project_id: Option<String>,
     new_project_name: Option<String>,
@@ -118,7 +188,22 @@ pub fn execute_external_import(
     raw_content: Option<String>,
     format: Option<ExternalImportFormat>,
 ) -> Result<ExternalImportResult, String> {
+    use std::sync::atomic::Ordering;
+
     let content = resolve_import_content(source_path, raw_content)?;
+    // Take automatic WAL-safe pre-import backup before mutating database.
+    let _ = backup::run_sqlite_backup(&state.store, &state.backups_dir(), "pre-import");
+
+    // Suppress automations, sync, and notification spam for the duration of import.
+    state.is_importing.store(true, Ordering::SeqCst);
+    struct ImportGuard<'a>(&'a std::sync::atomic::AtomicBool);
+    impl<'a> Drop for ImportGuard<'a> {
+        fn drop(&mut self) {
+            self.0.store(false, Ordering::SeqCst);
+        }
+    }
+    let _guard = ImportGuard(&state.is_importing);
+
     let resolved_project_id = match (
         target_project_id.filter(|s| !s.trim().is_empty()),
         new_project_name.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
@@ -136,13 +221,16 @@ pub fn execute_external_import(
         }
     };
 
-    ferro_core::execute_external_import(
+    let res = ferro_core::execute_external_import(
         &state.store,
         &resolved_project_id,
         &content,
         format.unwrap_or_default(),
     )
-    .map_err(map_err)
+    .map_err(map_err)?;
+
+    emit_state_changed(&app, &state.store, "main", "external_import_completed");
+    Ok(res)
 }
 
 #[tauri::command]

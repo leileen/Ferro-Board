@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -291,6 +291,68 @@ export function KanbanBoard({
   const [quickAddLaneId, setQuickAddLaneId] = useState<string | null>(null);
   const [quickAddTitle, setQuickAddTitle] = useState('');
   const [quickAddParsed, setQuickAddParsed] = useState<SmartTaskParseResult | null>(null);
+  const [laneLimits, setLaneLimits] = useState<Record<string, number>>({});
+  const boardContainerRef = useRef<HTMLDivElement>(null);
+  const [marquee, setMarquee] = useState<{
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+  } | null>(null);
+  const setSelectedIds = useBoardSelectionStore((s) => s.setSelectedIds);
+  const clearSelection = useBoardSelectionStore((s) => s.clearSelection);
+
+  const handleMarqueeStart = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement | null;
+    // ONLY start marquee when clicking directly on empty board background (never conflicts with DnD cards/buttons/headers)
+    if (
+      !target ||
+      target.closest(
+        '[data-task-id], button, input, textarea, select, a, [role="button"], .fb-task-card, .fb-lane-header',
+      )
+    ) {
+      return;
+    }
+    const container = boardContainerRef.current;
+    if (!container) return;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    let moved = false;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = Math.abs(ev.clientX - startX);
+      const dy = Math.abs(ev.clientY - startY);
+      if (!moved && dx < 6 && dy < 6) return;
+      moved = true;
+      setMarquee({ x0: startX, y0: startY, x1: ev.clientX, y1: ev.clientY });
+      const left = Math.min(startX, ev.clientX);
+      const right = Math.max(startX, ev.clientX);
+      const top = Math.min(startY, ev.clientY);
+      const bottom = Math.max(startY, ev.clientY);
+      const hits: string[] = [];
+      container.querySelectorAll<HTMLElement>('[data-task-id]').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.right >= left && r.left <= right && r.bottom >= top && r.top <= bottom) {
+          const id = el.dataset.taskId;
+          if (id) hits.push(id);
+        }
+      });
+      setSelectedIds(hits);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setMarquee(null);
+      if (!moved) {
+        clearSelection();
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
 
   const visibleLanes = useMemo(
     () =>
@@ -434,7 +496,26 @@ export function KanbanBoard({
     .map((l) => makeLaneDragId(paneId, l.id));
 
   return (
-      <div className="flex flex-1 flex-col gap-4 overflow-auto px-5 pb-5 pt-1">
+      <div
+        ref={boardContainerRef}
+        onPointerDown={handleMarqueeStart}
+        className="relative flex flex-1 flex-col gap-4 overflow-auto px-5 pb-5 pt-1"
+      >
+        {marquee ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed z-50 rounded-md"
+            style={{
+              left: 0,
+              top: 0,
+              transform: `translate3d(${Math.min(marquee.x0, marquee.x1)}px, ${Math.min(marquee.y0, marquee.y1)}px, 0)`,
+              width: Math.abs(marquee.x1 - marquee.x0),
+              height: Math.abs(marquee.y1 - marquee.y0),
+              background: 'color-mix(in oklab, var(--fb-primary) 16%, transparent)',
+              border: '1.5px solid var(--fb-primary)',
+            }}
+          />
+        ) : null}
         <SortableContext
           items={boardLaneIds}
           strategy={horizontalListSortingStrategy}
@@ -443,6 +524,10 @@ export function KanbanBoard({
             <div className="flex flex-1 gap-3.5 pb-2">
               {visibleLanes.map((lane, laneIdx) => {
                 const laneTasks = tasksByLane.get(lane.id) ?? [];
+                const limit = laneLimits[lane.id] ?? 60;
+                const renderedTasks =
+                  laneTasks.length > limit ? laneTasks.slice(0, limit) : laneTasks;
+                const remainingCount = laneTasks.length - renderedTasks.length;
                 const cId = makeBoardCellId(paneId, lane.id, 'all');
                 const isAdding = quickAddLaneId === lane.id;
                 return (
@@ -466,7 +551,7 @@ export function KanbanBoard({
                     />
 
                     <SortableContext
-                      items={laneTasks.map((item) => makeBoardTaskId(paneId, item.id, 'all'))}
+                      items={renderedTasks.map((item) => makeBoardTaskId(paneId, item.id, 'all'))}
                       strategy={verticalListSortingStrategy}
                     >
                       <DroppableCell
@@ -474,7 +559,7 @@ export function KanbanBoard({
                         isEmpty={laneTasks.length === 0 && !isAdding}
                         emptyLabel={t('board.emptyLane')}
                       >
-                        {laneTasks.map((task, taskIdx) => (
+                        {renderedTasks.map((task, taskIdx) => (
                           <TaskCard
                             key={task.id}
                             dragId={makeBoardTaskId(paneId, task.id, 'all')}
@@ -513,6 +598,22 @@ export function KanbanBoard({
                             onToggleTimer={() => handleToggleTimer(task.id)}
                           />
                         ))}
+
+                        {remainingCount > 0 ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="w-full justify-center text-[11px]"
+                            onClick={() =>
+                              setLaneLimits((prev) => ({
+                                ...prev,
+                                [lane.id]: (prev[lane.id] ?? 60) + 60,
+                              }))
+                            }
+                          >
+                            {t('board.loadMore', { count: remainingCount })}
+                          </Button>
+                        ) : null}
 
                         {isAdding ? (
                           <form

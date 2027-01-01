@@ -47,7 +47,19 @@ export function useBoardKeyboardNav({
     if (!enabled) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) {
+      if (event.isComposing || event.altKey) {
+        return;
+      }
+      // Guard Ctrl+A strictly: NEVER hijack select-all inside inputs, textareas, search, or CodeMirror!
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+        if (usePresentationStore.getState().activeOverlay !== null) return;
+        if (isEditableTarget(event.target)) return;
+        if (tasks.length === 0) return;
+        event.preventDefault();
+        useBoardSelectionStore.getState().setSelectedIds(tasks.map((item) => item.id));
+        return;
+      }
+      if (event.ctrlKey || event.metaKey) {
         return;
       }
       if (usePresentationStore.getState().activeOverlay !== null) return;

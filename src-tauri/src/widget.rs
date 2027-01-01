@@ -48,6 +48,7 @@ pub fn ensure_widget_window(app: &AppHandle, visible: bool) -> tauri::Result<Web
         .min_inner_size(WIDGET_MIN_WIDTH as f64, WIDGET_MIN_HEIGHT as f64)
         .decorations(false)
         .transparent(true)
+        .shadow(false)
         .always_on_top(always_on_top)
         .skip_taskbar(true)
         .resizable(true)
@@ -62,6 +63,7 @@ pub fn ensure_widget_window(app: &AppHandle, visible: bool) -> tauri::Result<Web
     }
 
     let window = builder.build()?;
+    crate::platform::apply_initial_window_background(&window, false, true);
 
     if let (Some(x), Some(y)) = (saved_x, saved_y)
         && x > -10_000

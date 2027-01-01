@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
@@ -315,12 +315,19 @@ const editorTheme = EditorView.theme({
   },
 });
 
+interface WikilinkOption {
+  code: string;
+  title: string;
+}
+
 interface MarkdownEditorProps {
   value: string;
   livePreview: boolean;
   placeholder?: string;
   onChange: (value: string) => void;
   onFocusChange?: (focused: boolean) => void;
+  onPasteImage?: (file: File) => Promise<string | null>;
+  wikilinkOptions?: WikilinkOption[];
 }
 
 export function MarkdownEditor({
@@ -329,15 +336,35 @@ export function MarkdownEditor({
   placeholder,
   onChange,
   onFocusChange,
+  onPasteImage,
+  wikilinkOptions = [],
 }: MarkdownEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const onFocusRef = useRef(onFocusChange);
+  const onPasteImageRef = useRef(onPasteImage);
+  const wikilinkOptionsRef = useRef(wikilinkOptions);
   const isComposingRef = useRef(false);
+
+  const [wikiMenu, setWikiMenu] = useState<{ query: string; from: number; to: number } | null>(null);
 
   onChangeRef.current = onChange;
   onFocusRef.current = onFocusChange;
+  onPasteImageRef.current = onPasteImage;
+  wikilinkOptionsRef.current = wikilinkOptions;
+
+  const insertWikilink = (code: string) => {
+    const view = viewRef.current;
+    if (!view || !wikiMenu) return;
+    const insertText = `[[${code}]]`;
+    view.dispatch({
+      changes: { from: wikiMenu.from, to: wikiMenu.to, insert: insertText },
+      selection: { anchor: wikiMenu.from + insertText.length },
+    });
+    setWikiMenu(null);
+    view.focus();
+  };
 
   useEffect(() => {
     const parent = containerRef.current;
@@ -360,13 +387,61 @@ export function MarkdownEditor({
           onChangeRef.current(view.state.doc.toString());
           return false;
         },
+        paste: (event, view) => {
+          const handler = onPasteImageRef.current;
+          if (!handler) return false;
+          const items = event.clipboardData?.items;
+          if (!items) return false;
+          for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            if (item.type.startsWith('image/')) {
+              const file = item.getAsFile();
+              if (!file) continue;
+              event.preventDefault();
+              void handler(file).then((snippet) => {
+                if (!snippet) return;
+                const pos = view.state.selection.main.head;
+                const insert = `\n${snippet}\n`;
+                view.dispatch({
+                  changes: { from: pos, to: pos, insert },
+                  selection: { anchor: pos + insert.length },
+                });
+              });
+              return true;
+            }
+          }
+          return false;
+        },
       }),
       EditorView.updateListener.of((update) => {
         if (update.focusChanged) {
           onFocusRef.current?.(update.view.hasFocus);
+          if (!update.view.hasFocus) {
+            setTimeout(() => setWikiMenu(null), 160);
+          }
         }
         if (update.docChanged && !isComposingRef.current && !update.view.composing) {
           onChangeRef.current(update.state.doc.toString());
+        }
+        if (
+          (update.docChanged || update.selectionSet) &&
+          !isComposingRef.current &&
+          !update.view.composing &&
+          wikilinkOptionsRef.current.length > 0
+        ) {
+          const head = update.state.selection.main.head;
+          const line = update.state.doc.lineAt(head);
+          const before = line.text.slice(0, head - line.from);
+          const m = /\[\[([A-Za-z0-9_ -]*)$/.exec(before);
+          if (m) {
+            setWikiMenu({
+              query: m[1],
+              from: head - m[0].length,
+              to: head,
+            });
+          } else {
+            setWikiMenu(null);
+          }
         }
       }),
     ];
@@ -402,11 +477,61 @@ export function MarkdownEditor({
     }
   }, [value]);
 
+  const filteredWiki = wikiMenu
+    ? wikilinkOptions
+        .filter((opt) => {
+          const q = wikiMenu.query.trim().toLowerCase();
+          if (!q) return true;
+          return (
+            opt.code.toLowerCase().includes(q) ||
+            opt.title.toLowerCase().includes(q)
+          );
+        })
+        .slice(0, 6)
+    : [];
+
   return (
-    <div
-      ref={containerRef}
-      data-placeholder={placeholder}
-      aria-label="Markdown editor"
-    />
+    <div className="relative">
+      <div
+        ref={containerRef}
+        data-placeholder={placeholder}
+        aria-label="Markdown editor"
+      />
+      {wikiMenu && filteredWiki.length > 0 ? (
+        <ul
+          role="listbox"
+          className="m-0 mt-1 flex max-h-44 list-none flex-col gap-0.5 overflow-y-auto rounded-[var(--fb-radius-input)] p-1 text-xs"
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            zIndex: 40,
+            background: 'var(--fb-overlay-bg, var(--fb-surface-container-lowest))',
+            border: '1px solid var(--fb-outline-variant)',
+            boxShadow: 'var(--fb-shadow-elevated)',
+          }}
+        >
+          {filteredWiki.map((opt) => (
+            <li key={opt.code}>
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  insertWikilink(opt.code);
+                }}
+                className="fb-btn flex w-full cursor-pointer items-center gap-2 rounded-[var(--fb-radius-badge)] border-0 bg-transparent px-2.5 py-1.5 text-left hover:bg-[var(--fb-state-hover)]"
+              >
+                <span className="font-mono text-[10px] font-semibold" style={{ color: 'var(--fb-primary)' }}>
+                  {opt.code}
+                </span>
+                <span className="truncate" style={{ color: 'var(--fb-on-surface)' }}>
+                  {opt.title}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }

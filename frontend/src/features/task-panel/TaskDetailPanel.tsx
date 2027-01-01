@@ -64,6 +64,8 @@ import { useToastStore } from '@/stores/useToastStore';
 import { useUndoStore } from '@/stores/useUndoStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
+import { TaskNotesEnhancements } from './TaskNotesEnhancements';
+
 const MarkdownEditor = lazy(() =>
   import('./MarkdownEditor').then((m) => ({ default: m.MarkdownEditor })),
 );
@@ -598,19 +600,19 @@ export function TaskDetailPanel() {
           ) : null}
 
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList className="w-full overflow-x-auto">
-              <TabsTrigger value="details" className="px-2">{t('task.details')}</TabsTrigger>
-              <TabsTrigger value="subtasks" className="px-2">
+            <TabsList className="w-full flex-wrap">
+              <TabsTrigger value="details" className="px-2 text-[11px]">{t('task.details')}</TabsTrigger>
+              <TabsTrigger value="subtasks" className="px-2 text-[11px]">
                 {t('task.subtasks')} ({subtasks.length})
               </TabsTrigger>
-              <TabsTrigger value="attachments" className="px-2">
+              <TabsTrigger value="attachments" className="px-2 text-[11px]">
                 {t('task.attachments')} ({attachments.length})
               </TabsTrigger>
-              <TabsTrigger value="links" className="px-2">
+              <TabsTrigger value="links" className="px-2 text-[11px]">
                 {t('task.links')} ({links.length})
               </TabsTrigger>
-              <TabsTrigger value="time" className="px-2">{t('task.time')}</TabsTrigger>
-              <TabsTrigger value="history" className="px-2">{t('task.history')}</TabsTrigger>
+              <TabsTrigger value="time" className="px-2 text-[11px]">{t('task.time')}</TabsTrigger>
+              <TabsTrigger value="history" className="px-2 text-[11px]">{t('task.history')}</TabsTrigger>
             </TabsList>
 
             {/* Details */}
@@ -884,8 +886,42 @@ export function TaskDetailPanel() {
                           ? beginMutation('text-edit')
                           : endMutation('text-edit')
                       }
+                      wikilinkOptions={tasks
+                        .filter((item) => item.id !== task.id && !item.archived_at)
+                        .map((item) => ({
+                          code: `${project?.key ?? 'TASK'}-${item.number}`,
+                          title: item.title,
+                        }))}
+                      onPasteImage={async (file) => {
+                        beginMutation('paste-image');
+                        try {
+                          const buf = await file.arrayBuffer();
+                          const bytes = Array.from(new Uint8Array(buf));
+                          const res = await api.pasteClipboardImage(
+                            task.id,
+                            bytes,
+                            file.name || 'paste.png',
+                          );
+                          setAttachments(await api.listAttachments(task.id));
+                          setHistory(await api.listTaskHistory(task.id));
+                          return res.markdownSnippet;
+                        } catch (err) {
+                          setLocalError(
+                            err instanceof Error ? err.message : String(err),
+                          );
+                          return null;
+                        } finally {
+                          endMutation('paste-image');
+                        }
+                      }}
                     />
                   </Suspense>
+                  <TaskNotesEnhancements
+                    task={task}
+                    notes={notes}
+                    allTasks={useWorkspaceStore.getState().allTasks.length > 0 ? useWorkspaceStore.getState().allTasks : tasks}
+                    projects={projects}
+                  />
                 </div>
 
                 {/* Git Commit Link */}

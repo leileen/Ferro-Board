@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v0.1.9-5856D6?logo=github&logoColor=white" alt="Latest Release v0.1.9" /></a>
+  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.0-5856D6?logo=github&logoColor=white" alt="Latest Release v1.0.0" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.91%2B-000000?logo=rust&logoColor=white" alt="Rust 1.91+" /></a>
   <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white" alt="Tauri v2" /></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=0A0A0A" alt="React 19" /></a>
@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="#download-latest--tải-bản-mới-nhất-v019"><strong>⬇ Download v0.1.9</strong></a> ·
+  <a href="#download-latest--tải-bản-mới-nhất"><strong>⬇ Download / Releases</strong></a> ·
   <a href="#visual-showcase--hình-ảnh-giao-diện"><strong>Screenshots</strong></a> ·
   <a href="#english"><strong>English</strong></a> ·
   <a href="#tiếng-việt"><strong>Tiếng Việt</strong></a> ·
@@ -30,19 +30,20 @@
 
 ---
 
-## Download Latest / Tải bản mới nhất (`v0.1.9`)
+## Download Latest / Tải bản mới nhất (`v1.0.0`)
 
-> **Latest Release:** [`v0.1.9`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.9) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Runtime
+> **Latest Release:** [`v1.0.0`](https://github.com/leileen/Ferro-Board/releases/tag/v1.0.0) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Evergreen bootstrapper · **Ed25519 Signed Auto-Updater**
 
 | File | Size | Description / Mô tả | Direct Link |
 | :--- | ---: | :--- | :---: |
-| **`Ferro-Board_0.1.9_x64-setup.exe`** | 5.03 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.9/Ferro-Board_0.1.9_x64-setup.exe) |
-| **`Ferro-Board_0.1.9_x64_en-US.msi`** | 6.72 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.9/Ferro-Board_0.1.9_x64_en-US.msi) |
-| **`ferroboard_0.1.9_x64.exe`** | 3.80 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.9/ferroboard_0.1.9_x64.exe) |
-| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v0.1.9/SHA256SUMS.txt) |
+| **`Ferro-Board_1.0.0_x64-setup.exe`** | 5.40 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.0.0/Ferro-Board_1.0.0_x64-setup.exe) |
+| **`Ferro-Board_1.0.0_x64_en-US.msi`** | 7.21 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.0.0/Ferro-Board_1.0.0_x64_en-US.msi) |
+| **`ferroboard_1.0.0_x64.exe`** | 3.83 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.0.0/ferroboard_1.0.0_x64.exe) |
+| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.0.0/SHA256SUMS.txt) |
 
 **Release History / Lịch sử phiên bản:**
-[`v0.1.9` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.9) ·
+[`v1.0.0` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v1.0.0) ·
+[`v0.1.9`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.9) ·
 [`v0.1.8`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.8) ·
 [`v0.1.7`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.7) ·
 [`v0.1.6`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.6) ·
@@ -98,6 +99,13 @@ Chuyển đổi tức thì giữa **Material 3 Expressive** và **Liquid Glass**
   - **Pomodoro / Focus Mode (`F`):** Distraction-free timer overlay (`25/5`, `50/10`, Custom), subtasks checklist, offline Web Audio chime, and automatic time logging.
   - **Multi-Select Bulk Action Bar** (`Ctrl/Cmd+Click`, `Shift+Click`) and **Keyboard-First Navigation** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
   - **Global Quick Capture (`Ctrl+Shift+Space`)**, **System Tray** background mode, and **Desktop Notifications** (due dates & long-running timers).
+
+- **What's New in `v1.0.0` (Flagship Release)**
+  - **Windows 10 Native Parity:** Accurate OS detection via `RtlGetVersion` (Registry `CurrentBuildNumber` fallback), adaptive 1px hairline border on `main` (auto-hidden when maximized), preserved Aero Snap (`WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX`), `shadow: false` on transparent auxiliary windows (`widget`, `quick-capture`, `companion`), anti-white-flash initial background, and non-unwrapping graceful fallback for Windows 11-only DWM APIs.
+  - **2-Column Master–Detail Settings & Safe Hotkey Recording:** Diacritic-insensitive bilingual Search Index across 4 groups / 12 categories, sticky headers, grouped setting cards, explicit Auto-Save vs Validate & Apply flows, CSS Container Query responsiveness (`@container fb-settings (max-width: 760px)`), and safe Global Hotkey recording (temporarily unregisters OS hotkeys, blocks dangerous combos like `Alt+F4`/`Ctrl+C`/`Win+L`).
+  - **Data Reliability 1.0:** Daily SQLite `VACUUM INTO` auto-backups (max 14 kept) with metadata, 7-step atomic WAL-safe restore (integrity check, pause sync/watcher/automation, `pre-restore` backup, clean lock release & `-wal`/`-shm` removal, atomic swap, reopen + Undo clear + `ferro:state-changed`), Storage Diagnostics + 4-source Orphan Cleanup, Trello JSON & Universal CSV import (UTF-8 BOM, `,`/`;`, `DD/MM/YYYY`, Dry-Run Preview, single SQLite transaction with `is_importing = true`), and Markdown / HTML-PDF project report export.
+  - **Daily Power Features:** Marquee Multi-Select + `Ctrl+A` guard + Bulk Action Pill with Reschedule Due Date & 1-step Undo, Task & Project Templates (callable from `+ New Task`, `+ New Project`, and `Ctrl+K`), `Ctrl+V` WebP clipboard image paste on Rust `spawn_blocking` (20 MB cap, ≤ 2560px, SHA-256 dedup, `ferro-att://` Lightbox), `[[CODE]]` Wikilinks & Backlinks (non-recursive hover preview + broken-link chip), and Windows Native Toast + Time-Block 5-min lead reminders + persisted Snooze + Focus DND + deduplicated In-App Notification Inbox.
+  - **Release Hardening & 2,000+ Task Performance:** 30-second 3-step Onboarding + safe `clear_sample_data` preserving edited tasks/projects, Ed25519 Auto-Updater hardening (`prepare_for_update` with `wal_checkpoint(TRUNCATE)` & `pre-update` backup), What's New Modal, searchable Shortcuts modal (`?`), virtualized `ListView`, capped `KanbanBoard` columns (60 + Load more), scoped `GraphView` (cap 80), and composite SQLite indexes verified with a 2,050-task / 520-day cold-open stress test (`< 500ms`).
 
 - **What's New in `v0.1.9`**
   - **Ferro Companion (Desktop Pet) — 3 Procedural SVG Skins:** `Ferro Orb` (refractive droplet in **Liquid Glass** / morphing circle → squircle → 8-petal flower in **M3 Expressive**), `Ferro Bot` (rounded chassis + glowing LED visor + MCP antenna), and `Ferro Cat` (minimalist vector cat with wagging tail & ear twitch). Automatically adapts to Accent Color and all 4 theme combinations (`Liquid Glass` / `M3 Expressive` × `Light` / `Dark`).
@@ -236,6 +244,13 @@ Ferro Board builds its Rust domain core (`crates/ferro-core`) upon **[OpenBoard]
   - **Chế độ Tập trung / Pomodoro (`F`):** Hẹn giờ toàn màn hình (`25/5`, `50/10`, tùy chỉnh), checklist subtask, chuông Web Audio ngoại tuyến 100%, và tự động ghi thời gian.
   - **Chọn nhiều & Thanh thao tác hàng loạt** (`Ctrl/Cmd+Click`, `Shift+Click`) cùng **Điều hướng bàn phím** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
   - **Thêm nhanh toàn cục (`Ctrl+Shift+Space`)**, **Khay hệ thống (System Tray)**, và **Thông báo Desktop** (nhắc hạn & nhắc timer chạy lâu).
+
+- **Điểm mới trên `v1.0.0` (Flagship Release)**
+  - **Tương thích gốc Windows 10 (Native Parity):** Nhận diện OS chính xác qua `RtlGetVersion` (fallback Registry `CurrentBuildNumber`), viền mảnh hairline 1px thích ứng Sáng/Tối trên `main` (tự ẩn khi Maximize), giữ chuẩn Aero Snap (`WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX`), `shadow: false` riêng cho cửa sổ phụ trong suốt (`widget`, `quick-capture`, `companion`), chống nháy trắng khi mở app, và fallback mượt cho API Win 11-only.
+  - **Settings 2 Cột (Master–Detail) & Ghi Phím tắt An toàn:** Thanh tìm kiếm không dấu Việt/Anh xuyên 4 nhóm / 12 danh mục, sticky header, grouped setting cards, tách bạch Auto-Save vs Validate & Apply, responsive bằng CSS Container Query (`@container fb-settings (max-width: 760px)`), và ghi phím tắt toàn cục an toàn (tạm gỡ hotkey hệ thống, chặn tổ hợp nguy hiểm).
+  - **Độ tin cậy Dữ liệu 1.0:** Auto-Backup hằng ngày bằng SQLite `VACUUM INTO` (giữ 14 bản), khôi phục 7 bước nguyên tử chống WAL corruption, Trung tâm Sức khỏe Dữ liệu + Dọn file mồ côi 4 nguồn, nhập Trello JSON / CSV đa năng (UTF-8 BOM, `,`/`;`, `DD/MM/YYYY`, Dry-Run Preview, 1 transaction với `is_importing = true`), và xuất báo cáo dự án Markdown / HTML-PDF.
+  - **Tính năng Thực chiến Hàng ngày:** Kéo khung chọn nhiều (Marquee) + khóa `Ctrl+A` trong ô nhập + Bulk Action Pill có Dời hạn & 1 bước Undo, Mẫu công việc & Mẫu dự án (gọi nhanh từ `+ New Task`, `+ New Project`, `Ctrl+K`), dán ảnh `Ctrl+V` nén WebP trên Rust `spawn_blocking` (SHA-256 dedup, `ferro-att://` Lightbox), Wikilinks `[[CODE]]` & Backlinks, và Windows Toast + nhắc Time-Block trước 5 phút + Snooze bền vững + Focus DND + Hộp thư thông báo khử trùng lặp qua các lần khởi động.
+  - **Release Hardening & Hiệu năng 2.000+ thẻ:** Onboarding 30s (3 bước) + nút xóa dữ liệu mẫu an toàn, Auto-Updater Ed25519 kèm `prepare_for_update` (`wal_checkpoint(TRUNCATE)` & backup `pre-update`), What's New Modal, bảng Phím tắt `?` có tìm kiếm, `ListView` ảo hóa (virtualized), giới hạn cột `KanbanBoard` dài (60 thẻ + Tải thêm), lọc phạm vi `GraphView` (80 nút), và composite indexes đạt Stress Test 2.050 thẻ / 520 ngày (`< 500ms`).
 
 - **Điểm mới trên `v0.1.9`**
   - **Ferro Companion (Desktop Pet) — 3 biến thể Procedural SVG:** `Ferro Orb` (giọt thủy tinh lỏng ở **Liquid Glass** / biến hình tròn → bo vuông → bông hoa 8 cánh ở **M3 Expressive**), `Ferro Bot` (khung máy bo tròn + visor LED + ăng-ten MCP), và `Ferro Cat` (mèo vector tối giản vẫy đuôi & giật tai). Tự ăn theo Accent Color và trọn bộ 4 chế độ (`Liquid Glass` / `M3 Expressive` × `Light` / `Dark`).

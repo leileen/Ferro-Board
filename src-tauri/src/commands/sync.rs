@@ -18,6 +18,10 @@ pub fn configure_sync(
 ) -> Result<SyncStatusDto, String> {
     let path = state.sync_state_path();
     let mut cfg = sync_engine::load_sync_state(&path)?;
+    // Take a WAL-safe backup before enabling sync for the very first time.
+    if enabled && !cfg.enabled && cfg.last_synced_at.is_none() {
+        let _ = crate::backup::run_sqlite_backup(&state.store, &state.backups_dir(), "pre-sync");
+    }
     cfg.folder_path = folder_path
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());

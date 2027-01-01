@@ -14,6 +14,7 @@ import {
   Keyboard,
   Layers,
   LayoutGrid,
+  LayoutTemplate,
   Moon,
   Network,
   PictureInPicture2,
@@ -33,8 +34,19 @@ import { useTheme } from '@/design-system/ThemeProvider';
 import { Badge, Dialog } from '@/design-system/primitives';
 import { useT } from '@/i18n';
 import { foldVietnamese } from '@/lib/smartTaskParser';
-import { openQuickCapture, spotlightSearch, toggleWidgetWindow } from '@/lib/tauri';
-import type { SpotlightHistoryHit, SpotlightSearchResponse, SpotlightTaskHit } from '@/lib/types';
+import {
+  createTaskFromTemplate,
+  listTaskTemplates,
+  openQuickCapture,
+  spotlightSearch,
+  toggleWidgetWindow,
+} from '@/lib/tauri';
+import type {
+  SpotlightHistoryHit,
+  SpotlightSearchResponse,
+  SpotlightTaskHit,
+  TaskTemplate,
+} from '@/lib/types';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
@@ -71,6 +83,7 @@ export function CommandPalette() {
   const projects = useWorkspaceStore((s) => s.projects);
   const lanes = useWorkspaceStore((s) => s.lanes);
   const selectProject = useWorkspaceStore((s) => s.selectProject);
+  const refreshActiveProject = useWorkspaceStore((s) => s.refreshActiveProject);
   const setActiveView = useWorkspaceStore((s) => s.setActiveView);
   const importSampleData = useWorkspaceStore((s) => s.importSampleData);
 
@@ -80,6 +93,7 @@ export function CommandPalette() {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [results, setResults] = useState<SpotlightSearchResponse>(EMPTY_SPOTLIGHT);
+  const [templates, setTemplates] = useState<TaskTemplate[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const requestSeqRef = useRef(0);
 
@@ -119,6 +133,9 @@ export function CommandPalette() {
     setResults(EMPTY_SPOTLIGHT);
     requestSeqRef.current += 1;
     requestAnimationFrame(() => inputRef.current?.focus());
+    void listTaskTemplates()
+      .then((list) => setTemplates(list))
+      .catch(() => setTemplates([]));
   }, [isOpen]);
 
   useEffect(() => {
@@ -395,6 +412,37 @@ export function CommandPalette() {
       }
     }
 
+    for (const tpl of templates) {
+      if (
+        !q ||
+        foldVietnamese(tpl.name).includes(q) ||
+        foldVietnamese('template mau').includes(q)
+      ) {
+        list.push({
+          id: `template-${tpl.id}`,
+          group: 'Templates',
+          label: tpl.name,
+          hint: 'Template',
+          icon: LayoutTemplate,
+          action: () => {
+            const firstLane = lanes[0];
+            if (!firstLane) {
+              closeOverlay();
+              return;
+            }
+            void createTaskFromTemplate({
+              laneId: firstLane.id,
+              title: tpl.name,
+              templateId: tpl.id,
+            }).then(async (created) => {
+              await refreshActiveProject();
+              openOverlay({ kind: 'task-sheet', taskId: created.id });
+            });
+          },
+        });
+      }
+    }
+
     for (const project of projects) {
       if (
         !q ||
@@ -449,6 +497,8 @@ export function CommandPalette() {
     setActiveView,
     projects,
     selectProject,
+    refreshActiveProject,
+    templates,
     results,
     t,
   ]);

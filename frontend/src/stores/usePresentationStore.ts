@@ -19,7 +19,9 @@ export type OverlayState =
   | { kind: 'update-dialog' }
   | { kind: 'agent-activity' }
   | { kind: 'ai-summary'; projectId?: string; cycleId?: string }
-  | { kind: 'daily-review' };
+  | { kind: 'daily-review' }
+  | { kind: 'notification-inbox' }
+  | { kind: 'whats-new' };
 
 interface PresentationStore {
   /** Mutex: at most one modal, sheet, or command palette may be open at a time. */

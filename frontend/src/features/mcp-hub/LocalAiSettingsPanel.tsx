@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle2, PlugZap, Sparkles, WifiOff } from 'lucide-react';
 
 import {
@@ -21,6 +21,12 @@ export function LocalAiSettingsPanel() {
   const localAi = useSettingsStore((s) => s.localAi);
   const setLocalAiSettings = useSettingsStore((s) => s.setLocalAiSettings);
 
+  const [baseUrlDraft, setBaseUrlDraft] = useState(localAi.baseUrl);
+  const [modelDraft, setModelDraft] = useState(localAi.model);
+  const [timeoutDraft, setTimeoutDraft] = useState(String(localAi.timeoutSecs));
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
+
   const [testing, setTesting] = useState(false);
   const [detectedModels, setDetectedModels] = useState<string[]>([]);
   const [testResult, setTestResult] = useState<{
@@ -28,26 +34,65 @@ export function LocalAiSettingsPanel() {
     message: string;
   } | null>(null);
 
+  useEffect(() => {
+    setBaseUrlDraft(localAi.baseUrl);
+    setModelDraft(localAi.model);
+    setTimeoutDraft(String(localAi.timeoutSecs));
+  }, [localAi.baseUrl, localAi.model, localAi.timeoutSecs]);
+
   const handleSelectProvider = (provider: LocalAiProvider) => {
-    setLocalAiSettings({
-      provider,
-      baseUrl:
-        provider === 'lmstudio'
-          ? 'http://127.0.0.1:1234'
-          : 'http://127.0.0.1:11434',
-    });
+    const defaultUrl =
+      provider === 'lmstudio'
+        ? 'http://127.0.0.1:1234'
+        : 'http://127.0.0.1:11434';
+    setLocalAiSettings({ provider, baseUrl: defaultUrl });
+    setBaseUrlDraft(defaultUrl);
+    setUrlError(null);
     setTestResult(null);
     setDetectedModels([]);
   };
 
+  const validateAndApply = () => {
+    const trimmedUrl = baseUrlDraft.trim();
+    if (!/^https?:\/\/.+/i.test(trimmedUrl)) {
+      setUrlError(t('localAi.invalidUrl'));
+      return false;
+    }
+    const parsedTimeout = Number.parseInt(timeoutDraft, 10);
+    const safeTimeout = Number.isNaN(parsedTimeout)
+      ? localAi.timeoutSecs
+      : Math.min(180, Math.max(5, parsedTimeout));
+    const trimmedModel = modelDraft.trim() || localAi.model;
+    setUrlError(null);
+    setLocalAiSettings({
+      baseUrl: trimmedUrl,
+      model: trimmedModel,
+      timeoutSecs: safeTimeout,
+    });
+    setSavedNotice(true);
+    window.setTimeout(() => setSavedNotice(false), 1800);
+    return true;
+  };
+
   const handleTestConnection = async () => {
+    if (!validateAndApply()) return;
     setTesting(true);
     setTestResult(null);
     try {
-      const res = await api.testLocalAiConnection(localAi);
+      const candidate = {
+        ...localAi,
+        baseUrl: baseUrlDraft.trim(),
+        model: modelDraft.trim() || localAi.model,
+        timeoutSecs: Math.min(
+          180,
+          Math.max(5, Number.parseInt(timeoutDraft, 10) || localAi.timeoutSecs),
+        ),
+      };
+      const res = await api.testLocalAiConnection(candidate);
       setDetectedModels(res.models);
       setTestResult({ ok: res.ok, message: res.message });
-      if (res.models.length > 0 && !res.models.includes(localAi.model)) {
+      if (res.models.length > 0 && !res.models.includes(candidate.model)) {
+        setModelDraft(res.models[0]);
         setLocalAiSettings({ model: res.models[0] });
       }
     } catch (err) {
@@ -60,6 +105,11 @@ export function LocalAiSettingsPanel() {
       setTesting(false);
     }
   };
+
+  const isDirty =
+    baseUrlDraft.trim() !== localAi.baseUrl ||
+    modelDraft.trim() !== localAi.model ||
+    String(timeoutDraft) !== String(localAi.timeoutSecs);
 
   return (
     <div className="flex flex-col gap-3">
@@ -108,17 +158,25 @@ export function LocalAiSettingsPanel() {
 
           <Input
             label={t('localAi.baseUrl')}
-            value={localAi.baseUrl}
-            onChange={(e) => setLocalAiSettings({ baseUrl: e.target.value })}
+            value={baseUrlDraft}
+            onChange={(e) => {
+              setBaseUrlDraft(e.target.value);
+              setUrlError(null);
+            }}
             placeholder="http://127.0.0.1:11434"
           />
+          {urlError ? (
+            <p role="alert" className="m-0 text-xs" style={{ color: 'var(--fb-error)' }}>
+              {urlError}
+            </p>
+          ) : null}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="sm:col-span-2">
               <Input
                 label={t('localAi.model')}
-                value={localAi.model}
-                onChange={(e) => setLocalAiSettings({ model: e.target.value })}
+                value={modelDraft}
+                onChange={(e) => setModelDraft(e.target.value)}
                 placeholder="llama3.2"
               />
             </div>
@@ -127,15 +185,8 @@ export function LocalAiSettingsPanel() {
               type="number"
               min={5}
               max={180}
-              value={String(localAi.timeoutSecs)}
-              onChange={(e) => {
-                const parsed = Number.parseInt(e.target.value, 10);
-                if (!Number.isNaN(parsed)) {
-                  setLocalAiSettings({
-                    timeoutSecs: Math.min(180, Math.max(5, parsed)),
-                  });
-                }
-              }}
+              value={timeoutDraft}
+              onChange={(e) => setTimeoutDraft(e.target.value)}
             />
           </div>
 
@@ -152,12 +203,15 @@ export function LocalAiSettingsPanel() {
                   <button
                     key={modelName}
                     type="button"
-                    onClick={() => setLocalAiSettings({ model: modelName })}
+                    onClick={() => {
+                      setModelDraft(modelName);
+                      setLocalAiSettings({ model: modelName });
+                    }}
                     className="cursor-pointer border-0 bg-transparent p-0"
                   >
                     <Badge
                       variant={
-                        localAi.model === modelName ? 'accent' : 'outline'
+                        modelDraft === modelName ? 'accent' : 'outline'
                       }
                     >
                       {modelName}
@@ -173,17 +227,27 @@ export function LocalAiSettingsPanel() {
               className="m-0 max-w-md text-[11px]"
               style={{ color: 'var(--fb-on-surface-variant)' }}
             >
-              {t('localAi.offlineHint')}
+              {savedNotice ? t('settings.appliedSaved') : t('localAi.offlineHint')}
             </p>
-            <Button
-              variant="tonal"
-              size="sm"
-              disabled={testing}
-              onClick={() => void handleTestConnection()}
-            >
-              <PlugZap size={13} />
-              {testing ? t('localAi.testing') : t('localAi.testConnection')}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!isDirty}
+                onClick={validateAndApply}
+              >
+                {t('settings.validateAndApply')}
+              </Button>
+              <Button
+                variant="tonal"
+                size="sm"
+                disabled={testing}
+                onClick={() => void handleTestConnection()}
+              >
+                <PlugZap size={13} />
+                {testing ? t('localAi.testing') : t('localAi.testConnection')}
+              </Button>
+            </div>
           </div>
 
           {testResult ? (

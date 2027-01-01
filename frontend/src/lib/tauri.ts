@@ -11,11 +11,13 @@ import type {
   AiSummaryResult,
   AppSettings,
   Attachment,
+  AttachmentImageData,
   AutomationExecutedEvent,
   AutomationLogEntry,
   AutomationRule,
   AutostartStatus,
   BackupEntry,
+  ClearSampleDataResult,
   CliPathStatus,
   CommitDetails,
   CompanionBriefingRequest,
@@ -45,7 +47,9 @@ import type {
   HealthStatus,
   ImportMode,
   ImportSummary,
+  InboxNotification,
   InsightsBundle,
+  IntegrityCheckReport,
   ItemLink,
   Lane,
   LinkKind,
@@ -58,17 +62,24 @@ import type {
   McpInstallResult,
   Module,
   NodePosition,
+  OrphanCleanupReport,
+  OsPlatformInfo,
+  PasteImageResult,
   Pin,
   PinKind,
   PlannedVsActualSummary,
   Priority,
   Project,
   ProjectGraphData,
+  ProjectTemplate,
   RecurrenceFrequency,
   RecurrenceRule,
   RecurringSpawnResult,
+  RestoreResult,
+  SampleDataStatus,
   SearchResults,
   SavedView,
+  StorageDiagnostics,
   TimerSyncPayload,
   ShortcutStatus,
   SpotlightHistoryHit,
@@ -89,6 +100,7 @@ import type {
   TimeBlock,
   TimeEntry,
   UpdaterConfigStatus,
+  VacuumReport,
   WallpaperImportResult,
   WidgetStatusDto,
 } from './types';
@@ -114,6 +126,37 @@ export async function healthCheck(): Promise<HealthStatus> {
 
 export async function importSampleData(): Promise<ImportSummary> {
   return invoke<ImportSummary>('import_sample_data');
+}
+
+export async function getSampleDataStatus(): Promise<SampleDataStatus> {
+  if (!isTauri()) {
+    return { hasSampleData: false, sampleProjectCount: 0, sampleTaskCount: 0 };
+  }
+  return invoke<SampleDataStatus>('get_sample_data_status');
+}
+
+export async function clearSampleData(): Promise<ClearSampleDataResult> {
+  return invoke<ClearSampleDataResult>('clear_sample_data');
+}
+
+export async function prepareForUpdate(): Promise<string | null> {
+  if (!isTauri()) return null;
+  try {
+    return await invoke<string>('prepare_for_update');
+  } catch {
+    return null;
+  }
+}
+
+export async function getOsPlatformInfo(): Promise<OsPlatformInfo> {
+  if (!isTauri()) {
+    return { os: 'win11', build: 0, scaleFactor: 1 };
+  }
+  try {
+    return await invoke<OsPlatformInfo>('get_os_platform_info');
+  } catch {
+    return { os: 'win11', build: 0, scaleFactor: 1 };
+  }
 }
 
 export async function setWindowEffect(
@@ -194,6 +237,36 @@ export async function getQuickCaptureStatus(): Promise<ShortcutStatus> {
   return invoke<ShortcutStatus>('get_quick_capture_status');
 }
 
+export async function getWidgetShortcutStatus(): Promise<ShortcutStatus> {
+  if (!isTauri()) {
+    return {
+      enabled: true,
+      shortcut: 'Ctrl+Shift+W',
+      registered: false,
+      error: null,
+    };
+  }
+  return invoke<ShortcutStatus>('get_widget_shortcut_status');
+}
+
+export async function suspendGlobalShortcuts(): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    await invoke<void>('suspend_global_shortcuts');
+  } catch {
+    // non-fatal
+  }
+}
+
+export async function resumeGlobalShortcuts(): Promise<ShortcutStatus | null> {
+  if (!isTauri()) return null;
+  try {
+    return await invoke<ShortcutStatus>('resume_global_shortcuts');
+  } catch {
+    return null;
+  }
+}
+
 export async function openQuickCapture(): Promise<void> {
   if (!isTauri()) return;
   await invoke<void>('open_quick_capture');
@@ -229,7 +302,7 @@ export async function sendDesktopNotification(
 export async function getUpdaterStatus(): Promise<UpdaterConfigStatus> {
   if (!isTauri()) {
     return {
-      currentVersion: '0.1.9',
+      currentVersion: '1.0.0',
       configured: false,
       endpoint:
         'https://github.com/leileen/Ferro-Board/releases/latest/download/latest.json',
@@ -894,6 +967,60 @@ export async function runBackupNow(
   includeAttachments = true,
 ): Promise<BackupEntry> {
   return invoke<BackupEntry>('run_backup_now', { includeAttachments });
+}
+
+export async function restoreBackup(filename: string): Promise<RestoreResult> {
+  return invoke<RestoreResult>('restore_backup', { filename });
+}
+
+export async function getStorageDiagnostics(): Promise<StorageDiagnostics | null> {
+  if (!isTauri()) return null;
+  return invoke<StorageDiagnostics>('get_storage_diagnostics');
+}
+
+export async function runIntegrityCheck(): Promise<IntegrityCheckReport> {
+  return invoke<IntegrityCheckReport>('run_integrity_check');
+}
+
+export async function runDbVacuum(): Promise<VacuumReport> {
+  return invoke<VacuumReport>('run_db_vacuum');
+}
+
+export async function scanOrphanAttachments(): Promise<OrphanCleanupReport> {
+  return invoke<OrphanCleanupReport>('scan_orphan_attachments');
+}
+
+export async function cleanupOrphanAttachments(): Promise<OrphanCleanupReport> {
+  return invoke<OrphanCleanupReport>('cleanup_orphan_attachments');
+}
+
+export async function exportProjectReport(
+  projectId: string,
+  format: 'markdown' | 'html',
+  destination: string,
+): Promise<string> {
+  return invoke<string>('export_project_report', {
+    projectId,
+    format,
+    destination,
+  });
+}
+
+export async function saveReportFile(
+  defaultName: string,
+  ext: 'md' | 'html',
+): Promise<string | null> {
+  if (!isTauri()) return null;
+  const result = await save({
+    defaultPath: defaultName,
+    filters: [
+      {
+        name: ext === 'html' ? 'HTML Report (Print to PDF)' : 'Markdown Report',
+        extensions: [ext],
+      },
+    ],
+  });
+  return typeof result === 'string' ? result : null;
 }
 
 export async function openBackupsFolder(): Promise<void> {
@@ -1776,6 +1903,93 @@ export async function onCompanionOpenSettings(
 ): Promise<UnlistenFn> {
   if (!isTauri()) return () => {};
   return listen<string>('companion:open-settings', (event) => {
+    handler(event.payload);
+  });
+}
+
+// ── v1.0.0 Stage 4: Project Templates, WebP Image Paste & Notification Inbox ──
+
+export async function listProjectTemplates(): Promise<ProjectTemplate[]> {
+  if (!isTauri()) return [];
+  return invoke<ProjectTemplate[]>('list_project_templates');
+}
+
+export async function saveProjectTemplate(
+  template: ProjectTemplate,
+): Promise<ProjectTemplate[]> {
+  return invoke<ProjectTemplate[]>('save_project_template', { template });
+}
+
+export async function deleteProjectTemplate(id: string): Promise<ProjectTemplate[]> {
+  return invoke<ProjectTemplate[]>('delete_project_template', { id });
+}
+
+export async function createProjectFromTemplate(
+  name: string,
+  templateId: string,
+): Promise<Project> {
+  return invoke<Project>('create_project_from_template', { name, templateId });
+}
+
+export async function pasteClipboardImage(
+  taskId: string,
+  imageBytes: number[],
+  filenameHint?: string | null,
+): Promise<PasteImageResult> {
+  return invoke<PasteImageResult>('paste_clipboard_image', {
+    taskId,
+    imageBytes,
+    filenameHint: filenameHint ?? null,
+  });
+}
+
+export async function readAttachmentImageData(
+  storageKey: string,
+): Promise<AttachmentImageData> {
+  if (!isTauri()) {
+    return { exists: false, storageKey, dataUrl: null, sizeBytes: null };
+  }
+  return invoke<AttachmentImageData>('read_attachment_image_data', { storageKey });
+}
+
+export async function listNotifications(): Promise<InboxNotification[]> {
+  if (!isTauri()) return [];
+  return invoke<InboxNotification[]>('list_notifications');
+}
+
+export async function markNotificationRead(id: string): Promise<InboxNotification[]> {
+  return invoke<InboxNotification[]>('mark_notification_read', { id });
+}
+
+export async function markAllNotificationsRead(): Promise<InboxNotification[]> {
+  return invoke<InboxNotification[]>('mark_all_notifications_read');
+}
+
+export async function snoozeNotification(
+  id: string,
+  minutes = 15,
+): Promise<InboxNotification[]> {
+  return invoke<InboxNotification[]>('snooze_notification', { id, minutes });
+}
+
+export async function dismissNotification(id: string): Promise<InboxNotification[]> {
+  return invoke<InboxNotification[]>('dismiss_notification', { id });
+}
+
+export async function setFocusDndActive(active: boolean): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    await invoke<void>('set_focus_dnd_active', { active });
+  } catch {
+    // non-fatal
+  }
+}
+
+export async function onNotification(
+  handler: (payload: InboxNotification) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<InboxNotification>('ferro:notification', (event) => {
     handler(event.payload);
   });
 }

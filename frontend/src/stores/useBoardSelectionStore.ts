@@ -7,6 +7,7 @@ interface BoardSelectionStore {
 
   toggleSelect: (taskId: string) => void;
   selectRange: (orderedGroupIds: string[], targetId: string) => void;
+  setSelectedIds: (ids: string[]) => void;
   clearSelection: () => void;
   setFocusedTask: (taskId: string | null) => void;
   pruneMissing: (validIds: Set<string>) => void;
@@ -57,6 +58,12 @@ export const useBoardSelectionStore = create<BoardSelectionStore>((set, get) => 
       };
     });
   },
+
+  setSelectedIds: (ids) =>
+    set({
+      selectedIds: Array.from(new Set(ids)),
+      lastClickedTaskId: ids.length > 0 ? ids[ids.length - 1] : null,
+    }),
 
   clearSelection: () =>
     set({ selectedIds: [], lastClickedTaskId: null }),

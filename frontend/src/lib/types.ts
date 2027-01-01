@@ -184,6 +184,12 @@ export interface HealthStatus {
   platform: 'windows' | 'macos' | 'linux' | string;
 }
 
+export interface OsPlatformInfo {
+  os: 'win10' | 'win11' | 'macos' | 'linux' | string;
+  build: number;
+  scaleFactor: number;
+}
+
 export interface DbChangedPayload {
   dataVersion: number;
   timestamp: number;
@@ -194,6 +200,47 @@ export interface BackupEntry {
   path: string;
   sizeBytes: number;
   modifiedAt: number;
+  format: 'sqlite' | 'json' | string;
+  projectCount: number;
+  taskCount: number;
+  reason: string;
+}
+
+export interface RestoreResult {
+  restoredFrom: string;
+  preRestoreBackup: string;
+  projectCount: number;
+  taskCount: number;
+}
+
+export interface StorageDiagnostics {
+  dbPath: string;
+  dbBytes: number;
+  walBytes: number;
+  shmBytes: number;
+  attachmentsBytes: number;
+  attachmentsCount: number;
+  backupsBytes: number;
+  backupsCount: number;
+  totalBytes: number;
+}
+
+export interface IntegrityCheckReport {
+  ok: boolean;
+  messages: string[];
+  checkedAt: number;
+}
+
+export interface VacuumReport {
+  beforeBytes: number;
+  afterBytes: number;
+  reclaimedBytes: number;
+}
+
+export interface OrphanCleanupReport {
+  orphanFiles: string[];
+  orphanBytes: number;
+  deletedCount: number;
 }
 
 export interface CliPathStatus {
@@ -381,6 +428,60 @@ export interface NotificationSettings {
   dueDateLeadHours: number;
   timerReminder: boolean;
   timerThresholdMinutes: number;
+  timeBlockReminder: boolean;
+  timeBlockLeadMinutes: number;
+  dndDuringFocus: boolean;
+}
+
+export interface InboxNotification {
+  id: string;
+  kind: 'due' | 'timer' | 'timeblock' | 'info' | string;
+  title: string;
+  body: string;
+  taskId: string | null;
+  dedupKey: string;
+  createdAt: number;
+  read: boolean;
+  snoozedUntil: number | null;
+}
+
+export interface ProjectTemplateLane {
+  name: string;
+  status: TaskStatus;
+}
+
+export interface ProjectTemplateLabel {
+  name: string;
+  color: string;
+}
+
+export interface ProjectTemplate {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
+  lanes: ProjectTemplateLane[];
+  labels: ProjectTemplateLabel[];
+  automationNames: string[];
+  builtIn: boolean;
+}
+
+export interface PasteImageResult {
+  storageKey: string;
+  filename: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+  deduplicated: boolean;
+  markdownSnippet: string;
+}
+
+export interface AttachmentImageData {
+  exists: boolean;
+  storageKey: string;
+  dataUrl: string | null;
+  sizeBytes: number | null;
 }
 
 export interface ShortcutStatus {
@@ -638,6 +739,8 @@ export interface UpdaterConfigStatus {
 
 export type ExternalImportFormat =
   | 'auto'
+  | 'trello-json'
+  | 'generic-csv'
   | 'jira-csv'
   | 'linear-csv'
   | 'github-json';
@@ -655,15 +758,20 @@ export interface ExternalImportPreview {
   detectedFormat: string;
   totalItems: number;
   skippedRows: number;
+  laneCount: number;
+  subtaskCount: number;
   uniqueLabels: string[];
   statusCounts: Record<string, number>;
   previewRows: ExternalImportPreviewRow[];
+  warnings: string[];
 }
 
 export interface ExternalImportResult {
   projectId: string;
   projectName: string;
   importedCount: number;
+  subtaskCount: number;
+  createdLanes: number;
   skippedRows: number;
   createdLabels: number;
   detectedFormat: string;
@@ -673,6 +781,7 @@ export interface AppSettings {
   version: number;
   onboardingCompleted: boolean;
   hasSeenQuickGuide: boolean;
+  lastSeenVersion: string;
   locale: 'en' | 'vi';
   designSystem: DesignSystem;
   colorMode: ColorMode;
@@ -686,6 +795,19 @@ export interface AppSettings {
   updater: UpdaterSettings;
   localAi: LocalAiSettings;
   widget: WidgetSettings;
+}
+
+export interface SampleDataStatus {
+  hasSampleData: boolean;
+  sampleProjectCount: number;
+  sampleTaskCount: number;
+}
+
+export interface ClearSampleDataResult {
+  deletedTasks: number;
+  deletedProjects: number;
+  preservedModifiedTasks: number;
+  preservedProjects: string[];
 }
 
 export interface LoadedSettings {
@@ -869,6 +991,8 @@ export interface WidgetSettings {
   y: number | null;
   width: number;
   height: number;
+  shortcutEnabled: boolean;
+  shortcut: string;
 }
 
 export interface WidgetStatusDto {

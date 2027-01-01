@@ -7,6 +7,7 @@ pub mod connectors;
 pub mod cycles;
 pub mod git;
 pub mod graph;
+pub mod images;
 pub mod insights;
 pub mod links;
 pub mod local_ai;

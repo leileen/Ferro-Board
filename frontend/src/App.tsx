@@ -17,6 +17,7 @@ import { SettingsDialog } from '@/features/settings/SettingsDialog';
 import { ShortcutsDialog } from '@/features/shortcuts/ShortcutsDialog';
 import { TaskDetailPanel } from '@/features/task-panel/TaskDetailPanel';
 import { UpdateDialog } from '@/features/updater/UpdateDialog';
+import { APP_RELEASE_VERSION, WhatsNewDialog } from '@/features/whats-new/WhatsNewDialog';
 import { useT } from '@/i18n';
 import type { SmartTaskParseResult } from '@/lib/smartTaskParser';
 import * as api from '@/lib/tauri';
@@ -58,6 +59,7 @@ const DailyReviewDialog = lazy(() =>
   })),
 );
 
+import { NotificationInboxPopover } from './components/shell/NotificationInboxPopover';
 import { CommandPalette } from './components/shell/CommandPalette';
 import { Sidebar } from './components/shell/Sidebar';
 import { Titlebar } from './components/shell/Titlebar';
@@ -88,6 +90,7 @@ function AppShell() {
 
   const settingsHydrated = useSettingsStore((s) => s.hydrated);
   const onboardingCompleted = useSettingsStore((s) => s.onboardingCompleted);
+  const lastSeenVersion = useSettingsStore((s) => s.lastSeenVersion);
   const autoCheckUpdates = useSettingsStore((s) => s.updater.autoCheckOnLaunch);
   const hydrateSettings = useSettingsStore((s) => s.hydrate);
   const hydrateCompanion = useCompanionStore((s) => s.hydrate);
@@ -106,6 +109,9 @@ function AppShell() {
   );
 
   const [newProjectName, setNewProjectName] = useState('');
+  const [projectTemplates, setProjectTemplates] = useState<import('@/lib/types').ProjectTemplate[]>([]);
+  const [selectedProjectTemplateId, setSelectedProjectTemplateId] = useState('');
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [newTaskTitle, setNewTaskTitle] = useState('');
   const [newTaskParsed, setNewTaskParsed] = useState<SmartTaskParseResult | null>(null);
   const [newTaskLaneId, setNewTaskLaneId] = useState('');
@@ -124,14 +130,61 @@ function AppShell() {
     void bootstrap();
   }, [hydrateSettings, hydrateCompanion, bootstrap]);
 
-  // First-run onboarding check (runs once after settings & DB finish loading)
+  // Windows 10/11 native parity: tag <html> with data-os, data-maximized, data-window-focused
+  // and reveal main window only after first paint to eliminate startup white flash.
+  useEffect(() => {
+    let active = true;
+    const root = document.documentElement;
+    root.setAttribute('data-window-focused', document.hasFocus() ? 'true' : 'false');
+
+    const syncMaximized = () => {
+      if (!api.isTauri()) return;
+      void api.isWindowMaximized().then((max) => {
+        if (active) root.setAttribute('data-maximized', max ? 'true' : 'false');
+      }).catch(() => {});
+    };
+
+    const onFocus = () => root.setAttribute('data-window-focused', 'true');
+    const onBlur = () => root.setAttribute('data-window-focused', 'false');
+
+    void api.getOsPlatformInfo().then((info) => {
+      if (active) root.setAttribute('data-os', info.os);
+    });
+    syncMaximized();
+
+    window.addEventListener('resize', syncMaximized);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('blur', onBlur);
+
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (active && api.isTauri()) {
+          void api.showMainWindow().catch(() => {});
+        }
+      });
+    });
+
+    return () => {
+      active = false;
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      window.removeEventListener('resize', syncMaximized);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+
+  // First-run onboarding check & one-time What's New modal after upgrade
   useEffect(() => {
     if (isLoading || !settingsHydrated || onboardingCheckedRef.current) return;
     onboardingCheckedRef.current = true;
     if (!onboardingCompleted) {
       openOverlay({ kind: 'onboarding' });
+    } else if (lastSeenVersion !== APP_RELEASE_VERSION) {
+      openOverlay({ kind: 'whats-new' });
     }
-  }, [isLoading, settingsHydrated, onboardingCompleted, openOverlay]);
+  }, [isLoading, settingsHydrated, onboardingCompleted, lastSeenVersion, openOverlay]);
 
   // Silent auto-check for updates on launch (never interrupts user with errors)
   useEffect(() => {
@@ -151,6 +204,11 @@ function AppShell() {
     }, 4000);
     return () => window.clearTimeout(timer);
   }, [isLoading, settingsHydrated, autoCheckUpdates]);
+
+  // Sync Focus DND flag to Rust scheduler
+  useEffect(() => {
+    void api.setFocusDndActive(focusStatus === 'running');
+  }, [focusStatus]);
 
   // Global Pomodoro / Focus Mode ticker (single-source audio + deduped notifications)
   useEffect(() => {
@@ -535,12 +593,31 @@ function AppShell() {
       void listTaskTemplates().then(setTaskTemplates);
     } else if (activeOverlay?.kind === 'create-project') {
       setNewProjectName('');
+      setSelectedProjectTemplateId('');
+      void api.listProjectTemplates().then(setProjectTemplates);
     }
   }, [activeOverlay, lanes]);
 
   const handleCreateProject = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!newProjectName.trim()) return;
+    if (selectedProjectTemplateId) {
+      try {
+        const created = await api.createProjectFromTemplate(
+          newProjectName.trim(),
+          selectedProjectTemplateId,
+        );
+        await useWorkspaceStore.getState().bootstrap();
+        await useWorkspaceStore.getState().selectProject(created.id);
+        closeOverlay();
+      } catch (err) {
+        useToastStore.getState().pushToast({
+          tone: 'error',
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
+      return;
+    }
     const created = await createProject(newProjectName.trim());
     if (created) closeOverlay();
   };
@@ -598,6 +675,7 @@ function AppShell() {
         <Titlebar
           activeProject={activeProject}
           sidebarOpen={sidebarOpen}
+          unreadNotifications={unreadNotifications}
           onToggleSidebar={() => setSidebarOpen((open) => !open)}
         />
 
@@ -622,8 +700,10 @@ function AppShell() {
       <FocusModeOverlay />
       <ImportWizardDialog />
       <UpdateDialog />
+      <WhatsNewDialog />
       <AgentActivityDrawer />
       <AiSummaryDialog />
+      <NotificationInboxPopover onUnreadChange={setUnreadNotifications} />
       {activeOverlay?.kind === 'daily-review' ? (
         <Suspense fallback={null}>
           <DailyReviewDialog />
@@ -646,6 +726,30 @@ function AppShell() {
             onChange={(e) => setNewProjectName(e.target.value)}
             required
           />
+          {projectTemplates.length > 0 ? (
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="new-project-template"
+                className="text-xs font-medium"
+                style={{ color: 'var(--fb-on-surface-variant)' }}
+              >
+                {t('templates.fromProjectTemplate')}
+              </label>
+              <select
+                id="new-project-template"
+                value={selectedProjectTemplateId}
+                onChange={(e) => setSelectedProjectTemplateId(e.target.value)}
+                className="fb-input h-9 px-3 text-sm"
+              >
+                <option value="">{t('templates.none')}</option>
+                {projectTemplates.map((pt) => (
+                  <option key={pt.id} value={pt.id}>
+                    {pt.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={closeOverlay}>
               {t('common.cancel')}

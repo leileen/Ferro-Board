@@ -26,6 +26,9 @@ test-artifacts/
 *.sqlite*
 *.db
 *.log
+*.key
+*.pem
+tauri-signing*
 .env
 .env.*
 !.env.example

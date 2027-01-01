@@ -256,7 +256,7 @@ export function WidgetApp() {
 
   return (
     <ThemeProvider activeProject={activeProject} applyWindowVibrancy={false}>
-      <div className="h-full w-full bg-transparent p-1.5">
+      <div className="h-full w-full bg-transparent p-3">
         <div
           className="flex h-full w-full flex-col overflow-hidden"
           style={{
@@ -264,7 +264,7 @@ export function WidgetApp() {
             opacity,
             borderRadius: '20px',
             border: '1px solid var(--fb-outline-variant)',
-            boxShadow: 'var(--fb-shadow-dialog, 0 18px 44px rgba(0,0,0,0.32))',
+            filter: 'drop-shadow(0 8px 18px rgba(0,0,0,0.22))',
             backdropFilter: 'var(--fb-overlay-blur, blur(24px))',
             WebkitBackdropFilter: 'var(--fb-overlay-blur, blur(24px))',
           }}

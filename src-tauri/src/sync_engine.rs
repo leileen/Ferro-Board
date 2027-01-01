@@ -543,6 +543,8 @@ pub fn spawn_sync_worker(
     store: Arc<ProjectStore>,
     state_path: PathBuf,
     is_syncing: Arc<AtomicBool>,
+    background_paused: Arc<AtomicBool>,
+    is_importing: Arc<AtomicBool>,
 ) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = Arc::clone(&stop);
@@ -560,6 +562,11 @@ pub fn spawn_sync_worker(
                 thread::sleep(Duration::from_millis(500));
                 if stop_flag.load(Ordering::Relaxed) {
                     break;
+                }
+                if background_paused.load(Ordering::Relaxed)
+                    || is_importing.load(Ordering::Relaxed)
+                {
+                    continue;
                 }
 
                 let Ok(cfg) = load_sync_state(&state_path) else {

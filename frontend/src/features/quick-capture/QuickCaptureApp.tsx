@@ -244,14 +244,14 @@ export function QuickCaptureApp() {
 
   return (
     <ThemeProvider activeProject={activeProject} applyWindowVibrancy={false}>
-      <div className="flex h-full w-full items-center justify-center bg-transparent p-2">
+      <div className="flex h-full w-full items-center justify-center bg-transparent p-3">
         <div
           className="relative flex h-full w-full flex-col overflow-hidden"
           style={{
             background: 'var(--fb-overlay-bg, var(--fb-surface-container-lowest))',
             borderRadius: 'var(--fb-radius-dialog, 24px)',
             border: '1px solid var(--fb-outline-variant)',
-            boxShadow: 'var(--fb-shadow-dialog, 0 24px 64px rgba(0, 0, 0, 0.35))',
+            filter: 'drop-shadow(0 10px 22px rgba(0, 0, 0, 0.28))',
             backdropFilter: 'var(--fb-overlay-blur, none)',
             WebkitBackdropFilter: 'var(--fb-overlay-blur, none)',
           }}

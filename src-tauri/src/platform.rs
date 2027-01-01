@@ -22,6 +22,164 @@ pub struct AutostartStatus {
     pub exe_path: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OsPlatformInfo {
+    pub os: String,
+    pub build: u32,
+    pub scale_factor: f64,
+}
+
+pub fn classify_windows_build(build: u32) -> &'static str {
+    if build > 0 && build < 22_000 {
+        "win10"
+    } else {
+        "win11"
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn get_windows_build_number() -> u32 {
+    #[repr(C)]
+    struct OsVersionInfoExW {
+        dw_os_version_info_size: u32,
+        dw_major_version: u32,
+        dw_minor_version: u32,
+        dw_build_number: u32,
+        dw_platform_id: u32,
+        sz_csd_version: [u16; 128],
+        w_service_pack_major: u16,
+        w_service_pack_minor: u16,
+        w_suite_mask: u16,
+        w_product_type: u8,
+        w_reserved: u8,
+    }
+
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn RtlGetVersion(lp_version_information: *mut OsVersionInfoExW) -> i32;
+    }
+
+    let mut info = OsVersionInfoExW {
+        dw_os_version_info_size: std::mem::size_of::<OsVersionInfoExW>() as u32,
+        dw_major_version: 0,
+        dw_minor_version: 0,
+        dw_build_number: 0,
+        dw_platform_id: 0,
+        sz_csd_version: [0; 128],
+        w_service_pack_major: 0,
+        w_service_pack_minor: 0,
+        w_suite_mask: 0,
+        w_product_type: 0,
+        w_reserved: 0,
+    };
+
+    let status = unsafe { RtlGetVersion(&mut info) };
+    if status == 0 && info.dw_build_number > 0 {
+        return info.dw_build_number;
+    }
+
+    // Fallback: Registry CurrentBuildNumber (never use GetVersionExW).
+    use winreg::RegKey;
+    use winreg::enums::HKEY_LOCAL_MACHINE;
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+        .and_then(|key| key.get_value::<String, _>("CurrentBuildNumber"))
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u32>().ok())
+        .unwrap_or(0)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn get_windows_build_number() -> u32 {
+    0
+}
+
+pub fn get_os_platform_info(window: &WebviewWindow) -> OsPlatformInfo {
+    let scale_factor = window.scale_factor().unwrap_or(1.0);
+    if let Ok(forced) = std::env::var("FERRO_FORCE_OS") {
+        let lower = forced.trim().to_ascii_lowercase();
+        if lower == "win10" {
+            return OsPlatformInfo {
+                os: "win10".to_string(),
+                build: 19_045,
+                scale_factor,
+            };
+        }
+        if lower == "win11" {
+            return OsPlatformInfo {
+                os: "win11".to_string(),
+                build: 22_631,
+                scale_factor,
+            };
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let build = get_windows_build_number();
+        OsPlatformInfo {
+            os: classify_windows_build(build).to_string(),
+            build,
+            scale_factor,
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        OsPlatformInfo {
+            os: current_platform().to_string(),
+            build: 0,
+            scale_factor,
+        }
+    }
+}
+
+pub fn apply_initial_window_background(
+    window: &WebviewWindow,
+    is_dark: bool,
+    transparent: bool,
+) {
+    let color = if transparent {
+        tauri::window::Color(0, 0, 0, 0)
+    } else if is_dark {
+        tauri::window::Color(17, 18, 24, 255)
+    } else {
+        tauri::window::Color(247, 247, 252, 255)
+    };
+    let _ = window.set_background_color(Some(color));
+}
+
+#[cfg(target_os = "windows")]
+pub fn configure_win10_frameless_snap(window: &WebviewWindow) {
+    const GWL_STYLE: i32 = -16;
+    const WS_THICKFRAME: isize = 0x0004_0000;
+    const WS_MAXIMIZEBOX: isize = 0x0001_0000;
+    const WS_MINIMIZEBOX: isize = 0x0002_0000;
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetWindowLongPtrW(hwnd: *mut std::ffi::c_void, index: i32) -> isize;
+        fn SetWindowLongPtrW(
+            hwnd: *mut std::ffi::c_void,
+            index: i32,
+            new_long: isize,
+        ) -> isize;
+    }
+
+    if let Ok(hwnd) = window.hwnd() {
+        let ptr = hwnd.0 as *mut std::ffi::c_void;
+        unsafe {
+            let current = GetWindowLongPtrW(ptr, GWL_STYLE);
+            let desired = current | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX;
+            if desired != current {
+                let _ = SetWindowLongPtrW(ptr, GWL_STYLE, desired);
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn configure_win10_frameless_snap(_window: &WebviewWindow) {}
+
 pub fn current_platform() -> &'static str {
     if cfg!(target_os = "windows") {
         "windows"
@@ -38,15 +196,23 @@ pub fn apply_window_effect(
     design_system: &str,
     is_dark: bool,
 ) -> Result<(), String> {
+    let build = get_windows_build_number();
+    let is_win10 = std::env::var("FERRO_FORCE_OS")
+        .map(|v| v.trim().eq_ignore_ascii_case("win10"))
+        .unwrap_or(false)
+        || (build > 0 && build < 22_000);
+
     if design_system == "liquid-glass" {
-        if window_vibrancy::apply_mica(window, Some(is_dark)).is_err() {
-            let tint = if is_dark {
-                Some((24, 24, 28, 170))
-            } else {
-                Some((245, 245, 248, 180))
-            };
-            window_vibrancy::apply_acrylic(window, tint)
-                .map_err(|err| format!("Failed to apply window vibrancy: {err}"))?;
+        let tint = if is_dark {
+            Some((24, 24, 28, 170))
+        } else {
+            Some((245, 245, 248, 180))
+        };
+        if is_win10 {
+            let _ = window_vibrancy::clear_mica(window);
+            let _ = window_vibrancy::apply_acrylic(window, tint);
+        } else if window_vibrancy::apply_mica(window, Some(is_dark)).is_err() {
+            let _ = window_vibrancy::apply_acrylic(window, tint);
         }
     } else {
         let _ = window_vibrancy::clear_mica(window);
@@ -378,4 +544,26 @@ pub fn get_autostart_status() -> AutostartStatus {
 #[cfg(not(target_os = "windows"))]
 pub fn set_autostart_enabled(_enabled: bool) -> Result<AutostartStatus, String> {
     Ok(get_autostart_status())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_windows_builds_accurately() {
+        assert_eq!(classify_windows_build(19_041), "win10");
+        assert_eq!(classify_windows_build(19_045), "win10");
+        assert_eq!(classify_windows_build(21_999), "win10");
+        assert_eq!(classify_windows_build(22_000), "win11");
+        assert_eq!(classify_windows_build(22_631), "win11");
+        assert_eq!(classify_windows_build(26_300), "win11");
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn reads_real_windows_build_number() {
+        let build = get_windows_build_number();
+        assert!(build >= 10_240, "expected modern Windows build, got {build}");
+    }
 }

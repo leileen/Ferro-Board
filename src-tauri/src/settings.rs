@@ -66,6 +66,9 @@ fn default_due_date_lead_hours() -> u32 {
 fn default_timer_threshold_minutes() -> u32 {
     120
 }
+fn default_time_block_lead_minutes() -> u32 {
+    5
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
@@ -105,6 +108,9 @@ pub struct NotificationSettings {
     pub due_date_lead_hours: u32,
     pub timer_reminder: bool,
     pub timer_threshold_minutes: u32,
+    pub time_block_reminder: bool,
+    pub time_block_lead_minutes: u32,
+    pub dnd_during_focus: bool,
 }
 
 impl Default for NotificationSettings {
@@ -115,6 +121,9 @@ impl Default for NotificationSettings {
             due_date_lead_hours: default_due_date_lead_hours(),
             timer_reminder: default_true(),
             timer_threshold_minutes: default_timer_threshold_minutes(),
+            time_block_reminder: default_true(),
+            time_block_lead_minutes: default_time_block_lead_minutes(),
+            dnd_during_focus: default_true(),
         }
     }
 }
@@ -253,6 +262,9 @@ fn default_widget_width() -> u32 {
 fn default_widget_height() -> u32 {
     420
 }
+fn default_widget_shortcut() -> String {
+    "Ctrl+Shift+W".to_string()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
@@ -264,6 +276,8 @@ pub struct WidgetSettings {
     pub y: Option<i32>,
     pub width: u32,
     pub height: u32,
+    pub shortcut_enabled: bool,
+    pub shortcut: String,
 }
 
 impl Default for WidgetSettings {
@@ -276,6 +290,8 @@ impl Default for WidgetSettings {
             y: None,
             width: default_widget_width(),
             height: default_widget_height(),
+            shortcut_enabled: default_true(),
+            shortcut: default_widget_shortcut(),
         }
     }
 }
@@ -286,6 +302,7 @@ pub struct AppSettings {
     pub version: u32,
     pub onboarding_completed: bool,
     pub has_seen_quick_guide: bool,
+    pub last_seen_version: String,
     pub locale: String,
     pub design_system: String,
     pub color_mode: String,
@@ -307,6 +324,7 @@ impl Default for AppSettings {
             version: default_version(),
             onboarding_completed: false,
             has_seen_quick_guide: false,
+            last_seen_version: String::new(),
             locale: default_locale(),
             design_system: default_design_system(),
             color_mode: default_color_mode(),
