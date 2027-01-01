@@ -22,7 +22,9 @@ export function ShortcutsDialog() {
         title: t('shortcuts.group.global'),
         items: [
           { keys: quickCaptureShortcut || 'Ctrl+Shift+Space', desc: t('shortcuts.quickCapture') },
-          { keys: widgetShortcut || 'Ctrl+Shift+W', desc: t('settings.widgetShortcut') },
+          { keys: widgetShortcut || 'Alt+Shift+W', desc: t('settings.widgetShortcut') },
+          { keys: 'Ctrl+Shift+W', desc: t('vaults.switchVault') },
+          { keys: 'Ctrl+Shift+T', desc: t('docs.createTaskFromSelection') },
           { keys: 'Ctrl K', desc: t('shortcuts.palette') },
           { keys: 'Ctrl \\', desc: t('shortcuts.splitView') },
           { keys: 'Alt ← / →', desc: t('shortcuts.switchPane') },

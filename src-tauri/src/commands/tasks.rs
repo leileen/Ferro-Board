@@ -48,15 +48,15 @@ impl From<SwimlaneMoveDto> for SwimlaneMove {
 
 #[tauri::command]
 pub fn list_tasks(state: State<'_, AppState>, project_id: String) -> Result<Vec<TaskItem>, String> {
-    state.store.tasks(project_id).map_err(map_err)
+    state.store().tasks(project_id).map_err(map_err)
 }
 
 #[tauri::command]
 pub fn list_all_tasks(state: State<'_, AppState>) -> Result<Vec<TaskItem>, String> {
-    let projects = state.store.projects(false).map_err(map_err)?;
+    let projects = state.store().projects(false).map_err(map_err)?;
     let mut all = Vec::new();
     for project in projects {
-        if let Ok(mut items) = state.store.tasks(project.id) {
+        if let Ok(mut items) = state.store().tasks(project.id) {
             all.append(&mut items);
         }
     }
@@ -65,7 +65,7 @@ pub fn list_all_tasks(state: State<'_, AppState>) -> Result<Vec<TaskItem>, Strin
 
 #[tauri::command]
 pub fn get_task(state: State<'_, AppState>, id: String) -> Result<Option<TaskItem>, String> {
-    state.store.task(id).map_err(map_err)
+    state.store().task(id).map_err(map_err)
 }
 
 #[tauri::command]
@@ -73,7 +73,7 @@ pub fn archived_tasks(
     state: State<'_, AppState>,
     project_id: String,
 ) -> Result<Vec<TaskItem>, String> {
-    state.store.archived_tasks(project_id).map_err(map_err)
+    state.store().archived_tasks(project_id).map_err(map_err)
 }
 
 #[tauri::command]
@@ -86,7 +86,7 @@ pub fn create_task(
     is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
     let created = state
-        .store
+        .store()
         .create_task(lane_id, title, at_top.unwrap_or(false))
         .map_err(map_err)?;
     if !is_undo_redo.unwrap_or(false) {
@@ -100,7 +100,7 @@ pub fn create_task(
     }
     emit_state_changed(
         &app,
-        &state.store,
+        &state.store(),
         "main",
         if is_undo_redo.unwrap_or(false) {
             "undo_redo"
@@ -122,7 +122,7 @@ pub fn quick_capture_create_task(
     label_ids: Option<Vec<String>>,
 ) -> Result<TaskItem, String> {
     let mut created = state
-        .store
+        .store()
         .create_task(lane_id, title.trim().to_string(), true)
         .map_err(map_err)?;
 
@@ -137,12 +137,12 @@ pub fn quick_capture_create_task(
             created.priority = p;
         }
         created.due_date = trimmed_due;
-        created = state.store.update_task(created).map_err(map_err)?;
+        created = state.store().update_task(created).map_err(map_err)?;
     }
 
     if let Some(ids) = label_ids.filter(|v| !v.is_empty()) {
         created = state
-            .store
+            .store()
             .set_task_labels(created.id, ids)
             .map_err(map_err)?;
     }
@@ -154,7 +154,7 @@ pub fn quick_capture_create_task(
             task: created.clone(),
         },
     );
-    emit_state_changed(&app, &state.store, "quick-capture", "task_created");
+    emit_state_changed(&app, &state.store(), "quick-capture", "task_created");
 
     quick_capture::hide_quick_capture(&app);
     Ok(created)
@@ -171,7 +171,7 @@ pub fn create_task_with_parent(
     is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
     let created = state
-        .store
+        .store()
         .create_task_with_parent(lane_id, title, at_top.unwrap_or(false), parent_id)
         .map_err(map_err)?;
     if !is_undo_redo.unwrap_or(false) {
@@ -185,7 +185,7 @@ pub fn create_task_with_parent(
     }
     emit_state_changed(
         &app,
-        &state.store,
+        &state.store(),
         "main",
         if is_undo_redo.unwrap_or(false) {
             "undo_redo"
@@ -204,8 +204,8 @@ pub fn update_task(
     is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
     let skip_side_effects = is_undo_redo.unwrap_or(false);
-    let before = state.store.task(task.id.clone()).ok().flatten();
-    let updated = state.store.update_task(task).map_err(map_err)?;
+    let before = state.store().task(task.id.clone()).ok().flatten();
+    let updated = state.store().update_task(task).map_err(map_err)?;
     if !skip_side_effects && let Some(prev) = before {
         if prev.priority != updated.priority {
             automation::dispatch_for_app(
@@ -230,7 +230,7 @@ pub fn update_task(
     }
     emit_state_changed(
         &app,
-        &state.store,
+        &state.store(),
         "main",
         if skip_side_effects {
             "undo_redo"
@@ -251,14 +251,14 @@ pub fn move_task(
     is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
     let skip_side_effects = is_undo_redo.unwrap_or(false);
-    let prev = state.store.task(id.clone()).ok().flatten();
+    let prev = state.store().task(id.clone()).ok().flatten();
     let prev_status = prev.as_ref().map(|t| t.status);
     let prev_lane = prev.as_ref().map(|t| t.lane_id.clone());
-    let moved = state.store.move_task(id.clone(), lane_id, index).map_err(map_err)?;
+    let moved = state.store().move_task(id.clone(), lane_id, index).map_err(map_err)?;
     if !skip_side_effects {
         if prev_status != Some(TaskStatus::Done) && moved.status == TaskStatus::Done
             && let Ok(Some(spawned)) =
-                recurrence::handle_task_completed(&state.store, &state.recurrence_path(), &id)
+                recurrence::handle_task_completed(&state.store(), &state.recurrence_path(), &id)
         {
             let _ = app.emit("recurrence:spawned", &spawned);
         }
@@ -275,7 +275,7 @@ pub fn move_task(
     }
     emit_state_changed(
         &app,
-        &state.store,
+        &state.store(),
         "main",
         if skip_side_effects {
             "undo_redo"
@@ -297,17 +297,17 @@ pub fn move_task_to_swimlane(
     is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
     let skip_side_effects = is_undo_redo.unwrap_or(false);
-    let prev = state.store.task(id.clone()).ok().flatten();
+    let prev = state.store().task(id.clone()).ok().flatten();
     let prev_status = prev.as_ref().map(|t| t.status);
     let prev_lane = prev.as_ref().map(|t| t.lane_id.clone());
     let moved = state
-        .store
+        .store()
         .move_task_to_swimlane(id.clone(), lane_id, index, swimlane.map(Into::into))
         .map_err(map_err)?;
     if !skip_side_effects {
         if prev_status != Some(TaskStatus::Done) && moved.status == TaskStatus::Done
             && let Ok(Some(spawned)) =
-                recurrence::handle_task_completed(&state.store, &state.recurrence_path(), &id)
+                recurrence::handle_task_completed(&state.store(), &state.recurrence_path(), &id)
         {
             let _ = app.emit("recurrence:spawned", &spawned);
         }
@@ -324,7 +324,7 @@ pub fn move_task_to_swimlane(
     }
     emit_state_changed(
         &app,
-        &state.store,
+        &state.store(),
         "main",
         if skip_side_effects {
             "undo_redo"
@@ -345,16 +345,16 @@ pub fn set_task_status(
 ) -> Result<TaskItem, String> {
     let skip_side_effects = is_undo_redo.unwrap_or(false);
     let prev_status = state
-        .store
+        .store()
         .task(id.clone())
         .ok()
         .flatten()
         .map(|t| t.status);
-    let updated = state.store.set_task_status(id.clone(), status).map_err(map_err)?;
+    let updated = state.store().set_task_status(id.clone(), status).map_err(map_err)?;
     if !skip_side_effects {
         if prev_status != Some(TaskStatus::Done) && updated.status == TaskStatus::Done
             && let Ok(Some(spawned)) =
-                recurrence::handle_task_completed(&state.store, &state.recurrence_path(), &id)
+                recurrence::handle_task_completed(&state.store(), &state.recurrence_path(), &id)
         {
             let _ = app.emit("recurrence:spawned", &spawned);
         }
@@ -371,7 +371,7 @@ pub fn set_task_status(
     }
     emit_state_changed(
         &app,
-        &state.store,
+        &state.store(),
         "main",
         if skip_side_effects {
             "undo_redo"
@@ -392,14 +392,14 @@ pub fn set_task_labels(
 ) -> Result<TaskItem, String> {
     let skip_side_effects = is_undo_redo.unwrap_or(false);
     let before_labels: std::collections::HashSet<String> = state
-        .store
+        .store()
         .task(task_id.clone())
         .ok()
         .flatten()
         .map(|t| t.label_ids.into_iter().collect())
         .unwrap_or_default();
     let updated = state
-        .store
+        .store()
         .set_task_labels(task_id, label_ids)
         .map_err(map_err)?;
     if !skip_side_effects {
@@ -418,7 +418,7 @@ pub fn set_task_labels(
     }
     emit_state_changed(
         &app,
-        &state.store,
+        &state.store(),
         "main",
         if skip_side_effects {
             "undo_redo"
@@ -436,10 +436,10 @@ pub fn archive_task(
     id: String,
     is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
-    let archived = state.store.archive_task(id).map_err(map_err)?;
+    let archived = state.store().archive_task(id).map_err(map_err)?;
     emit_state_changed(
         &app,
-        &state.store,
+        &state.store(),
         "main",
         if is_undo_redo.unwrap_or(false) {
             "undo_redo"
@@ -457,10 +457,10 @@ pub fn restore_task(
     id: String,
     is_undo_redo: Option<bool>,
 ) -> Result<TaskItem, String> {
-    let restored = state.store.restore_task(id).map_err(map_err)?;
+    let restored = state.store().restore_task(id).map_err(map_err)?;
     emit_state_changed(
         &app,
-        &state.store,
+        &state.store(),
         "main",
         if is_undo_redo.unwrap_or(false) {
             "undo_redo"
@@ -478,10 +478,10 @@ pub fn delete_task(
     id: String,
     is_undo_redo: Option<bool>,
 ) -> Result<(), String> {
-    state.store.delete_task(id).map_err(map_err)?;
+    state.store().delete_task(id).map_err(map_err)?;
     emit_state_changed(
         &app,
-        &state.store,
+        &state.store(),
         "main",
         if is_undo_redo.unwrap_or(false) {
             "undo_redo"
@@ -500,11 +500,11 @@ pub fn schedule_task_delete(
     state: State<'_, AppState>,
     id: String,
 ) -> Result<TaskItem, String> {
-    let archived = state.store.archive_task(id.clone()).map_err(map_err)?;
+    let archived = state.store().archive_task(id.clone()).map_err(map_err)?;
     if let Ok(mut pending) = state.pending_hard_deletes.lock() {
         pending.insert(id);
     }
-    emit_state_changed(&app, &state.store, "main", "task_soft_deleted");
+    emit_state_changed(&app, &state.store(), "main", "task_soft_deleted");
     Ok(archived)
 }
 
@@ -518,8 +518,8 @@ pub fn cancel_scheduled_task_delete(
     if let Ok(mut pending) = state.pending_hard_deletes.lock() {
         pending.remove(&id);
     }
-    let restored = state.store.restore_task(id).map_err(map_err)?;
-    emit_state_changed(&app, &state.store, "main", "undo_redo");
+    let restored = state.store().restore_task(id).map_err(map_err)?;
+    emit_state_changed(&app, &state.store(), "main", "undo_redo");
     Ok(restored)
 }
 
@@ -538,19 +538,19 @@ pub fn flush_scheduled_task_delete(
     if !should_delete {
         return Ok(false);
     }
-    state.store.delete_task(id).map_err(map_err)?;
-    emit_state_changed(&app, &state.store, "main", "task_deleted");
+    state.store().delete_task(id).map_err(map_err)?;
+    emit_state_changed(&app, &state.store(), "main", "task_deleted");
     Ok(true)
 }
 
 #[tauri::command]
 pub fn release_task(state: State<'_, AppState>, id: String) -> Result<TaskItem, String> {
-    state.store.release_task(id, None, None).map_err(map_err)
+    state.store().release_task(id, None, None).map_err(map_err)
 }
 
 #[tauri::command]
 pub fn subtasks(state: State<'_, AppState>, task_id: String) -> Result<Vec<TaskItem>, String> {
-    state.store.subtasks(task_id).map_err(map_err)
+    state.store().subtasks(task_id).map_err(map_err)
 }
 
 #[tauri::command]
@@ -558,12 +558,12 @@ pub fn task_history(
     state: State<'_, AppState>,
     task_id: String,
 ) -> Result<Vec<TaskChange>, String> {
-    state.store.task_history(task_id).map_err(map_err)
+    state.store().task_history(task_id).map_err(map_err)
 }
 
 #[tauri::command]
 pub fn restore_change(state: State<'_, AppState>, change: String) -> Result<(), String> {
-    state.store.restore_change(change).map_err(map_err)
+    state.store().restore_change(change).map_err(map_err)
 }
 
 #[tauri::command]
@@ -571,7 +571,7 @@ pub fn list_item_links(
     state: State<'_, AppState>,
     task_id: Option<String>,
 ) -> Result<Vec<ItemLink>, String> {
-    state.store.item_links(task_id).map_err(map_err)
+    state.store().item_links(task_id).map_err(map_err)
 }
 
 #[tauri::command]
@@ -583,14 +583,14 @@ pub fn create_item_link(
     target_ref: Option<String>,
 ) -> Result<ItemLink, String> {
     state
-        .store
+        .store()
         .create_item_link(source_item, kind, target_item, target_ref)
         .map_err(map_err)
 }
 
 #[tauri::command]
 pub fn delete_item_link(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    state.store.delete_item_link(id).map_err(map_err)
+    state.store().delete_item_link(id).map_err(map_err)
 }
 
 #[tauri::command]
@@ -598,7 +598,7 @@ pub fn blocked_task_ids(
     state: State<'_, AppState>,
     project_id: Option<String>,
 ) -> Result<Vec<String>, String> {
-    state.store.blocked_task_ids(project_id).map_err(map_err)
+    state.store().blocked_task_ids(project_id).map_err(map_err)
 }
 
 #[tauri::command]
@@ -606,7 +606,7 @@ pub fn list_attachments(
     state: State<'_, AppState>,
     task_id: String,
 ) -> Result<Vec<Attachment>, String> {
-    state.store.attachments(task_id).map_err(map_err)
+    state.store().attachments(task_id).map_err(map_err)
 }
 
 #[tauri::command]
@@ -617,24 +617,24 @@ pub fn add_attachment(
     filename: Option<String>,
 ) -> Result<Attachment, String> {
     state
-        .store
+        .store()
         .add_attachment(task_id, source_path, filename)
         .map_err(map_err)
 }
 
 #[tauri::command]
 pub fn remove_attachment(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    state.store.remove_attachment(id).map_err(map_err)
+    state.store().remove_attachment(id).map_err(map_err)
 }
 
 #[tauri::command]
 pub fn attachment_path(state: State<'_, AppState>, id: String) -> Result<String, String> {
-    state.store.attachment_path(id).map_err(map_err)
+    state.store().attachment_path(id).map_err(map_err)
 }
 
 #[tauri::command]
 pub fn open_attachment(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let path = state.store.attachment_path(id).map_err(map_err)?;
+    let path = state.store().attachment_path(id).map_err(map_err)?;
     platform::open_path(&path)
 }
 
@@ -650,7 +650,7 @@ pub fn search_items(
     limit: Option<u32>,
 ) -> Result<SearchResults, String> {
     state
-        .store
+        .store()
         .search(query, limit.unwrap_or(20))
         .map_err(map_err)
 }

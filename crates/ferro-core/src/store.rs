@@ -1925,6 +1925,247 @@ impl ProjectStore {
         crate::extensions::clear_agent_telemetry(&self.connection(), task_id)
     }
 
+    pub fn get_table_view_config(
+        &self,
+        project_id: &str,
+    ) -> Result<Option<crate::extensions::TableViewConfigRecord>, CoreError> {
+        crate::extensions::get_table_view_config(&self.connection(), project_id)
+    }
+
+    pub fn save_table_view_config(
+        &self,
+        project_id: &str,
+        config_json: &str,
+    ) -> Result<crate::extensions::TableViewConfigRecord, CoreError> {
+        crate::extensions::save_table_view_config(&self.connection(), project_id, config_json)
+    }
+
+    pub fn get_doc_link(
+        &self,
+        project_id: &str,
+    ) -> Result<Option<crate::extensions::DocLinkRecord>, CoreError> {
+        crate::extensions::get_doc_link(&self.connection(), project_id)
+    }
+
+    pub fn upsert_doc_link(
+        &self,
+        project_id: &str,
+        docs_dir: &str,
+        is_external: bool,
+    ) -> Result<crate::extensions::DocLinkRecord, CoreError> {
+        crate::extensions::upsert_doc_link(&self.connection(), project_id, docs_dir, is_external)
+    }
+
+    pub fn upsert_doc_index(
+        &self,
+        rec: &crate::extensions::DocIndexRecord,
+    ) -> Result<(), CoreError> {
+        crate::extensions::upsert_doc_index(&self.connection(), rec)
+    }
+
+    pub fn delete_doc_index(&self, doc_path: &str) -> Result<(), CoreError> {
+        crate::extensions::delete_doc_index(&self.connection(), doc_path)
+    }
+
+    pub fn list_doc_index(
+        &self,
+        project_id: &str,
+    ) -> Result<Vec<crate::extensions::DocIndexRecord>, CoreError> {
+        crate::extensions::list_doc_index(&self.connection(), project_id)
+    }
+
+    pub fn list_canvas_items(
+        &self,
+        project_id: &str,
+    ) -> Result<Vec<crate::extensions::CanvasItem>, CoreError> {
+        crate::extensions::list_canvas_items(&self.connection(), project_id)
+    }
+
+    pub fn upsert_canvas_item(
+        &self,
+        item: &crate::extensions::CanvasItem,
+    ) -> Result<crate::extensions::CanvasItem, CoreError> {
+        crate::extensions::upsert_canvas_item_in_conn(&self.connection(), item)
+    }
+
+    pub fn commit_canvas_batch(
+        &self,
+        project_id: &str,
+        upserts: &[crate::extensions::CanvasItem],
+        deleted_item_ids: &[String],
+    ) -> Result<(usize, usize), CoreError> {
+        let mut conn = self.connection();
+        crate::extensions::commit_canvas_batch(&mut conn, project_id, upserts, deleted_item_ids)
+    }
+
+    pub fn list_canvas_edges(
+        &self,
+        project_id: &str,
+    ) -> Result<Vec<crate::extensions::CanvasEdge>, CoreError> {
+        crate::extensions::list_canvas_edges(&self.connection(), project_id)
+    }
+
+    pub fn upsert_canvas_edge(
+        &self,
+        edge: &crate::extensions::CanvasEdge,
+    ) -> Result<crate::extensions::CanvasEdge, CoreError> {
+        crate::extensions::upsert_canvas_edge(&self.connection(), edge)
+    }
+
+    pub fn delete_canvas_edge(&self, edge_id: &str) -> Result<(), CoreError> {
+        crate::extensions::delete_canvas_edge(&self.connection(), edge_id)
+    }
+
+    // v1.3.0 Autonomous AI, Mission Control, Pet Chat & Automation State
+    pub fn create_agent_run(
+        &self,
+        vault_id: &str,
+        agent_name: &str,
+        task_id: Option<&str>,
+        branch_name: Option<&str>,
+        repo_path: Option<&str>,
+        summary: &str,
+    ) -> Result<crate::v13::AgentRunRecord, CoreError> {
+        crate::v13::create_agent_run(
+            &self.connection(),
+            vault_id,
+            agent_name,
+            task_id,
+            branch_name,
+            repo_path,
+            summary,
+        )
+    }
+
+    pub fn get_agent_run(&self, run_id: &str) -> Result<Option<crate::v13::AgentRunRecord>, CoreError> {
+        crate::v13::get_agent_run(&self.connection(), run_id)
+    }
+
+    pub fn list_agent_runs(&self, status_filter: Option<&str>) -> Result<Vec<crate::v13::AgentRunRecord>, CoreError> {
+        crate::v13::list_agent_runs(&self.connection(), status_filter)
+    }
+
+    pub fn add_agent_step(
+        &self,
+        run_id: &str,
+        title: &str,
+        detail: &str,
+        status: &str,
+        progress_pct: Option<i64>,
+    ) -> Result<crate::v13::AgentStepRecord, CoreError> {
+        crate::v13::add_agent_step(&self.connection(), run_id, title, detail, status, progress_pct)
+    }
+
+    pub fn list_agent_steps(&self, run_id: &str) -> Result<Vec<crate::v13::AgentStepRecord>, CoreError> {
+        crate::v13::list_agent_steps(&self.connection(), run_id)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_agent_run_review(
+        &self,
+        run_id: &str,
+        status: &str,
+        summary: Option<&str>,
+        diff_snapshot: Option<&str>,
+        branch_name: Option<&str>,
+        feedback: Option<&str>,
+        progress_pct: Option<i64>,
+    ) -> Result<crate::v13::AgentRunRecord, CoreError> {
+        crate::v13::update_agent_run_review(
+            &self.connection(),
+            run_id,
+            status,
+            summary,
+            diff_snapshot,
+            branch_name,
+            feedback,
+            progress_pct,
+        )
+    }
+
+    pub fn append_pet_chat_message(
+        &self,
+        role: &str,
+        source: &str,
+        content: &str,
+        action_json: Option<&str>,
+    ) -> Result<crate::v13::PetChatMessageRecord, CoreError> {
+        crate::v13::append_pet_chat_message(&self.connection(), role, source, content, action_json)
+    }
+
+    pub fn list_pet_chat_history(&self, limit: usize) -> Result<Vec<crate::v13::PetChatMessageRecord>, CoreError> {
+        crate::v13::list_pet_chat_history(&self.connection(), limit)
+    }
+
+    pub fn clear_pet_chat_history(&self) -> Result<(), CoreError> {
+        crate::v13::clear_pet_chat_history(&self.connection())
+    }
+
+    pub fn get_git_automation_state(
+        &self,
+        repo_key: &str,
+    ) -> Result<Option<crate::v13::GitAutomationStateRecord>, CoreError> {
+        crate::v13::get_git_automation_state(&self.connection(), repo_key)
+    }
+
+    pub fn upsert_git_automation_state(
+        &self,
+        rec: &crate::v13::GitAutomationStateRecord,
+    ) -> Result<(), CoreError> {
+        crate::v13::upsert_git_automation_state(&self.connection(), rec)
+    }
+
+    pub fn record_cli_hook_trust(&self, hook_hash: &str, rule_id: &str, command: &str) -> Result<(), CoreError> {
+        crate::v13::record_cli_hook_trust(&self.connection(), hook_hash, rule_id, command)
+    }
+
+    pub fn remove_cli_hook_trust(&self, hook_hash: &str) -> Result<(), CoreError> {
+        crate::v13::remove_cli_hook_trust(&self.connection(), hook_hash)
+    }
+
+    pub fn enqueue_pet_message(&self, kind: &str, payload_json: &str) -> Result<crate::v13::PetQueueItem, CoreError> {
+        crate::v13::enqueue_pet_message(&self.connection(), kind, payload_json)
+    }
+
+    pub fn drain_pet_queue(&self) -> Result<Vec<crate::v13::PetQueueItem>, CoreError> {
+        let mut conn = self.connection();
+        crate::v13::drain_pet_queue(&mut conn)
+    }
+
+    pub fn apply_architect_graph_tx(
+        &self,
+        project_id: &str,
+        epic_title: &str,
+        drafts: &[crate::v13::ArchitectTaskDraft],
+    ) -> Result<crate::v13::ArchitectCommitResult, CoreError> {
+        let mut conn = self.connection();
+        crate::v13::apply_architect_graph_tx(&mut conn, project_id, epic_title, drafts)
+    }
+
+    pub fn undo_architect_graph_tx(&self, task_ids: &[String]) -> Result<usize, CoreError> {
+        let mut conn = self.connection();
+        crate::v13::undo_architect_graph_tx(&mut conn, task_ids)
+    }
+
+    /// Stops any currently running timers (recording elapsed time) before switching Vaults.
+    pub fn stop_all_running_timers(&self) -> Result<usize, CoreError> {
+        let task_ids: Vec<String> = {
+            let conn = self.connection();
+            let mut stmt = conn.prepare(
+                "SELECT DISTINCT task_id FROM task_time_entry WHERE ended_at IS NULL",
+            )?;
+            let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
+        let mut stopped = 0usize;
+        for tid in task_ids {
+            if self.stop_timer(tid)?.is_some() {
+                stopped += 1;
+            }
+        }
+        Ok(stopped)
+    }
+
     /// Safely replaces the live SQLite file on disk with `backup_path` (releasing WAL/SHM locks first)
     /// and reopens the connection. Rolls back to `pre_restore_path` if reopening fails.
     pub fn replace_database_file(

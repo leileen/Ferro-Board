@@ -306,7 +306,7 @@ pub fn set_task_recurrence(
     };
 
     let task = state
-        .store
+        .store()
         .task(task_id.clone())
         .map_err(map_err)?
         .ok_or_else(|| "Task not found.".to_string())?;
@@ -337,7 +337,7 @@ pub fn undo_recurring_spawn(
     state: State<'_, AppState>,
     spawned_task_id: String,
 ) -> Result<(), String> {
-    undo_recurring_spawn_in_store(&state.store, &state.recurrence_path(), &spawned_task_id)
+    undo_recurring_spawn_in_store(&state.store(), &state.recurrence_path(), &spawned_task_id)
 }
 
 #[cfg(test)]

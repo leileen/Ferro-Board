@@ -95,6 +95,17 @@ export function WidgetApp() {
     let unlistenDb: (() => void) | undefined;
     let unlistenState: (() => void) | undefined;
     let unlistenFocus: (() => void) | undefined;
+    let unlistenVault: (() => void) | undefined;
+
+    void api
+      .onVaultSwitched(() => {
+        setProjects([]);
+        setTasks([]);
+        void loadWorkspace();
+      })
+      .then((fn) => {
+        unlistenVault = fn;
+      });
 
     void api
       .onSettingsChanged((next) => applyExternalSettings(next))
@@ -138,6 +149,7 @@ export function WidgetApp() {
       unlistenDb?.();
       unlistenState?.();
       unlistenFocus?.();
+      unlistenVault?.();
     };
   }, [applyExternalSettings, hydrateSettings, loadWorkspace]);
 

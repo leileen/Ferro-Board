@@ -8,6 +8,7 @@ import {
   CalendarRange,
   Clock,
   Database,
+  FileText,
   Filter,
   Flame,
   Home,
@@ -19,7 +20,9 @@ import {
   Pin as PinIcon,
   Plus,
   Settings,
+  ShieldCheck,
   Star,
+  Table2,
   Trash2,
 } from 'lucide-react';
 
@@ -40,6 +43,7 @@ import {
 } from '@/stores/useSavedViewsStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
+import { VaultSidebarPill } from '@/features/vaults/VaultSidebarPill';
 
 const SAVED_VIEW_ICONS: Record<string, typeof Bookmark> = {
   bookmark: Bookmark,
@@ -60,9 +64,12 @@ const NAV_ITEMS: { id: WorkspaceView; labelKey: TranslationKey; icon: typeof Hom
   { id: 'home', labelKey: 'nav.home', icon: Home },
   { id: 'overview', labelKey: 'nav.overview', icon: LayoutGrid },
   { id: 'board', labelKey: 'nav.board', icon: Kanban },
+  { id: 'table', labelKey: 'nav.table', icon: Table2 },
+  { id: 'docs', labelKey: 'nav.docs', icon: FileText },
   { id: 'calendar', labelKey: 'nav.calendar', icon: CalendarDays },
   { id: 'gantt', labelKey: 'nav.gantt', icon: CalendarClock },
   { id: 'graph', labelKey: 'nav.graph', icon: Network },
+  { id: 'mission-control', labelKey: 'nav.missionControl', icon: ShieldCheck },
   { id: 'insights', labelKey: 'nav.insights', icon: BarChart3 },
   { id: 'cycles', labelKey: 'nav.cycles', icon: CalendarRange },
 ];
@@ -119,8 +126,10 @@ export function Sidebar({ open, isCompact, onCloseCompact }: SidebarProps) {
       className="fb-sidebar flex h-full shrink-0 flex-col overflow-hidden"
       style={{ zIndex: 'var(--fb-z-sidebar)' }}
     >
+      <VaultSidebarPill />
+
       {/* Navigation Views with Sliding Glass Lens / M3 Expressive Pill */}
-      <nav ref={navRef} className="relative flex flex-col gap-0.5 px-3 pt-3">
+      <nav ref={navRef} className="relative flex flex-col gap-0.5 px-3 pt-2.5">
         <SlidingIndicator rect={navLensRect} variant="nav" />
         {NAV_ITEMS.map(({ id, labelKey, icon: Icon }) => {
           const active = activeView === id;

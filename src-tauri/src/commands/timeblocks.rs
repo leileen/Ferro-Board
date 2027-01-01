@@ -224,7 +224,7 @@ pub fn upsert_time_block(
     block: TimeBlock,
 ) -> Result<TimeBlock, String> {
     let saved = upsert_time_block_file(&state.timeblocks_path(), block)?;
-    emit_state_changed(&app, &state.store, "main", "timeblock_updated");
+    emit_state_changed(&app, &state.store(), "main", "timeblock_updated");
     Ok(saved)
 }
 
@@ -235,7 +235,7 @@ pub fn delete_time_block(
     id: String,
 ) -> Result<(), String> {
     delete_time_block_file(&state.timeblocks_path(), &id)?;
-    emit_state_changed(&app, &state.store, "main", "timeblock_deleted");
+    emit_state_changed(&app, &state.store(), "main", "timeblock_deleted");
     Ok(())
 }
 
@@ -247,7 +247,7 @@ pub fn get_planned_vs_actual(
     project_id: Option<String>,
 ) -> Result<PlannedVsActualSummary, String> {
     compute_planned_vs_actual(
-        &state.store,
+        &state.store(),
         &state.timeblocks_path(),
         &start_date,
         &end_date,

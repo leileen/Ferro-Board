@@ -109,6 +109,20 @@ export function QuickCaptureApp() {
     let unlistenOpened: (() => void) | undefined;
     let unlistenSettings: (() => void) | undefined;
     let unlistenState: (() => void) | undefined;
+    let unlistenVault: (() => void) | undefined;
+
+    void api
+      .onVaultSwitched(() => {
+        setProjects([]);
+        setLanes([]);
+        setLabels([]);
+        setSelectedProjectId('');
+        setSelectedLaneId('');
+        void loadProjects();
+      })
+      .then((fn) => {
+        unlistenVault = fn;
+      });
 
     void api
       .onQuickCaptureOpened(() => {
@@ -146,6 +160,7 @@ export function QuickCaptureApp() {
       unlistenOpened?.();
       unlistenSettings?.();
       unlistenState?.();
+      unlistenVault?.();
       window.removeEventListener('focus', onWindowFocus);
     };
   }, [applyExternalSettings, focusInput, hydrateSettings, loadProjects]);

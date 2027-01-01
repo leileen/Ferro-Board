@@ -38,6 +38,18 @@ pub enum AutomationTrigger {
         #[serde(default, rename = "labelId")]
         label_id: Option<String>,
     },
+    GitBranchCheckedOut {
+        #[serde(default, rename = "branchPattern")]
+        branch_pattern: Option<String>,
+    },
+    GitCommitMentioned {
+        #[serde(default, rename = "branchPattern")]
+        branch_pattern: Option<String>,
+    },
+    GitBranchMerged {
+        #[serde(default, rename = "targetBranch")]
+        target_branch: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -61,6 +73,33 @@ pub enum AutomationAction {
     SendNotification {
         message: String,
     },
+    AppendTaskLog {
+        template: String,
+    },
+    RunCliHook {
+        program: String,
+        #[serde(default)]
+        args: Vec<String>,
+        #[serde(default)]
+        cwd: Option<String>,
+        #[serde(default = "default_cli_timeout", rename = "timeoutSecs")]
+        timeout_secs: u64,
+    },
+    SendWebhook {
+        preset: crate::webhook::WebhookPreset,
+        #[serde(rename = "secretId")]
+        secret_id: String,
+        #[serde(default, rename = "chatId")]
+        chat_id: Option<String>,
+        #[serde(rename = "messageTemplate")]
+        message_template: String,
+        #[serde(default, rename = "customJsonTemplate")]
+        custom_json_template: Option<String>,
+    },
+}
+
+fn default_cli_timeout() -> u64 {
+    30
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -93,6 +132,8 @@ pub struct AutomationLogEntry {
     pub status: String,
     #[serde(default)]
     pub error: Option<String>,
+    #[serde(default)]
+    pub output_log: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -148,6 +189,22 @@ pub enum AutomationEvent {
         task: TaskItem,
         label_id: String,
     },
+    GitBranchCheckedOut {
+        task: TaskItem,
+        branch: String,
+    },
+    GitCommitMentioned {
+        task: TaskItem,
+        sha: String,
+        message: String,
+        branch: String,
+    },
+    GitBranchMerged {
+        task: TaskItem,
+        branch: String,
+        target_branch: String,
+        sha: String,
+    },
 }
 
 impl AutomationEvent {
@@ -157,7 +214,34 @@ impl AutomationEvent {
             | AutomationEvent::TaskMovedToLane { task }
             | AutomationEvent::TaskCreatedInLane { task }
             | AutomationEvent::PriorityChanged { task, .. }
-            | AutomationEvent::LabelAdded { task, .. } => task,
+            | AutomationEvent::LabelAdded { task, .. }
+            | AutomationEvent::GitBranchCheckedOut { task, .. }
+            | AutomationEvent::GitCommitMentioned { task, .. }
+            | AutomationEvent::GitBranchMerged { task, .. } => task,
+        }
+    }
+
+    pub fn git_branch(&self) -> Option<&str> {
+        match self {
+            AutomationEvent::GitBranchCheckedOut { branch, .. }
+            | AutomationEvent::GitCommitMentioned { branch, .. }
+            | AutomationEvent::GitBranchMerged { branch, .. } => Some(branch.as_str()),
+            _ => None,
+        }
+    }
+
+    pub fn git_sha(&self) -> Option<&str> {
+        match self {
+            AutomationEvent::GitCommitMentioned { sha, .. }
+            | AutomationEvent::GitBranchMerged { sha, .. } => Some(sha.as_str()),
+            _ => None,
+        }
+    }
+
+    pub fn git_message(&self) -> Option<&str> {
+        match self {
+            AutomationEvent::GitCommitMentioned { message, .. } => Some(message.as_str()),
+            _ => None,
         }
     }
 }
@@ -220,6 +304,29 @@ fn trigger_matches(trigger: &AutomationTrigger, event: &AutomationEvent) -> bool
                 label_id: added_id, ..
             },
         ) => label_id.as_deref().is_some_and(|l| !l.is_empty() && l == added_id),
+        (
+            AutomationTrigger::GitBranchCheckedOut { branch_pattern },
+            AutomationEvent::GitBranchCheckedOut { branch, .. },
+        ) => match branch_pattern.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(pat) => branch.to_ascii_lowercase().contains(&pat.to_ascii_lowercase()),
+            None => true,
+        },
+        (
+            AutomationTrigger::GitCommitMentioned { branch_pattern },
+            AutomationEvent::GitCommitMentioned { branch, .. },
+        ) => match branch_pattern.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(pat) => branch.to_ascii_lowercase().contains(&pat.to_ascii_lowercase()),
+            None => true,
+        },
+        (
+            AutomationTrigger::GitBranchMerged { target_branch },
+            AutomationEvent::GitBranchMerged { target_branch: actual, .. },
+        ) => match target_branch.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(expected) => expected
+                .split(',')
+                .any(|e| e.trim().eq_ignore_ascii_case(actual)),
+            None => true,
+        },
         _ => false,
     }
 }
@@ -254,11 +361,13 @@ struct ExecOutcome {
     summary: String,
     undo: Option<AutomationUndoHint>,
     follow_ups: Vec<AutomationEvent>,
+    output_log: Option<String>,
 }
 
 fn execute_action(
     store: &ProjectStore,
     task: &TaskItem,
+    event: &AutomationEvent,
     action: &AutomationAction,
     notifier: Option<&dyn Fn(&str, &str)>,
 ) -> Result<Option<ExecOutcome>, String> {
@@ -312,6 +421,7 @@ fn execute_action(
                     lane_id: prev_lane_id,
                 }),
                 follow_ups,
+                output_log: None,
             }))
         }
         AutomationAction::StopActiveTimer => {
@@ -320,6 +430,7 @@ fn execute_action(
                     summary: format!("Stopped timer ({}s logged)", entry.seconds),
                     undo: None,
                     follow_ups: Vec::new(),
+                    output_log: None,
                 }));
             }
             // ferro-core auto-stops running timers inside move_task when entering Done;
@@ -334,6 +445,7 @@ fn execute_action(
                     summary: format!("Stopped timer ({}s logged)", recent.seconds),
                     undo: None,
                     follow_ups: Vec::new(),
+                    output_log: None,
                 }));
             }
             Ok(None)
@@ -362,6 +474,7 @@ fn execute_action(
                 summary: format!("Assigned to cycle '{}'", cycle.name),
                 undo: None,
                 follow_ups: Vec::new(),
+                output_log: None,
             }))
         }
         AutomationAction::SetPriority { priority } => {
@@ -382,6 +495,7 @@ fn execute_action(
                     task: saved,
                     new_priority: *priority,
                 }],
+                output_log: None,
             }))
         }
         AutomationAction::AddLabel { label_id } => {
@@ -404,6 +518,7 @@ fn execute_action(
                     task: saved,
                     label_id: label_id.clone(),
                 }],
+                output_log: None,
             }))
         }
         AutomationAction::SendNotification { message } => {
@@ -424,6 +539,123 @@ fn execute_action(
                 summary: format!("Notification: {body}"),
                 undo: None,
                 follow_ups: Vec::new(),
+                output_log: None,
+            }))
+        }
+        AutomationAction::AppendTaskLog { template } => {
+            let sha = event.git_sha().unwrap_or("");
+            let short_sha = &sha[..sha.len().min(7)];
+            let branch = event.git_branch().unwrap_or("");
+            let msg = event.git_message().unwrap_or("");
+            if !short_sha.is_empty() && fresh.notes.contains(short_sha) {
+                return Ok(None);
+            }
+            let rendered = template
+                .replace("{sha}", short_sha)
+                .replace("{branch}", branch)
+                .replace("{message}", msg)
+                .replace("{title}", &fresh.title);
+            let line = format!("- Git [{short_sha}]: {}", rendered.trim());
+            let mut updated = fresh;
+            if updated.notes.trim().is_empty() {
+                updated.notes = line.clone();
+            } else {
+                updated.notes = format!("{}\n{line}", updated.notes.trim_end());
+            }
+            store.update_task(updated).map_err(map_err)?;
+            Ok(Some(ExecOutcome {
+                summary: format!("Appended Git log ({short_sha})"),
+                undo: None,
+                follow_ups: Vec::new(),
+                output_log: Some(line),
+            }))
+        }
+        AutomationAction::RunCliHook {
+            program,
+            args,
+            cwd,
+            timeout_secs,
+        } => {
+            let spec = crate::safe_cli::CliHookSpec {
+                program: program.clone(),
+                args: args.clone(),
+                cwd: cwd.clone(),
+                timeout_secs: *timeout_secs,
+            };
+            let proj_key = store
+                .projects(true)
+                .unwrap_or_default()
+                .into_iter()
+                .find(|p| p.id == fresh.project_id)
+                .map(|p| p.key)
+                .unwrap_or_default();
+            let task_code = format!("{proj_key}-{}", fresh.number);
+            let branch = event.git_branch().unwrap_or("");
+            let status_s = format_status(fresh.status);
+            let vault_id = std::env::var("FERRO_ACTIVE_VAULT_ID").unwrap_or_else(|_| "default".to_string());
+            let env_vars = [
+                ("FERRO_TASK_ID", fresh.id.as_str()),
+                ("FERRO_TASK_CODE", task_code.as_str()),
+                ("FERRO_TASK_TITLE", fresh.title.as_str()),
+                ("FERRO_VAULT_ID", vault_id.as_str()),
+                ("FERRO_PROJECT_KEY", proj_key.as_str()),
+                ("FERRO_BRANCH", branch),
+                ("FERRO_STATUS", status_s),
+            ];
+            let trust_path = crate::safe_cli::local_trust_store_path();
+            match crate::safe_cli::execute_cli_hook(&spec, &env_vars, &trust_path, None) {
+                Ok(res) => Ok(Some(ExecOutcome {
+                    summary: if res.timed_out {
+                        format!("CLI hook timed out ({timeout_secs}s)")
+                    } else {
+                        format!("CLI hook exit {}", res.exit_code.unwrap_or(-1))
+                    },
+                    undo: None,
+                    follow_ups: Vec::new(),
+                    output_log: if res.combined_redacted.is_empty() {
+                        None
+                    } else {
+                        Some(res.combined_redacted)
+                    },
+                })),
+                Err(err) => Err(err),
+            }
+        }
+        AutomationAction::SendWebhook {
+            preset,
+            secret_id,
+            chat_id,
+            message_template,
+            custom_json_template,
+        } => {
+            let branch = event.git_branch().unwrap_or("");
+            let rendered = message_template
+                .replace("{title}", &fresh.title)
+                .replace("{status}", format_status(fresh.status))
+                .replace("{branch}", branch);
+            let preset_copy = *preset;
+            let secret_copy = secret_id.clone();
+            let chat_copy = chat_id.clone();
+            let tpl_copy = custom_json_template.clone();
+            std::thread::spawn(move || {
+                let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+                    return;
+                };
+                if let Err(err) = rt.block_on(crate::webhook::dispatch_webhook(
+                    preset_copy,
+                    &secret_copy,
+                    chat_copy.as_deref(),
+                    &rendered,
+                    tpl_copy.as_deref(),
+                )) {
+                    eprintln!("[webhook] dispatch error: {err}");
+                }
+            });
+            Ok(Some(ExecOutcome {
+                summary: format!("Dispatched webhook ({secret_id})"),
+                undo: None,
+                follow_ups: Vec::new(),
+                output_log: None,
             }))
         }
     }
@@ -518,6 +750,7 @@ fn evaluate_recursive(
                     depth,
                     status: "skipped_depth".to_string(),
                     error: Some(format!("Exceeded MAX_DEPTH={MAX_DEPTH}")),
+                    output_log: None,
                 },
             );
             *dirty = true;
@@ -541,6 +774,7 @@ fn evaluate_recursive(
                     depth,
                     status: "skipped_cycle".to_string(),
                     error: Some("Rule already visited in this execution chain".to_string()),
+                    output_log: None,
                 },
             );
             *dirty = true;
@@ -549,7 +783,7 @@ fn evaluate_recursive(
 
         visited_rule_ids.insert(rule_id.clone());
 
-        match execute_action(store, &task, &action, notifier) {
+        match execute_action(store, &task, &event, &action, notifier) {
             Ok(Some(outcome)) => {
                 data.rules[idx].last_run_at = Some(now);
                 data.rules[idx].run_count = data.rules[idx].run_count.saturating_add(1);
@@ -566,6 +800,7 @@ fn evaluate_recursive(
                         depth,
                         status: "executed".to_string(),
                         error: None,
+                        output_log: outcome.output_log,
                     },
                 );
                 *dirty = true;
@@ -595,6 +830,11 @@ fn evaluate_recursive(
                 // No-op (e.g. no running timer, task already in target lane).
             }
             Err(err) => {
+                let status = if err.starts_with("BLOCKED_UNTRUSTED") {
+                    "blocked_untrusted"
+                } else {
+                    "error"
+                };
                 push_log(
                     data,
                     AutomationLogEntry {
@@ -603,11 +843,16 @@ fn evaluate_recursive(
                         rule_name,
                         task_id: task.id.clone(),
                         task_title: task.title.clone(),
-                        action_summary: "Action failed".to_string(),
+                        action_summary: if status == "blocked_untrusted" {
+                            "Blocked (Untrusted CLI hook)".to_string()
+                        } else {
+                            "Action failed".to_string()
+                        },
                         executed_at: now,
                         depth,
-                        status: "error".to_string(),
+                        status: status.to_string(),
                         error: Some(err),
+                        output_log: None,
                     },
                 );
                 *dirty = true;
@@ -628,7 +873,7 @@ pub fn dispatch_for_app(app: &AppHandle, state: &AppState, event: AutomationEven
     };
 
     if let Ok(executed) = evaluate_event(
-        &state.store,
+        &state.store(),
         &state.automations_path(),
         &state.is_syncing,
         event,
@@ -638,7 +883,7 @@ pub fn dispatch_for_app(app: &AppHandle, state: &AppState, event: AutomationEven
         for evt in &executed {
             let _ = app.emit("automation:executed", evt);
         }
-        emit_state_changed(app, &state.store, "automation", "rule_executed");
+        emit_state_changed(app, &state.store(), "automation", "rule_executed");
     }
 }
 
@@ -653,10 +898,10 @@ pub fn check_and_dispatch_parent_subtasks_done(
     let Some(parent_id) = task.parent_id.clone() else {
         return;
     };
-    if let Ok(siblings) = state.store.subtasks(parent_id.clone())
+    if let Ok(siblings) = state.store().subtasks(parent_id.clone())
         && !siblings.is_empty()
         && siblings.iter().all(|s| s.status == TaskStatus::Done)
-        && let Ok(Some(parent)) = state.store.task(parent_id)
+        && let Ok(Some(parent)) = state.store().task(parent_id)
     {
         dispatch_for_app(app, state, AutomationEvent::AllSubtasksDone { task: parent });
     }

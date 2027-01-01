@@ -473,7 +473,7 @@ pub async fn ai_breakdown_task(
         );
     }
     let task = state
-        .store
+        .store()
         .task(task_id.clone())
         .map_err(map_err)?
         .ok_or_else(|| "Task not found.".to_string())?;
@@ -518,7 +518,7 @@ pub async fn ai_weekly_summary(
         );
     }
     let (title, task_count, context) = build_weekly_summary_context(
-        &state.store,
+        &state.store(),
         project_id.as_deref(),
         cycle_id.as_deref(),
     )?;

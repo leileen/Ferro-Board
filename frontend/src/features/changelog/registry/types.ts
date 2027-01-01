@@ -18,7 +18,16 @@ export interface TourStep {
   placement?: 'top' | 'bottom' | 'left' | 'right' | 'center';
 }
 
-export type SandboxKind = 'custom-fields' | 'gantt-cascade';
+export type SandboxKind =
+  | 'custom-fields'
+  | 'gantt-cascade'
+  | 'virtual-table'
+  | 'notion-docs'
+  | 'spatial-whiteboard'
+  | 'v13-pet-chat-mcp'
+  | 'v13-ai-architect'
+  | 'v13-mission-control'
+  | 'v13-git-power-automations';
 export type SimulatorKind = 'drop-shelf' | 'deep-work-soundscape';
 
 export interface DemoConfig {

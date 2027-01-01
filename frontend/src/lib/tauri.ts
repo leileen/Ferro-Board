@@ -241,7 +241,7 @@ export async function getWidgetShortcutStatus(): Promise<ShortcutStatus> {
   if (!isTauri()) {
     return {
       enabled: true,
-      shortcut: 'Ctrl+Shift+W',
+      shortcut: 'Alt+Shift+W',
       registered: false,
       error: null,
     };
@@ -2236,4 +2236,477 @@ export async function getDeepWorkSummary(
 export async function getFocusAssistStatus(): Promise<{ supported: boolean; dndActive: boolean }> {
   if (!isTauri()) return { supported: false, dndActive: false };
   return invoke<{ supported: boolean; dndActive: boolean }>('get_focus_assist_status');
+}
+
+// ── v1.2.0 Stage 1: Multi-Vaults Engine ─────────────────────────────────────
+
+export async function listVaults(): Promise<import('./types').VaultInfo[]> {
+  if (!isTauri()) return [];
+  return invoke<import('./types').VaultInfo[]>('list_vaults');
+}
+
+export async function getActiveVault(): Promise<import('./types').VaultInfo | null> {
+  if (!isTauri()) return null;
+  return invoke<import('./types').VaultInfo>('get_active_vault');
+}
+
+export async function createVault(args: {
+  name: string;
+  icon?: string;
+  accentColor?: string;
+  rootDir?: string;
+}): Promise<import('./types').VaultInfo> {
+  return invoke<import('./types').VaultInfo>('create_vault', {
+    name: args.name,
+    icon: args.icon ?? null,
+    accentColor: args.accentColor ?? null,
+    rootDir: args.rootDir ?? null,
+  });
+}
+
+export async function openExistingVault(args: {
+  folderPath: string;
+  name?: string;
+  icon?: string;
+  accentColor?: string;
+}): Promise<import('./types').VaultInfo> {
+  return invoke<import('./types').VaultInfo>('open_existing_vault', {
+    folderPath: args.folderPath,
+    name: args.name ?? null,
+    icon: args.icon ?? null,
+    accentColor: args.accentColor ?? null,
+  });
+}
+
+export async function updateVault(args: {
+  id: string;
+  name: string;
+  icon: string;
+  accentColor: string;
+}): Promise<import('./types').VaultInfo> {
+  return invoke<import('./types').VaultInfo>('update_vault', {
+    id: args.id,
+    name: args.name,
+    icon: args.icon,
+    accentColor: args.accentColor,
+  });
+}
+
+export async function removeVault(id: string, deleteFiles = false): Promise<void> {
+  return invoke<void>('remove_vault', { id, deleteFiles });
+}
+
+export async function switchVault(
+  vaultId: string,
+): Promise<import('./types').VaultSwitchedPayload> {
+  return invoke<import('./types').VaultSwitchedPayload>('switch_vault', { vaultId });
+}
+
+export async function onVaultSwitched(
+  handler: (payload: import('./types').VaultSwitchedPayload) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen<import('./types').VaultSwitchedPayload>('ferro:vault-switched', (event) => {
+    handler(event.payload);
+  });
+}
+
+// ── v1.2.0 Stage 2: Virtual Table View ──────────────────────────────────────
+
+export async function getTableViewConfig(
+  projectId: string,
+): Promise<{ id: string; projectId: string; configJson: string; updatedAt: number } | null> {
+  if (!isTauri()) return null;
+  return invoke('get_table_view_config', { projectId });
+}
+
+export async function saveTableViewConfig(
+  projectId: string,
+  configJson: string,
+): Promise<{ id: string; projectId: string; configJson: string; updatedAt: number } | null> {
+  if (!isTauri()) return null;
+  return invoke('save_table_view_config', { projectId, configJson });
+}
+
+// ── v1.2.0 Stage 3: Local Markdown Docs Hub ─────────────────────────────────
+
+export async function getProjectDocsRoot(
+  projectId: string,
+): Promise<import('./types').DocsRootInfo> {
+  return invoke('get_project_docs_root', { projectId });
+}
+
+export async function setProjectDocsRoot(
+  projectId: string,
+  docsDir: string,
+  isExternal: boolean,
+): Promise<import('./types').DocsRootInfo> {
+  return invoke('set_project_docs_root', { projectId, docsDir, isExternal });
+}
+
+export async function listProjectDocs(
+  projectId: string,
+): Promise<import('./types').DocTreeNode[]> {
+  if (!isTauri()) return [];
+  return invoke('list_project_docs', { projectId });
+}
+
+export async function readDoc(
+  projectId: string,
+  relPath: string,
+): Promise<import('./types').DocReadResult> {
+  return invoke('read_doc', { projectId, relPath });
+}
+
+export async function saveDoc(
+  projectId: string,
+  relPath: string,
+  content: string,
+): Promise<import('./types').DocSaveResult> {
+  return invoke('save_doc', { projectId, relPath, content });
+}
+
+export async function createDoc(
+  projectId: string,
+  relPath: string,
+  initialContent?: string,
+): Promise<import('./types').DocReadResult> {
+  return invoke('create_doc', {
+    projectId,
+    relPath,
+    initialContent: initialContent ?? null,
+  });
+}
+
+export async function createDocFolder(projectId: string, relPath: string): Promise<void> {
+  return invoke('create_doc_folder', { projectId, relPath });
+}
+
+export async function renameDoc(
+  projectId: string,
+  oldRelPath: string,
+  newRelPath: string,
+): Promise<string> {
+  return invoke('rename_doc', { projectId, oldRelPath, newRelPath });
+}
+
+export async function deleteDoc(projectId: string, relPath: string): Promise<void> {
+  return invoke('delete_doc', { projectId, relPath });
+}
+
+export async function extractTaskFromDoc(args: {
+  projectId: string;
+  docPath: string;
+  title: string;
+  laneId?: string | null;
+}): Promise<{ task: TaskItem; taskCode: string }> {
+  return invoke('extract_task_from_doc', {
+    projectId: args.projectId,
+    docPath: args.docPath,
+    title: args.title,
+    laneId: args.laneId ?? null,
+  });
+}
+
+export async function pasteDocImage(
+  imageBytes: number[],
+  filenameHint?: string,
+): Promise<import('./types').PasteImageResult> {
+  return invoke('paste_doc_image', {
+    imageBytes,
+    filenameHint: filenameHint ?? null,
+  });
+}
+
+export async function getProjectDocIndex(
+  projectId: string,
+): Promise<import('./types').DocIndexRecord[]> {
+  if (!isTauri()) return [];
+  return invoke('get_project_doc_index', { projectId });
+}
+
+export async function onDocExternalChanged(
+  handler: (payload: { projectId: string; relPath: string; contentHash: string }) => void,
+): Promise<UnlistenFn> {
+  if (!isTauri()) return () => {};
+  return listen('ferro:doc-external-changed', (event) => {
+    handler(event.payload as { projectId: string; relPath: string; contentHash: string });
+  });
+}
+
+// ── v1.2.0 Stage 4: Spatial Whiteboard ──────────────────────────────────────
+
+export async function getWhiteboardData(
+  projectId: string,
+): Promise<import('./types').WhiteboardData> {
+  if (!isTauri()) return { items: [], edges: [] };
+  return invoke('get_whiteboard_data', { projectId });
+}
+
+export async function upsertCanvasItem(
+  item: import('./types').CanvasItem,
+): Promise<import('./types').CanvasItem> {
+  return invoke('upsert_canvas_item', { item });
+}
+
+export async function deleteCanvasItems(
+  projectId: string,
+  itemIds: string[],
+): Promise<void> {
+  return invoke('delete_canvas_items', { projectId, itemIds });
+}
+
+export async function commitWhiteboardMove(
+  projectId: string,
+  items: import('./types').CanvasItem[],
+  taskPositions: Record<string, NodePosition>,
+): Promise<void> {
+  return invoke('commit_whiteboard_move', { projectId, items, taskPositions });
+}
+
+export async function upsertCanvasEdge(
+  edge: import('./types').CanvasEdge,
+): Promise<import('./types').CanvasEdge> {
+  return invoke('upsert_canvas_edge', { edge });
+}
+
+export async function deleteCanvasEdge(edgeId: string): Promise<void> {
+  return invoke('delete_canvas_edge', { edgeId });
+}
+
+export async function pasteWhiteboardImage(
+  imageBytes: number[],
+  filenameHint?: string,
+): Promise<import('./types').PasteImageResult> {
+  return invoke('paste_whiteboard_image', {
+    imageBytes,
+    filenameHint: filenameHint ?? null,
+  });
+}
+
+// ── v1.3.0 Stage 1: MCP Self-Test & Mission Control ─────────────────────────
+
+export async function testMcpSelfCheck(
+  greetingMessage?: string,
+): Promise<import('./types').McpSelfTestResult> {
+  if (!isTauri()) {
+    return {
+      ok: true,
+      latencyMs: 12,
+      toolCount: 13,
+      binaryPath: 'ferro-mcp.exe',
+      bridgeConnected: true,
+      stdoutClean: true,
+      message: 'Handshake OK · 13 tools · 12 ms (web mock)',
+    };
+  }
+  return invoke('test_mcp_self_check', {
+    greetingMessage: greetingMessage ?? null,
+  });
+}
+
+export async function listAgentRuns(
+  statusFilter?: string | null,
+): Promise<import('./types').AgentRunRecord[]> {
+  if (!isTauri()) return [];
+  return invoke('list_agent_runs', { statusFilter: statusFilter ?? null });
+}
+
+export async function getAgentRunDetail(
+  runId: string,
+): Promise<import('./types').AgentRunDetailDto> {
+  return invoke('get_agent_run_detail', { runId });
+}
+
+export async function approveAgentRun(
+  runId: string,
+  note?: string,
+): Promise<import('./types').AgentRunRecord> {
+  return invoke('approve_agent_run', { runId, note: note ?? null });
+}
+
+export async function requestAgentChanges(
+  runId: string,
+  feedback: string,
+): Promise<import('./types').AgentRunRecord> {
+  return invoke('request_agent_changes', { runId, feedback });
+}
+
+export async function listPendingPetAsks(): Promise<import('./types').PendingPetAskInfo[]> {
+  if (!isTauri()) return [];
+  return invoke('list_pending_pet_asks');
+}
+
+export async function answerPetAsk(
+  askId: string,
+  answer: string | null,
+  dismissed = false,
+): Promise<boolean> {
+  if (!isTauri()) return true;
+  return invoke('answer_pet_ask', { askId, answer, dismissed });
+}
+
+// ── v1.3.0 Stage 2: Unified AI Providers, Pet Chat & AI Architect ───────────
+
+export async function getAiProviderStatus(): Promise<import('./types').AiProvidersOverview> {
+  if (!isTauri()) {
+    return {
+      enabled: false,
+      activeProvider: 'ollama',
+      activeBaseUrl: 'http://127.0.0.1:11434',
+      activeModel: 'qwen2.5:7b',
+      keys: [
+        { provider: 'gemini', configured: false, maskedHint: null },
+        { provider: 'claude', configured: false, maskedHint: null },
+        { provider: 'openai', configured: false, maskedHint: null },
+      ],
+    };
+  }
+  return invoke('get_ai_provider_status');
+}
+
+export async function saveAiApiKey(
+  provider: import('./types').AiProviderId,
+  apiKey: string,
+): Promise<import('./types').AiKeyStatus> {
+  return invoke('save_ai_api_key', { provider, apiKey });
+}
+
+export async function deleteAiApiKey(
+  provider: import('./types').AiProviderId,
+): Promise<void> {
+  return invoke('delete_ai_api_key', { provider });
+}
+
+export async function testAiProvider(params: {
+  provider: import('./types').AiProviderId;
+  baseUrl?: string | null;
+  model?: string | null;
+  timeoutSecs?: number;
+}): Promise<import('./types').AiConnectionResult> {
+  return invoke('test_ai_provider', {
+    provider: params.provider,
+    baseUrl: params.baseUrl ?? null,
+    model: params.model ?? null,
+    timeoutSecs: params.timeoutSecs ?? 30,
+  });
+}
+
+export async function petChatHistory(limit = 50): Promise<import('./types').PetChatMessageRecord[]> {
+  if (!isTauri()) return [];
+  return invoke('pet_chat_history', { limit });
+}
+
+export async function petChatClear(): Promise<void> {
+  if (!isTauri()) return;
+  return invoke('pet_chat_clear');
+}
+
+export async function petChatSend(
+  message: string,
+  projectId?: string | null,
+): Promise<import('./types').PetChatReply> {
+  if (!isTauri()) {
+    return { reply: `Preview reply for: ${message}`, source: 'local', action: null };
+  }
+  return invoke('pet_chat_send', { message, projectId: projectId ?? null });
+}
+
+export async function petChatExecuteAction(
+  action: import('./types').PetChatAction,
+  projectId?: string | null,
+): Promise<{ ok: boolean; taskId?: string; title?: string; minutes?: number }> {
+  return invoke('pet_chat_execute_action', { action, projectId: projectId ?? null });
+}
+
+export async function aiArchitectGeneratePlan(params: {
+  projectId: string;
+  sourceKind: 'doc' | 'spec';
+  docRelPath?: string | null;
+  rawSpec?: string | null;
+}): Promise<import('./types').ArchitectPlanPreview> {
+  return invoke('ai_architect_generate_plan', {
+    projectId: params.projectId,
+    sourceKind: params.sourceKind,
+    docRelPath: params.docRelPath ?? null,
+    rawSpec: params.rawSpec ?? null,
+  });
+}
+
+export async function aiArchitectCommitPlan(params: {
+  projectId: string;
+  epicTitle: string;
+  tasks: import('./types').ArchitectTaskDraft[];
+  docRelPath?: string | null;
+  insertBacklinks?: boolean;
+}): Promise<import('./types').ArchitectCommitResult> {
+  return invoke('ai_architect_commit_plan', {
+    projectId: params.projectId,
+    epicTitle: params.epicTitle,
+    tasks: params.tasks,
+    docRelPath: params.docRelPath ?? null,
+    insertBacklinks: params.insertBacklinks ?? false,
+  });
+}
+
+export async function aiArchitectUndoCommit(taskIds: string[]): Promise<number> {
+  return invoke('ai_architect_undo_commit', { taskIds });
+}
+
+export async function setCompanionChatOpen(
+  open: boolean,
+  width?: number,
+  height?: number,
+): Promise<void> {
+  if (!isTauri()) return;
+  return invoke('set_companion_chat_open', {
+    open,
+    width: width ?? null,
+    height: height ?? null,
+  });
+}
+
+// ── v1.3.0 Stage 4: Safe CLI Hooks & Webhooks ───────────────────────────────
+
+export interface CliHookTrustStatus {
+  ruleId: string;
+  hookHash: string;
+  trusted: boolean;
+}
+
+export async function getCliHookTrustStatuses(): Promise<CliHookTrustStatus[]> {
+  if (!isTauri()) return [];
+  return invoke('get_cli_hook_trust_statuses');
+}
+
+export async function trustCliHookRule(ruleId: string): Promise<CliHookTrustStatus> {
+  return invoke('trust_cli_hook_rule', { ruleId });
+}
+
+export async function revokeCliHookTrust(ruleId: string): Promise<void> {
+  return invoke('revoke_cli_hook_trust', { ruleId });
+}
+
+export async function saveWebhookSecret(secretId: string, secretValue: string): Promise<void> {
+  return invoke('save_webhook_secret', { secretId, secretValue });
+}
+
+export async function deleteWebhookSecret(secretId: string): Promise<void> {
+  return invoke('delete_webhook_secret', { secretId });
+}
+
+export async function testWebhookAction(params: {
+  preset: import('./types').WebhookPreset;
+  secretId: string;
+  chatId?: string | null;
+  messageTemplate?: string | null;
+  customJsonTemplate?: string | null;
+}): Promise<string> {
+  return invoke('test_webhook_action', {
+    preset: params.preset,
+    secretId: params.secretId,
+    chatId: params.chatId ?? null,
+    messageTemplate: params.messageTemplate ?? null,
+    customJsonTemplate: params.customJsonTemplate ?? null,
+  });
 }

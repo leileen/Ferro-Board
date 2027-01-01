@@ -3,6 +3,10 @@ import {
   Activity,
   ArrowRight,
   Plus,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Terminal,
   Trash2,
   Workflow,
   Zap,
@@ -28,6 +32,7 @@ import type {
   AutomationTrigger,
   Priority,
   TaskStatus,
+  WebhookPreset,
 } from '@/lib/types';
 import { useToastStore } from '@/stores/useToastStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
@@ -100,6 +105,53 @@ const PRESETS: PresetDef[] = [
   },
 ];
 
+const GIT_PRESETS: Array<{
+  id: string;
+  title: string;
+  desc: string;
+  buildRule: () => Omit<AutomationRule, 'lastRunAt' | 'runCount'>;
+}> = [
+  {
+    id: 'preset-git-checkout-doing',
+    title: 'Git Checkout feat/fb-XX → In Progress',
+    desc: 'Auto-moves matching task to Doing when switching to its branch.',
+    buildRule: () => ({
+      id: 'preset-git-checkout-doing',
+      name: 'Git Checkout branch → In Progress',
+      enabled: true,
+      projectId: null,
+      trigger: { kind: 'git_branch_checked_out', branchPattern: null },
+      action: { kind: 'move_to_lane', targetStatus: 'doing' },
+    }),
+  },
+  {
+    id: 'preset-git-commit-log',
+    title: 'Git Commit mentions code → Append Log',
+    desc: 'Appends commit SHA & message into task notes (idempotent).',
+    buildRule: () => ({
+      id: 'preset-git-commit-log',
+      name: 'Git Commit → Append task log',
+      enabled: true,
+      projectId: null,
+      trigger: { kind: 'git_commit_mentioned', branchPattern: null },
+      action: { kind: 'append_task_log', template: '{message} ({branch})' },
+    }),
+  },
+  {
+    id: 'preset-git-merge-done',
+    title: 'Git Merge into main → Done',
+    desc: 'Moves task to Done when merged into main/master (anti-pull-storm).',
+    buildRule: () => ({
+      id: 'preset-git-merge-done',
+      name: 'Git Merge main → Done',
+      enabled: true,
+      projectId: null,
+      trigger: { kind: 'git_branch_merged', targetBranch: 'main,master' },
+      action: { kind: 'move_to_lane', targetStatus: 'done' },
+    }),
+  },
+];
+
 function formatClock(ms: number | null | undefined): string {
   if (!ms) return '';
   try {
@@ -136,15 +188,31 @@ export function AutomationsSettingsPanel() {
   const [actionPriority, setActionPriority] = useState<Priority>('high');
   const [actionLabelId, setActionLabelId] = useState('');
   const [actionMessage, setActionMessage] = useState('Automation triggered: {title}');
+  const [logTemplate, setLogTemplate] = useState('{message} ({branch})');
+  const [gitPattern, setGitPattern] = useState('');
+  const [cliProgram, setCliProgram] = useState('');
+  const [cliArgs, setCliArgs] = useState('');
+  const [cliCwd, setCliCwd] = useState('');
+  const [cliTimeout, setCliTimeout] = useState('30');
+  const [webhookPreset, setWebhookPreset] = useState<WebhookPreset>('telegram');
+  const [webhookSecret, setWebhookSecret] = useState('');
+  const [webhookChatId, setWebhookChatId] = useState('');
+  const [webhookMsg, setWebhookMsg] = useState('Task {title} -> {status}');
+  const [trustMap, setTrustMap] = useState<Record<string, boolean>>({});
+  const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
-      const [nextRules, nextLogs] = await Promise.all([
+      const [nextRules, nextLogs, trustList] = await Promise.all([
         api.listAutomationRules(),
         api.listAutomationLogs(),
+        api.getCliHookTrustStatuses(),
       ]);
       setRules(nextRules);
       setLogs(nextLogs);
+      const tmap: Record<string, boolean> = {};
+      for (const item of trustList) tmap[item.ruleId] = item.trusted;
+      setTrustMap(tmap);
     } catch (err) {
       pushToast({
         tone: 'error',
@@ -207,8 +275,18 @@ export function AutomationsSettingsPanel() {
           ? { kind: 'priority_or_label_changed', labelId: triggerLabelId }
           : { kind: 'priority_or_label_changed', priority: triggerPriority };
         break;
+      case 'git_branch_checked_out':
+        trigger = { kind: 'git_branch_checked_out', branchPattern: gitPattern.trim() || null };
+        break;
+      case 'git_commit_mentioned':
+        trigger = { kind: 'git_commit_mentioned', branchPattern: gitPattern.trim() || null };
+        break;
+      case 'git_branch_merged':
+        trigger = { kind: 'git_branch_merged', targetBranch: gitPattern.trim() || 'main,master' };
+        break;
     }
 
+    const secretId = `webhook-${Date.now()}`;
     let action: AutomationAction;
     switch (actionKind) {
       case 'move_to_lane':
@@ -236,13 +314,50 @@ export function AutomationsSettingsPanel() {
           message: actionMessage.trim() || 'Task updated: {title}',
         };
         break;
+      case 'append_task_log':
+        action = {
+          kind: 'append_task_log',
+          template: logTemplate.trim() || '{message} ({branch})',
+        };
+        break;
+      case 'run_cli_hook':
+        if (!cliProgram.trim()) {
+          pushToast({ tone: 'error', message: 'Executable path is required.' });
+          return;
+        }
+        action = {
+          kind: 'run_cli_hook',
+          program: cliProgram.trim(),
+          args: cliArgs
+            .split(/\r?\n/)
+            .map((a) => a.trim())
+            .filter(Boolean),
+          cwd: cliCwd.trim() || null,
+          timeoutSecs: Math.min(120, Math.max(1, Number.parseInt(cliTimeout, 10) || 30)),
+        };
+        break;
+      case 'send_webhook':
+        if (!webhookSecret.trim()) {
+          pushToast({ tone: 'error', message: 'Webhook URL or Telegram Bot Token is required.' });
+          return;
+        }
+        await api.saveWebhookSecret(secretId, webhookSecret.trim());
+        action = {
+          kind: 'send_webhook',
+          preset: webhookPreset,
+          secretId,
+          chatId: webhookChatId.trim() || null,
+          messageTemplate: webhookMsg.trim() || 'Task {title} -> {status}',
+          customJsonTemplate: null,
+        };
+        break;
     }
 
     try {
       await api.upsertAutomationRule({
         id: '',
         name: ruleName,
-        enabled: true,
+        enabled: action.kind !== 'run_cli_hook', // Safe default: untrusted CLI hooks start disabled.
         projectId:
           scopeProject === 'current'
             ? activeProjectId
@@ -253,6 +368,7 @@ export function AutomationsSettingsPanel() {
         action,
       });
       setName('');
+      setWebhookSecret('');
       await loadData();
       pushToast({ tone: 'success', message: t('automations.ruleCreated') });
     } catch (err) {
@@ -311,6 +427,12 @@ export function AutomationsSettingsPanel() {
         return trigger.labelId
           ? `${t('automations.trigger.labelAdded')}`
           : `${t('automations.trigger.priorityChanged')} (${trigger.priority ?? 'urgent'})`;
+      case 'git_branch_checked_out':
+        return `Git checkout (${trigger.branchPattern || 'any'})`;
+      case 'git_commit_mentioned':
+        return `Git commit mentions code (${trigger.branchPattern || 'any'})`;
+      case 'git_branch_merged':
+        return `Git merge → ${trigger.targetBranch || 'main,master'}`;
     }
   };
 
@@ -328,11 +450,17 @@ export function AutomationsSettingsPanel() {
         return t('automations.action.addLabel');
       case 'send_notification':
         return t('automations.action.sendNotification');
+      case 'append_task_log':
+        return 'Append Git log to notes';
+      case 'run_cli_hook':
+        return `CLI Hook: ${action.program}`;
+      case 'send_webhook':
+        return `Webhook (${action.preset.toUpperCase()})`;
     }
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3" data-tour-id="settings.automations">
       {/* 1-Click Presets */}
       <Card>
         <CardHeader>
@@ -379,6 +507,30 @@ export function AutomationsSettingsPanel() {
                   >
                     {t(preset.descKey)}
                   </div>
+                </div>
+                <Badge variant={isOn ? 'accent' : 'outline'}>
+                  {isOn ? t('common.on') : t('common.off')}
+                </Badge>
+              </button>
+            );
+          })}
+          {GIT_PRESETS.map((preset) => {
+            const existing = ruleMap.get(preset.id);
+            const isOn = Boolean(existing?.enabled);
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => void handleTogglePreset({ ...preset, titleKey: 'automations.preset.subtasksTitle', descKey: 'automations.preset.subtasksDesc' })}
+                className="fb-card fb-card-interactive flex cursor-pointer items-start justify-between gap-2 p-3 text-left"
+                style={{
+                  borderColor: isOn ? 'var(--fb-primary)' : undefined,
+                  background: isOn ? 'var(--fb-primary-container)' : undefined,
+                }}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold">{preset.title}</div>
+                  <div className="mt-0.5 text-[11px] opacity-80">{preset.desc}</div>
                 </div>
                 <Badge variant={isOn ? 'accent' : 'outline'}>
                   {isOn ? t('common.on') : t('common.off')}
@@ -465,6 +617,15 @@ export function AutomationsSettingsPanel() {
                   <option value="priority_or_label_changed">
                     {t('automations.trigger.priorityChanged')}
                   </option>
+                  <option value="git_branch_checked_out">
+                    Git: Branch Checked Out
+                  </option>
+                  <option value="git_commit_mentioned">
+                    Git: Commit Mentions Task Code
+                  </option>
+                  <option value="git_branch_merged">
+                    Git: Branch Merged to Main
+                  </option>
                 </select>
               </div>
 
@@ -539,6 +700,15 @@ export function AutomationsSettingsPanel() {
                   <option value="send_notification">
                     {t('automations.action.sendNotification')}
                   </option>
+                  <option value="append_task_log">
+                    Git: Append Commit Log
+                  </option>
+                  <option value="run_cli_hook">
+                    Safe CLI Hook (Trust-Gated)
+                  </option>
+                  <option value="send_webhook">
+                    Webhook (Telegram / Discord / Slack)
+                  </option>
                 </select>
               </div>
 
@@ -594,6 +764,76 @@ export function AutomationsSettingsPanel() {
                 onChange={(e) => setActionMessage(e.target.value)}
                 placeholder="Urgent task: {title}"
               />
+            ) : null}
+
+            {(triggerKind === 'git_branch_checked_out' ||
+              triggerKind === 'git_commit_mentioned' ||
+              triggerKind === 'git_branch_merged') ? (
+              <Input
+                label={triggerKind === 'git_branch_merged' ? 'Target branch (comma-separated)' : 'Branch pattern filter (optional)'}
+                value={gitPattern}
+                onChange={(e) => setGitPattern(e.target.value)}
+                placeholder={triggerKind === 'git_branch_merged' ? 'main,master' : 'feat/'}
+              />
+            ) : null}
+
+            {actionKind === 'append_task_log' ? (
+              <Input
+                label="Git Log Template"
+                value={logTemplate}
+                onChange={(e) => setLogTemplate(e.target.value)}
+                placeholder="{message} ({branch})"
+              />
+            ) : null}
+
+            {actionKind === 'run_cli_hook' ? (
+              <div className="flex flex-col gap-2 rounded-xl p-3" style={{ background: 'var(--fb-surface-container-low)', border: '1px solid var(--fb-card-border)' }}>
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Terminal size={13} />
+                  Safe Local CLI Hook (Env-Var Isolated · No Shell Injection)
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <Input label="Executable Path" value={cliProgram} onChange={(e) => setCliProgram(e.target.value)} placeholder="C:\\Tools\\notify.exe" />
+                  </div>
+                  <Input label="Timeout (s)" type="number" min={1} max={120} value={cliTimeout} onChange={(e) => setCliTimeout(e.target.value)} />
+                </div>
+                <Input label="Working Directory (optional)" value={cliCwd} onChange={(e) => setCliCwd(e.target.value)} placeholder="D:\\Project\\MyRepo" />
+                <textarea
+                  value={cliArgs}
+                  onChange={(e) => setCliArgs(e.target.value)}
+                  rows={2}
+                  placeholder="Fixed args (one per line). Dynamic data passed via FERRO_TASK_ID, FERRO_TASK_TITLE, FERRO_BRANCH..."
+                  className="fb-input w-full rounded-lg p-2 font-mono text-[11px]"
+                />
+              </div>
+            ) : null}
+
+            {actionKind === 'send_webhook' ? (
+              <div className="flex flex-col gap-2 rounded-xl p-3" style={{ background: 'var(--fb-surface-container-low)', border: '1px solid var(--fb-card-border)' }}>
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Send size={13} />
+                  Webhook Action (Secret sealed in OS Keyring)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['telegram', 'discord', 'slack', 'custom_json'] as WebhookPreset[]).map((p) => (
+                    <Button key={p} variant={webhookPreset === p ? 'primary' : 'secondary'} size="sm" onClick={() => setWebhookPreset(p)}>
+                      {p === 'custom_json' ? 'Custom JSON' : p.toUpperCase()}
+                    </Button>
+                  ))}
+                </div>
+                <Input
+                  label={webhookPreset === 'telegram' ? 'Telegram Bot Token (Keyring)' : 'Webhook URL (Keyring)'}
+                  type="password"
+                  value={webhookSecret}
+                  onChange={(e) => setWebhookSecret(e.target.value)}
+                  placeholder={webhookPreset === 'telegram' ? '123456:AAH...' : 'https://...'}
+                />
+                {webhookPreset === 'telegram' ? (
+                  <Input label="Telegram Chat ID" value={webhookChatId} onChange={(e) => setWebhookChatId(e.target.value)} placeholder="-1001234567890" />
+                ) : null}
+                <Input label="Message Template" value={webhookMsg} onChange={(e) => setWebhookMsg(e.target.value)} placeholder="Task {title} -> {status}" />
+              </div>
             ) : null}
 
             <div className="flex items-center justify-between gap-2">
@@ -671,6 +911,51 @@ export function AutomationsSettingsPanel() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
+                  {rule.action.kind === 'run_cli_hook' ? (
+                    trustMap[rule.id] ? (
+                      <Badge variant="success" className="text-[10px]">
+                        <ShieldCheck size={10} className="mr-1" />
+                        Trusted
+                      </Badge>
+                    ) : (
+                      <Button
+                        variant="tonal"
+                        size="sm"
+                        className="h-6 px-2 text-[10px]"
+                        onClick={() => {
+                          void api.trustCliHookRule(rule.id).then(() => loadData()).then(() => {
+                            pushToast({ tone: 'success', message: 'CLI Hook trusted on this machine.' });
+                          });
+                        }}
+                      >
+                        <ShieldAlert size={11} />
+                        Trust &amp; Enable
+                      </Button>
+                    )
+                  ) : null}
+                  {rule.action.kind === 'send_webhook' ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-[10px]"
+                      onClick={() => {
+                        const act = rule.action;
+                        if (act.kind !== 'send_webhook') return;
+                        void api
+                          .testWebhookAction({
+                            preset: act.preset,
+                            secretId: act.secretId,
+                            chatId: act.chatId,
+                            messageTemplate: 'Ferro Board v1.3.0 webhook test OK!',
+                          })
+                          .then((res) => pushToast({ tone: 'success', message: res }))
+                          .catch((err) => pushToast({ tone: 'error', message: String(err) }));
+                      }}
+                    >
+                      <Send size={11} />
+                      Test
+                    </Button>
+                  ) : null}
                   <Switch
                     checked={rule.enabled}
                     onCheckedChange={(checked) => void handleToggleRule(rule, checked)}
@@ -717,40 +1002,57 @@ export function AutomationsSettingsPanel() {
               {logs.map((entry) => (
                 <div
                   key={entry.id}
-                  className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px]"
+                  className="flex flex-col gap-1 px-2.5 py-1.5 text-[11px]"
                   style={{
                     background: 'var(--fb-surface-container-low)',
                     borderRadius: '8px',
                   }}
                 >
-                  <div className="min-w-0 flex-1">
-                    <span className="font-semibold" style={{ color: 'var(--fb-on-surface)' }}>
-                      {entry.ruleName}
-                    </span>
-                    <span style={{ color: 'var(--fb-on-surface-variant)' }}>
-                      {' '}· {entry.taskTitle} — {entry.actionSummary}
-                    </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <span className="font-semibold" style={{ color: 'var(--fb-on-surface)' }}>
+                        {entry.ruleName}
+                      </span>
+                      <span style={{ color: 'var(--fb-on-surface-variant)' }}>
+                        {' '}· {entry.taskTitle} — {entry.actionSummary}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {entry.outputLog ? (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedLogId((prev) => (prev === entry.id ? null : entry.id))}
+                          className="cursor-pointer border-0 bg-transparent text-[10px] underline opacity-80"
+                          style={{ color: 'var(--fb-primary)' }}
+                        >
+                          {expandedLogId === entry.id ? 'Hide log' : 'stdout/stderr'}
+                        </button>
+                      ) : null}
+                      <Badge
+                        variant={
+                          entry.status === 'executed'
+                            ? 'success'
+                            : entry.status === 'error' || entry.status === 'blocked_untrusted'
+                              ? 'danger'
+                              : 'warning'
+                        }
+                        className="text-[9px]"
+                      >
+                        {entry.status}
+                      </Badge>
+                      <span
+                        className="tabular-nums text-[10px]"
+                        style={{ color: 'var(--fb-on-surface-variant)' }}
+                      >
+                        d{entry.depth} · {formatClock(entry.executedAt)}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Badge
-                      variant={
-                        entry.status === 'executed'
-                          ? 'success'
-                          : entry.status === 'error'
-                            ? 'danger'
-                            : 'warning'
-                      }
-                      className="text-[9px]"
-                    >
-                      {entry.status}
-                    </Badge>
-                    <span
-                      className="tabular-nums text-[10px]"
-                      style={{ color: 'var(--fb-on-surface-variant)' }}
-                    >
-                      d{entry.depth} · {formatClock(entry.executedAt)}
-                    </span>
-                  </div>
+                  {expandedLogId === entry.id && entry.outputLog ? (
+                    <pre className="m-0 max-h-32 overflow-auto rounded p-2 font-mono text-[10px]" style={{ background: 'var(--fb-surface-container)', color: 'var(--fb-on-surface)' }}>
+                      {entry.outputLog}
+                    </pre>
+                  ) : null}
                 </div>
               ))}
             </div>

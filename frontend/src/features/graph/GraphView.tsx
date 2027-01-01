@@ -1,12 +1,21 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Flame,
+  Frame,
+  Grid,
+  Hand,
+  Image as ImageIcon,
   LayoutTemplate,
   Link2,
+  Map as MapIcon,
   Maximize2,
   Minus,
+  MousePointer2,
   Plus,
+  Redo2,
+  StickyNote,
   Trash2,
+  Undo2,
   Unlink,
 } from 'lucide-react';
 
@@ -15,6 +24,8 @@ import { Badge, Button, Tooltip } from '@/design-system/primitives';
 import { useT } from '@/i18n';
 import * as api from '@/lib/tauri';
 import type {
+  CanvasEdge,
+  CanvasItem,
   CriticalPathResult,
   GraphEdge,
   GraphNode,
@@ -33,6 +44,15 @@ import {
   GRAPH_NODE_WIDTH,
   wouldCreateBlocksCycle,
 } from './graphLayout';
+import { WhiteboardItemCard } from './WhiteboardItemCard';
+import {
+  applyFrameDragCommit,
+  findItemsInsideFrame,
+  FRAME_PALETTE,
+  isRectInViewport,
+  snapToGrid,
+  type WhiteboardUndoSnapshot,
+} from './whiteboardUtils';
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2.0;
@@ -262,6 +282,16 @@ export function GraphView({ project }: GraphViewProps) {
   const [nodes, setNodes] = useState<GraphNode[]>([]);
   const [edges, setEdges] = useState<GraphEdge[]>([]);
   const [positions, setPositions] = useState<Record<string, NodePosition>>({});
+  const [wbItems, setWbItems] = useState<CanvasItem[]>([]);
+  const [wbEdges, setWbEdges] = useState<CanvasEdge[]>([]);
+  const [toolMode, setToolMode] = useState<'select' | 'pan' | 'connect'>('select');
+  const [snapEnabled, setSnapEnabled] = useState(true);
+  const [miniMapOpen, setMiniMapOpen] = useState(true);
+  const [selectedWbItemId, setSelectedWbItemId] = useState<string | null>(null);
+  const [wbUndoStack, setWbUndoStack] = useState<WhiteboardUndoSnapshot[]>([]);
+  const [wbRedoStack, setWbRedoStack] = useState<WhiteboardUndoSnapshot[]>([]);
+  const [freeConnect, setFreeConnect] = useState<{ sourceId: string; cursorX: number; cursorY: number } | null>(null);
+  const [canvasSize, setCanvasSize] = useState({ width: 1200, height: 700 });
   const [scopeCycleId, setScopeCycleId] = useState<string>('auto');
   const [showAllNodes, setShowAllNodes] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -289,8 +319,23 @@ export function GraphView({ project }: GraphViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const saveTimerRef = useRef<number | null>(null);
   const nodeElRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const wbElRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const edgePathRefs = useRef<Map<string, SVGPathElement[]>>(new Map());
   const livePositionsRef = useRef<Record<string, NodePosition>>({});
+  const liveWbItemsRef = useRef<CanvasItem[]>([]);
+  const wbDragRef = useRef<{
+    pointerId: number;
+    itemId: string;
+    isFrame: boolean;
+    startX: number;
+    startY: number;
+    origItems: Map<string, { x: number; y: number }>;
+    origTasks: Map<string, { x: number; y: number }>;
+    childItemIds: string[];
+    childTaskIds: string[];
+    lastDx: number;
+    lastDy: number;
+  } | null>(null);
   const panDragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -314,6 +359,25 @@ export function GraphView({ project }: GraphViewProps) {
   useEffect(() => {
     livePositionsRef.current = positions;
   }, [positions]);
+
+  useEffect(() => {
+    liveWbItemsRef.current = wbItems;
+  }, [wbItems]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => setCanvasSize({ width: el.clientWidth || 1200, height: el.clientHeight || 700 });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const registerWbElRef = useCallback((id: string, el: HTMLDivElement | null) => {
+    if (el) wbElRefs.current.set(id, el);
+    else wbElRefs.current.delete(id);
+  }, []);
 
   useEffect(() => {
     const onVis = () => setDocHidden(document.hidden);
@@ -365,9 +429,14 @@ export function GraphView({ project }: GraphViewProps) {
 
   const loadGraph = useCallback(async () => {
     try {
-      const data = await api.getProjectGraph(project.id);
+      const [data, wbData] = await Promise.all([
+        api.getProjectGraph(project.id),
+        api.getWhiteboardData(project.id),
+      ]);
       setNodes(data.nodes);
       setEdges(data.edges);
+      setWbItems(wbData.items);
+      setWbEdges(wbData.edges);
       const ensured = ensureNodePositions(data.nodes, data.edges);
       setPositions(ensured);
       const cp = await api.computeCriticalPath(project.id);
@@ -494,13 +563,230 @@ export function GraphView({ project }: GraphViewProps) {
     });
   };
 
+  const handleWbItemPointerDown = useCallback(
+    (event: React.PointerEvent, item: CanvasItem) => {
+      if (event.button !== 0 || toolMode === 'pan') return;
+      if ((event.target as HTMLElement).closest('button, input, textarea')) return;
+      event.stopPropagation();
+      setSelectedWbItemId(item.id);
+      setSelectedEdgeId(null);
+
+      const isFrame = item.kind === 'frame';
+      const origItems = new Map<string, { x: number; y: number }>();
+      const origTasks = new Map<string, { x: number; y: number }>();
+      let childItemIds: string[] = [];
+      let childTaskIds: string[] = [];
+
+      origItems.set(item.id, { x: item.x, y: item.y });
+      if (isFrame) {
+        const inside = findItemsInsideFrame(item, liveWbItemsRef.current, livePositionsRef.current);
+        childItemIds = inside.childItemIds;
+        childTaskIds = inside.childTaskIds;
+        for (const cid of childItemIds) {
+          const ci = liveWbItemsRef.current.find((x) => x.id === cid);
+          if (ci) origItems.set(cid, { x: ci.x, y: ci.y });
+        }
+        for (const tid of childTaskIds) {
+          const tp = livePositionsRef.current[tid];
+          if (tp) origTasks.set(tid, { x: tp.x, y: tp.y });
+        }
+      }
+
+      wbDragRef.current = {
+        pointerId: event.pointerId,
+        itemId: item.id,
+        isFrame,
+        startX: event.clientX,
+        startY: event.clientY,
+        origItems,
+        origTasks,
+        childItemIds,
+        childTaskIds,
+        lastDx: 0,
+        lastDy: 0,
+      };
+      containerRef.current?.setPointerCapture(event.pointerId);
+    },
+    [toolMode],
+  );
+
+  const handleStartFreeConnect = useCallback(
+    (event: React.PointerEvent, sourceId: string) => {
+      event.stopPropagation();
+      event.preventDefault();
+      const item = liveWbItemsRef.current.find((x) => x.id === sourceId);
+      const pos = item
+        ? { x: item.x + item.width, y: item.y + item.height / 2 }
+        : { x: 0, y: 0 };
+      setFreeConnect({ sourceId, cursorX: pos.x, cursorY: pos.y });
+      containerRef.current?.setPointerCapture(event.pointerId);
+    },
+    [],
+  );
+
+  const handleCreateWbItem = useCallback(
+    async (kind: 'frame' | 'sticky') => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      const cx = rect ? (-viewport.x + rect.width / 2) / viewport.zoom : 200;
+      const cy = rect ? (-viewport.y + rect.height / 2) / viewport.zoom : 160;
+      const id = `wb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const item: CanvasItem =
+        kind === 'frame'
+          ? {
+              id,
+              projectId: project.id,
+              kind: 'frame',
+              x: snapToGrid(cx - 220, snapEnabled),
+              y: snapToGrid(cy - 160, snapEnabled),
+              width: 440,
+              height: 320,
+              zIndex: 1,
+              title: 'Group Frame',
+              content: '',
+              color: FRAME_PALETTE[wbItems.length % FRAME_PALETTE.length],
+              storageKey: null,
+              parentFrameId: null,
+              updatedAt: Date.now(),
+            }
+          : {
+              id,
+              projectId: project.id,
+              kind: 'sticky',
+              x: snapToGrid(cx - 95, snapEnabled),
+              y: snapToGrid(cy - 70, snapEnabled),
+              width: 190,
+              height: 140,
+              zIndex: 4,
+              title: '',
+              content: '',
+              color: 'yellow',
+              storageKey: null,
+              parentFrameId: null,
+              updatedAt: Date.now(),
+            };
+      try {
+        const saved = await api.upsertCanvasItem(item);
+        setWbItems((prev) => [...prev, saved]);
+        setSelectedWbItemId(saved.id);
+      } catch (err) {
+        pushToast({ tone: 'error', message: err instanceof Error ? err.message : String(err) });
+      }
+    },
+    [viewport, project.id, snapEnabled, wbItems.length, pushToast],
+  );
+
+  const handleUpdateWbItem = useCallback(
+    (next: CanvasItem) => {
+      setWbItems((prev) => prev.map((i) => (i.id === next.id ? next : i)));
+      void api.upsertCanvasItem(next).catch(() => {});
+    },
+    [],
+  );
+
+  const handleDeleteWbItem = useCallback(
+    (id: string) => {
+      setWbItems((prev) => prev.filter((i) => i.id !== id));
+      setWbEdges((prev) => prev.filter((e) => e.sourceId !== id && e.targetId !== id));
+      setSelectedWbItemId((prev) => (prev === id ? null : prev));
+      void api.deleteCanvasItems(project.id, [id]).catch(() => {});
+    },
+    [project.id],
+  );
+
+  const handlePasteImageFile = useCallback(
+    async (file: File) => {
+      try {
+        const buf = new Uint8Array(await file.arrayBuffer());
+        const res = await api.pasteWhiteboardImage(Array.from(buf), file.name || 'diagram.png');
+        const rect = containerRef.current?.getBoundingClientRect();
+        const cx = rect ? (-viewport.x + rect.width / 2) / viewport.zoom : 240;
+        const cy = rect ? (-viewport.y + rect.height / 2) / viewport.zoom : 180;
+        const w = Math.min(420, Math.max(220, res.width || 280));
+        const h = Math.min(340, Math.max(160, Math.round((w * (res.height || 180)) / Math.max(1, res.width || 280))));
+        const item: CanvasItem = {
+          id: `wb-img-${Date.now().toString(36)}`,
+          projectId: project.id,
+          kind: 'image',
+          x: snapToGrid(cx - w / 2, snapEnabled),
+          y: snapToGrid(cy - h / 2, snapEnabled),
+          width: w,
+          height: h,
+          zIndex: 3,
+          title: res.filename,
+          content: '',
+          color: '',
+          storageKey: res.storageKey,
+          parentFrameId: null,
+          updatedAt: Date.now(),
+        };
+        const saved = await api.upsertCanvasItem(item);
+        setWbItems((prev) => [...prev, saved]);
+        setSelectedWbItemId(saved.id);
+      } catch (err) {
+        pushToast({ tone: 'error', message: err instanceof Error ? err.message : String(err) });
+      }
+    },
+    [viewport, project.id, snapEnabled, pushToast],
+  );
+
+  // Clipboard Ctrl+V image paste on Whiteboard
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            void handlePasteImageFile(file);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [handlePasteImageFile]);
+
+  const handleWbUndo = useCallback(async () => {
+    const prev = wbUndoStack[wbUndoStack.length - 1];
+    if (!prev) return;
+    setWbUndoStack((s) => s.slice(0, -1));
+    setWbRedoStack((s) => [
+      ...s,
+      { items: liveWbItemsRef.current.map((i) => ({ ...i })), taskPositions: { ...livePositionsRef.current } },
+    ]);
+    setWbItems(prev.items);
+    setPositions(prev.taskPositions);
+    await api.commitWhiteboardMove(project.id, prev.items, prev.taskPositions).catch(() => {});
+  }, [wbUndoStack, project.id]);
+
+  const handleWbRedo = useCallback(async () => {
+    const next = wbRedoStack[wbRedoStack.length - 1];
+    if (!next) return;
+    setWbRedoStack((s) => s.slice(0, -1));
+    setWbUndoStack((s) => [
+      ...s,
+      { items: liveWbItemsRef.current.map((i) => ({ ...i })), taskPositions: { ...livePositionsRef.current } },
+    ]);
+    setWbItems(next.items);
+    setPositions(next.taskPositions);
+    await api.commitWhiteboardMove(project.id, next.items, next.taskPositions).catch(() => {});
+  }, [wbRedoStack, project.id]);
+
   const handleCanvasPointerDown = (event: React.PointerEvent) => {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
-    if (target.closest('[data-graph-node="true"], [data-graph-edge="true"], button')) {
+    if (target.closest('[data-graph-node="true"], [data-wb-item], [data-graph-edge="true"], button')) {
       return;
     }
     setSelectedEdgeId(null);
+    setSelectedWbItemId(null);
     panDragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -588,6 +874,33 @@ export function GraphView({ project }: GraphViewProps) {
   }, [edges, nodes]);
 
   const handleCanvasPointerMove = (event: React.PointerEvent) => {
+    if (freeConnect) {
+      const pt = toCanvasCoords(event.clientX, event.clientY);
+      setFreeConnect((prev) => (prev ? { ...prev, cursorX: pt.x, cursorY: pt.y } : null));
+      return;
+    }
+    if (wbDragRef.current && wbDragRef.current.pointerId === event.pointerId) {
+      // ZERO Zustand/React/SQLite writes during Group Frame / Sticky drag — pure GPU translate3d!
+      const drag = wbDragRef.current;
+      const rawDx = (event.clientX - drag.startX) / viewport.zoom;
+      const rawDy = (event.clientY - drag.startY) / viewport.zoom;
+      const dx = snapEnabled ? snapToGrid(rawDx, true) : Math.round(rawDx);
+      const dy = snapEnabled ? snapToGrid(rawDy, true) : Math.round(rawDy);
+      drag.lastDx = dx;
+      drag.lastDy = dy;
+
+      for (const [id, orig] of drag.origItems) {
+        const el = wbElRefs.current.get(id);
+        if (el) el.style.transform = `translate3d(${orig.x + dx}px, ${orig.y + dy}px, 0)`;
+      }
+      if (drag.isFrame) {
+        for (const [tid, orig] of drag.origTasks) {
+          const el = nodeElRefs.current.get(tid);
+          if (el) el.style.transform = `translate3d(${orig.x + dx}px, ${orig.y + dy}px, 0)`;
+        }
+      }
+      return;
+    }
     if (connecting) {
       pendingConnectRef.current = toCanvasCoords(event.clientX, event.clientY);
       if (moveRafRef.current === null) {
@@ -623,6 +936,62 @@ export function GraphView({ project }: GraphViewProps) {
   };
 
   const handleCanvasPointerUp = (event: React.PointerEvent) => {
+    if (freeConnect) {
+      const el = document.elementFromPoint(event.clientX, event.clientY);
+      const targetNode = el?.closest('[data-graph-node-id]') as HTMLElement | null;
+      const targetWb = el?.closest('[data-wb-item-id]') as HTMLElement | null;
+      const targetId =
+        targetNode?.getAttribute('data-graph-node-id') ??
+        targetWb?.getAttribute('data-wb-item-id');
+      const sourceId = freeConnect.sourceId;
+      setFreeConnect(null);
+      if (targetId && targetId !== sourceId) {
+        const edge: CanvasEdge = {
+          id: `ce-${Date.now().toString(36)}`,
+          projectId: project.id,
+          sourceId,
+          targetId,
+          label: '',
+          color: '#6366f1',
+          updatedAt: Date.now(),
+        };
+        setWbEdges((prev) => [...prev, edge]);
+        void api.upsertCanvasEdge(edge).catch(() => {});
+      }
+      return;
+    }
+    if (wbDragRef.current && wbDragRef.current.pointerId === event.pointerId) {
+      const drag = wbDragRef.current;
+      wbDragRef.current = null;
+      if (drag.lastDx !== 0 || drag.lastDy !== 0) {
+        const committed = applyFrameDragCommit(
+          drag.itemId,
+          drag.childItemIds,
+          drag.childTaskIds,
+          drag.lastDx,
+          drag.lastDy,
+          liveWbItemsRef.current,
+          livePositionsRef.current,
+        );
+        // 1 single atomic Undo step + 1 single SQLite transaction commit on pointerup!
+        setWbUndoStack((s) => [...s.slice(-24), committed.undo]);
+        setWbRedoStack([]);
+        setWbItems(committed.nextItems);
+        setPositions(committed.nextTaskPositions);
+        liveWbItemsRef.current = committed.nextItems;
+        livePositionsRef.current = committed.nextTaskPositions;
+        const movedIds = new Set([drag.itemId, ...drag.childItemIds]);
+        const movedItems = committed.nextItems.filter((i) => movedIds.has(i.id));
+        void api
+          .commitWhiteboardMove(
+            project.id,
+            movedItems,
+            drag.isFrame && drag.childTaskIds.length > 0 ? committed.nextTaskPositions : {},
+          )
+          .catch(() => {});
+      }
+      return;
+    }
     if (connecting) {
       const snappedId = connecting.snapTargetId;
       const el = document.elementFromPoint(event.clientX, event.clientY);
@@ -1055,34 +1424,138 @@ export function GraphView({ project }: GraphViewProps) {
                 ) : null}
               </svg>
 
-              {/* Node Cards Layer */}
-              {visibleNodes.map((node) => {
-                const pos = positions[node.id] ?? { x: 48, y: 48 };
-                const isCritical = criticalNodeSet.has(node.id);
-                const dimmed = highlightCritical && !isCritical && criticalPath.length > 0;
-                const snapState =
-                  connecting?.snapTargetId === node.id
-                    ? connecting.wouldCycle
-                      ? 'cycle'
-                      : 'valid'
-                    : 'none';
-                return (
-                  <GraphNodeCard
-                    key={node.id}
-                    node={node}
-                    pos={pos}
-                    isCritical={isCritical}
-                    dimmed={dimmed}
-                    isGlass={isGlass}
-                    criticalStroke={criticalStroke}
-                    snapState={snapState}
-                    registerNodeRef={registerNodeRef}
-                    onPointerDown={handleNodePointerDown}
-                    onOpen={handleOpenNode}
-                    onStartConnect={handleStartConnect}
+              {/* Free Edges Layer */}
+              <svg
+                width={canvasBounds.width}
+                height={canvasBounds.height}
+                className="pointer-events-none absolute inset-0 overflow-visible"
+              >
+                {wbEdges.map((edge) => {
+                  const getCenter = (id: string) => {
+                    const wi = wbItems.find((i) => i.id === id);
+                    if (wi) return { x: wi.x + wi.width / 2, y: wi.y + wi.height / 2 };
+                    const np = positions[id];
+                    if (np) return { x: np.x + GRAPH_NODE_WIDTH / 2, y: np.y + GRAPH_NODE_HEIGHT / 2 };
+                    return null;
+                  };
+                  const s = getCenter(edge.sourceId);
+                  const d = getCenter(edge.targetId);
+                  if (!s || !d) return null;
+                  const midX = (s.x + d.x) / 2;
+                  const midY = (s.y + d.y) / 2;
+                  return (
+                    <g
+                      key={edge.id}
+                      className="pointer-events-auto cursor-pointer"
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        const nextLabel = window.prompt('Edge label:', edge.label);
+                        if (nextLabel === null) return;
+                        const updated = { ...edge, label: nextLabel.trim() };
+                        setWbEdges((prev) => prev.map((x) => (x.id === edge.id ? updated : x)));
+                        void api.upsertCanvasEdge(updated).catch(() => {});
+                      }}
+                    >
+                      <path
+                        d={bezierPath(s.x, s.y, d.x, d.y)}
+                        fill="none"
+                        stroke={edge.color || '#6366f1'}
+                        strokeWidth={2}
+                        strokeDasharray="5 4"
+                      />
+                      {edge.label ? (
+                        <text
+                          x={midX}
+                          y={midY - 6}
+                          textAnchor="middle"
+                          fontSize={11}
+                          fill={isDark ? '#e2e8f0' : '#1e293b'}
+                        >
+                          {edge.label}
+                        </text>
+                      ) : null}
+                    </g>
+                  );
+                })}
+                {freeConnect ? (() => {
+                  const src = wbItems.find((i) => i.id === freeConnect.sourceId);
+                  if (!src) return null;
+                  return (
+                    <path
+                      d={bezierPath(src.x + src.width, src.y + src.height / 2, freeConnect.cursorX, freeConnect.cursorY)}
+                      fill="none"
+                      stroke="var(--fb-primary)"
+                      strokeWidth={2.5}
+                      strokeDasharray="6 4"
+                    />
+                  );
+                })() : null}
+              </svg>
+
+              {/* Whiteboard Items (Frames behind, Stickies & Images in front) */}
+              {wbItems
+                .filter((item) =>
+                  isRectInViewport(
+                    { x: item.x, y: item.y, width: item.width, height: item.height },
+                    viewport,
+                    canvasSize.width,
+                    canvasSize.height,
+                  ),
+                )
+                .map((item) => (
+                  <WhiteboardItemCard
+                    key={item.id}
+                    item={item}
+                    isDark={isDark}
+                    selected={selectedWbItemId === item.id}
+                    connectMode={toolMode === 'connect'}
+                    registerRef={registerWbElRef}
+                    onPointerDown={handleWbItemPointerDown}
+                    onSelect={(id) => setSelectedWbItemId(id)}
+                    onUpdate={handleUpdateWbItem}
+                    onDelete={handleDeleteWbItem}
+                    onStartFreeConnect={handleStartFreeConnect}
                   />
-                );
-              })}
+                ))}
+
+              {/* Node Cards Layer (Viewport Culled) */}
+              {visibleNodes
+                .filter((node) => {
+                  const pos = positions[node.id] ?? { x: 48, y: 48 };
+                  return isRectInViewport(
+                    { x: pos.x, y: pos.y, width: GRAPH_NODE_WIDTH, height: GRAPH_NODE_HEIGHT },
+                    viewport,
+                    canvasSize.width,
+                    canvasSize.height,
+                  );
+                })
+                .map((node) => {
+                  const pos = positions[node.id] ?? { x: 48, y: 48 };
+                  const isCritical = criticalNodeSet.has(node.id);
+                  const dimmed = highlightCritical && !isCritical && criticalPath.length > 0;
+                  const snapState =
+                    connecting?.snapTargetId === node.id
+                      ? connecting.wouldCycle
+                        ? 'cycle'
+                        : 'valid'
+                      : 'none';
+                  return (
+                    <GraphNodeCard
+                      key={node.id}
+                      node={node}
+                      pos={pos}
+                      isCritical={isCritical}
+                      dimmed={dimmed}
+                      isGlass={isGlass}
+                      criticalStroke={criticalStroke}
+                      snapState={snapState}
+                      registerNodeRef={registerNodeRef}
+                      onPointerDown={handleNodePointerDown}
+                      onOpen={handleOpenNode}
+                      onStartConnect={handleStartConnect}
+                    />
+                  );
+                })}
             </div>
           )}
 
@@ -1113,10 +1586,137 @@ export function GraphView({ project }: GraphViewProps) {
             </div>
           ) : null}
 
-          {/* Subtle hint pill */}
+          {/* Floating Bottom Whiteboard Dock Toolbar */}
+          <div
+            data-tour-id="whiteboard.dock"
+            className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-2xl px-2 py-1.5 shadow-2xl"
+            style={{
+              zIndex: 30,
+              background: 'var(--fb-surface-container-lowest, var(--fb-surface))',
+              border: '1px solid var(--fb-card-border)',
+              backdropFilter: 'blur(24px) saturate(160%)',
+            }}
+          >
+            <Tooltip content={t('whiteboard.select')}>
+              <Button variant={toolMode === 'select' ? 'primary' : 'ghost'} size="icon" className="h-8 w-8" onClick={() => setToolMode('select')}>
+                <MousePointer2 size={14} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('whiteboard.pan')}>
+              <Button variant={toolMode === 'pan' ? 'primary' : 'ghost'} size="icon" className="h-8 w-8" onClick={() => setToolMode('pan')}>
+                <Hand size={14} />
+              </Button>
+            </Tooltip>
+            <div className="mx-1 h-5 w-px" style={{ background: 'var(--fb-divider-color)' }} />
+            <Tooltip content={t('whiteboard.frame')}>
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => void handleCreateWbItem('frame')}>
+                <Frame size={14} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('whiteboard.sticky')}>
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => void handleCreateWbItem('sticky')}>
+                <StickyNote size={14} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('whiteboard.image')}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                onClick={() => pushToast({ tone: 'info', message: 'Press Ctrl+V to paste any image onto the Whiteboard' })}
+              >
+                <ImageIcon size={14} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('whiteboard.connect')}>
+              <Button variant={toolMode === 'connect' ? 'primary' : 'ghost'} size="icon" className="h-8 w-8" onClick={() => setToolMode((m) => (m === 'connect' ? 'select' : 'connect'))}>
+                <Link2 size={14} />
+              </Button>
+            </Tooltip>
+            <div className="mx-1 h-5 w-px" style={{ background: 'var(--fb-divider-color)' }} />
+            <Tooltip content={t('whiteboard.snap')}>
+              <Button variant={snapEnabled ? 'tonal' : 'ghost'} size="icon" className="h-8 w-8" onClick={() => setSnapEnabled((v) => !v)}>
+                <Grid size={14} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('common.undo')}>
+              <Button variant="ghost" size="icon" className="h-8 w-8" disabled={wbUndoStack.length === 0} onClick={() => void handleWbUndo()}>
+                <Undo2 size={14} />
+              </Button>
+            </Tooltip>
+            <Tooltip content="Redo">
+              <Button variant="ghost" size="icon" className="h-8 w-8" disabled={wbRedoStack.length === 0} onClick={() => void handleWbRedo()}>
+                <Redo2 size={14} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('whiteboard.minimap')}>
+              <Button variant={miniMapOpen ? 'tonal' : 'ghost'} size="icon" className="h-8 w-8" onClick={() => setMiniMapOpen((v) => !v)}>
+                <MapIcon size={14} />
+              </Button>
+            </Tooltip>
+          </div>
+
+          {/* Collapsible Mini-map */}
+          {miniMapOpen ? (
+            <div
+              className="absolute bottom-3 right-3 h-28 w-44 overflow-hidden rounded-xl border shadow-lg"
+              style={{
+                zIndex: 25,
+                background: isDark ? 'rgba(15,23,42,0.72)' : 'rgba(255,255,255,0.78)',
+                borderColor: 'var(--fb-card-border)',
+                backdropFilter: 'blur(16px)',
+              }}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const nx = (e.clientX - rect.left) / rect.width;
+                const ny = (e.clientY - rect.top) / rect.height;
+                const wx = nx * canvasBounds.width;
+                const wy = ny * canvasBounds.height;
+                setViewport((prev) => ({
+                  ...prev,
+                  x: canvasSize.width / 2 - wx * prev.zoom,
+                  y: canvasSize.height / 2 - wy * prev.zoom,
+                }));
+              }}
+            >
+              <svg width="100%" height="100%" viewBox={`0 0 ${canvasBounds.width} ${canvasBounds.height}`} preserveAspectRatio="xMidYMid meet">
+                {wbItems.map((i) => (
+                  <rect
+                    key={i.id}
+                    x={i.x}
+                    y={i.y}
+                    width={i.width}
+                    height={i.height}
+                    rx={8}
+                    fill={i.kind === 'frame' ? `${i.color || '#6366f1'}30` : i.kind === 'sticky' ? '#facc1580' : '#38bdf880'}
+                    stroke={i.kind === 'frame' ? i.color || '#6366f1' : 'none'}
+                    strokeWidth={6}
+                  />
+                ))}
+                {visibleNodes.map((n) => {
+                  const p = positions[n.id];
+                  if (!p) return null;
+                  return (
+                    <rect key={n.id} x={p.x} y={p.y} width={GRAPH_NODE_WIDTH} height={GRAPH_NODE_HEIGHT} rx={6} fill="#6366f1" opacity={0.85} />
+                  );
+                })}
+                <rect
+                  x={-viewport.x / viewport.zoom}
+                  y={-viewport.y / viewport.zoom}
+                  width={canvasSize.width / viewport.zoom}
+                  height={canvasSize.height / viewport.zoom}
+                  fill="none"
+                  stroke="var(--fb-primary)"
+                  strokeWidth={14}
+                />
+              </svg>
+            </div>
+          ) : null}
+
+          {/* Subtle hint pill moved above dock so it never collides with bottom toolbar or Companion */}
           {nodes.length > 0 && !selectedEdge ? (
             <div
-              className="fb-toolbar-group pointer-events-none absolute bottom-3 left-3 px-2.5 py-1 text-[10px]"
+              className="fb-toolbar-group pointer-events-none absolute top-3 left-3 px-2.5 py-1 text-[10px] opacity-80"
               style={{ color: 'var(--fb-on-surface-variant)' }}
             >
               {t('graph.hint')}

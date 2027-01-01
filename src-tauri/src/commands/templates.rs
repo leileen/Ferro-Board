@@ -302,7 +302,7 @@ pub fn create_task_from_template(
         .map(|g| g.locale.clone())
         .unwrap_or_else(|_| "en".to_string());
     create_task_from_template_in_store(
-        &state.store,
+        &state.store(),
         &state.templates_path(),
         &locale,
         &lane_id,
@@ -624,14 +624,14 @@ pub fn create_project_from_template(
 ) -> Result<ferro_core::Project, String> {
     let locale = state.settings.read().map(|g| g.locale.clone()).unwrap_or_else(|_| "en".to_string());
     let project = create_project_from_template_in_store(
-        &state.store,
+        &state.store(),
         &state.project_templates_path(),
         &state.automations_path(),
         &locale,
         &name,
         &template_id,
     )?;
-    crate::util::emit_state_changed(&app, &state.store, "main", "project_created_from_template");
+    crate::util::emit_state_changed(&app, &state.store(), "main", "project_created_from_template");
     Ok(project)
 }
 

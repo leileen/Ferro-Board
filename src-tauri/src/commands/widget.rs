@@ -51,7 +51,7 @@ pub fn broadcast_state_change(
     source: String,
     reason: String,
 ) -> Result<(), String> {
-    emit_state_changed(&app, &state.store, &source, &reason);
+    emit_state_changed(&app, &state.store(), &source, &reason);
     Ok(())
 }
 

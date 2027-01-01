@@ -761,6 +761,30 @@ pub fn resize_anchored(app: &AppHandle, width: u32, height: u32) -> Result<(), S
     Ok(())
 }
 
+/// Expands the companion window anchored to its corner and calls `set_focus()` so
+/// Windows 10/11 routes keyboard + Vietnamese IME (UniKey/EVKey) smoothly into Pet Chat;
+/// collapses back to compact/sleep dimensions when closed.
+pub fn set_chat_open(
+    app: &AppHandle,
+    open: bool,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> Result<(), String> {
+    if open {
+        let w = width.unwrap_or(360).clamp(320, 460);
+        let h = height.unwrap_or(480).clamp(360, 620);
+        let _ = resize_anchored(app, w, h);
+        if let Some(window) = app.get_webview_window(COMPANION_WINDOW_LABEL) {
+            let _ = window.set_focus();
+        }
+    } else {
+        let prefs = read_prefs_state(app);
+        let (lw, lh) = current_dimensions(&prefs);
+        let _ = resize_anchored(app, lw, lh);
+    }
+    Ok(())
+}
+
 pub fn status(app: &AppHandle) -> CompanionStatusDto {
     let prefs = read_prefs_state(app);
     let ready = app

@@ -9,6 +9,7 @@ import { FocusModeOverlay } from '@/features/focus/FocusModeOverlay';
 import { playSoftChime } from '@/features/focus/chime';
 import { ImportWizardDialog } from '@/features/import-wizard/ImportWizardDialog';
 import { AgentActivityDrawer } from '@/features/mcp-hub/AgentActivityDrawer';
+import { AiArchitectDialog } from '@/features/architect/AiArchitectDialog';
 import { AiSummaryDialog } from '@/features/mcp-hub/AiSummaryDialog';
 import { OnboardingDialog } from '@/features/onboarding/OnboardingDialog';
 import { QuickGuideDialog } from '@/features/quick-guide/QuickGuideDialog';
@@ -54,7 +55,11 @@ import { canUseSplitView, useSplitViewStore } from '@/stores/useSplitViewStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { useUndoStore } from '@/stores/useUndoStore';
 import { useUpdaterStore } from '@/stores/useUpdaterStore';
+import { useVaultStore } from '@/stores/useVaultStore';
+import { useBoardSelectionStore } from '@/stores/useBoardSelectionStore';
+import { useSavedViewsStore } from '@/stores/useSavedViewsStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
+import { VaultSwitcherModal } from '@/features/vaults/VaultSwitcherModal';
 
 const DailyReviewDialog = lazy(() =>
   import('@/features/daily-review/DailyReviewDialog').then((m) => ({
@@ -130,6 +135,7 @@ function AppShell() {
   useEffect(() => {
     void hydrateSettings();
     void hydrateCompanion();
+    void useVaultStore.getState().hydrate();
     void bootstrap();
   }, [hydrateSettings, hydrateCompanion, bootstrap]);
 
@@ -281,6 +287,29 @@ function AppShell() {
     let unlistenReqTimer: (() => void) | undefined;
     let unlistenCompReview: (() => void) | undefined;
     let unlistenCompSettings: (() => void) | undefined;
+    let unlistenVaultSwitched: (() => void) | undefined;
+
+    void api
+      .onVaultSwitched((payload) => {
+        // Hard-reset ALL in-memory Zustand stores before loading the new Vault.
+        useVaultStore.getState().applySwitchedPayload(payload);
+        useWorkspaceStore.getState().resetForVaultSwitch();
+        useUndoStore.getState().clear();
+        useBoardSelectionStore.getState().clearSelection();
+        useSavedViewsStore.getState().selectView(null);
+        usePresentationStore.getState().closeOverlay();
+        if (payload.accentColor) {
+          document.documentElement.style.setProperty('--fb-vault-accent', payload.accentColor);
+        }
+        void (async () => {
+          await useWorkspaceStore.getState().bootstrap();
+          await useSavedViewsStore.getState().hydrate();
+          await useVaultStore.getState().hydrate();
+        })();
+      })
+      .then((fn) => {
+        unlistenVaultSwitched = fn;
+      });
 
     const emitCurrentTimer = (reason: TimerSyncPayload['reason']) => {
       const state = useFocusStore.getState();
@@ -359,6 +388,20 @@ function AppShell() {
     void onDomainEvent((event) => {
       if (event.type === 'agentRunStateChanged') {
         void useWorkspaceStore.getState().refreshAgentTelemetry();
+      } else if (event.type === 'focusControlRequested') {
+        const fs = useFocusStore.getState();
+        if (event.action === 'start') {
+          if (event.minutes && event.minutes >= 1) {
+            fs.setPreset(event.minutes, fs.breakMinutes);
+          }
+          fs.start(event.taskId ?? fs.taskId);
+        } else if (event.action === 'pause') {
+          fs.pause();
+        } else if (event.action === 'resume') {
+          fs.start(fs.taskId);
+        } else if (event.action === 'stop') {
+          fs.reset();
+        }
       }
     }).then((fn) => {
       unlistenDomain = fn;
@@ -475,6 +518,7 @@ function AppShell() {
       unlistenReqTimer?.();
       unlistenCompReview?.();
       unlistenCompSettings?.();
+      unlistenVaultSwitched?.();
     };
   }, [handleExternalDbChange, openOverlay, refreshActiveProject, t]);
 
@@ -520,6 +564,12 @@ function AppShell() {
 
     const onUndoKey = (event: KeyboardEvent) => {
       if (event.isComposing) return;
+      const modEarly = event.ctrlKey || event.metaKey;
+      if (modEarly && event.shiftKey && event.key.toLowerCase() === 'w') {
+        event.preventDefault();
+        usePresentationStore.getState().toggleOverlay({ kind: 'vault-switcher' });
+        return;
+      }
       if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
         if (useSplitViewStore.getState().enabled) {
           event.preventDefault();
@@ -716,6 +766,7 @@ function AppShell() {
       <WhatsNewDialog />
       <AgentActivityDrawer />
       <AiSummaryDialog />
+      <VaultSwitcherModal />
       <NotificationInboxPopover onUnreadChange={setUnreadNotifications} />
       {activeOverlay?.kind === 'daily-review' ? (
         <Suspense fallback={null}>
@@ -880,6 +931,14 @@ function AppShell() {
 
       <SpotlightTourOverlay />
       <DemoSandboxHost />
+      {activeOverlay?.kind === 'ai-architect' ? (
+        <AiArchitectDialog
+          open
+          projectId={activeOverlay.projectId}
+          initialDocRelPath={activeOverlay.docRelPath}
+          onClose={closeOverlay}
+        />
+      ) : null}
     </ThemeProvider>
   );
 }

@@ -24,7 +24,7 @@ pub fn project_repository(
     state: State<'_, AppState>,
     project_id: String,
 ) -> Result<Option<String>, String> {
-    state.store.project_repository(project_id).map_err(map_err)
+    state.store().project_repository(project_id).map_err(map_err)
 }
 
 #[tauri::command]
@@ -34,7 +34,7 @@ pub fn set_project_repository(
     path: Option<String>,
 ) -> Result<(), String> {
     state
-        .store
+        .store()
         .set_project_repository(project_id, path)
         .map_err(map_err)
 }
@@ -45,7 +45,7 @@ pub fn resolve_commit(
     project_id: String,
     id: String,
 ) -> Result<GitCommitDto, String> {
-    let commit = state.store.resolve_commit(project_id, id).map_err(map_err)?;
+    let commit = state.store().resolve_commit(project_id, id).map_err(map_err)?;
     Ok(GitCommitDto {
         id: commit.id,
         timestamp: commit.timestamp,
@@ -58,7 +58,7 @@ pub fn commit_details(
     project_id: String,
     id: String,
 ) -> Result<CommitDetails, String> {
-    state.store.commit_details(project_id, id).map_err(map_err)
+    state.store().commit_details(project_id, id).map_err(map_err)
 }
 
 #[tauri::command]
@@ -66,7 +66,7 @@ pub fn get_git_link_config(
     state: State<'_, AppState>,
     project_id: String,
 ) -> Result<Option<GitLinkConfig>, String> {
-    let store = state.vault_store();
+    let store = state.store();
     store.get_git_link_config(&project_id).map_err(map_err)
 }
 
@@ -75,7 +75,7 @@ pub fn upsert_git_link_config(
     state: State<'_, AppState>,
     config: GitLinkConfig,
 ) -> Result<GitLinkConfig, String> {
-    let store = state.vault_store();
+    let store = state.store();
     let saved = store.upsert_git_link_config(&config).map_err(map_err)?;
     let opt_repo = if saved.repo_path.trim().is_empty() {
         None
@@ -95,7 +95,7 @@ pub async fn get_task_git_activity(
 ) -> Result<TaskGitActivity, String> {
     // Drop vault lock immediately before any async Git I/O.
     let (repo_path, prefix) = {
-        let store = state.vault_store();
+        let store = state.store();
         let cfg = store.get_git_link_config(&project_id).map_err(map_err)?;
         let legacy = store.project_repository(project_id.clone()).map_err(map_err)?;
         let repo = cfg
@@ -158,7 +158,7 @@ pub async fn create_task_git_branch(
     force_if_dirty: Option<bool>,
 ) -> Result<BranchCreateResult, String> {
     let repo_path = {
-        let store = state.vault_store();
+        let store = state.store();
         let cfg = store.get_git_link_config(&project_id).map_err(map_err)?;
         let legacy = store.project_repository(project_id.clone()).map_err(map_err)?;
         cfg.map(|c| c.repo_path)
@@ -184,7 +184,7 @@ pub fn open_project_repo_in_ide(
     ide: Option<String>,
 ) -> Result<(), String> {
     let repo_path = {
-        let store = state.vault_store();
+        let store = state.store();
         let cfg = store.get_git_link_config(&project_id).map_err(map_err)?;
         let legacy = store.project_repository(project_id).map_err(map_err)?;
         cfg.map(|c| c.repo_path)

@@ -321,16 +321,16 @@ pub fn restore_backup_7_steps(
     };
 
     let result = restore_sqlite_backup_core(
-        &state.store,
-        &state.db_path,
+        &state.store(),
+        &state.db_path(),
         &backups_dir,
         &backup_path,
         &state.background_paused,
         || {
-            state.connectors.stop();
+            state.connectors().stop();
         },
         || {
-            state.connectors.start();
+            state.connectors().start();
         },
     )?;
 
@@ -339,7 +339,7 @@ pub fn restore_backup_7_steps(
     }
 
     // Step 7: Notify all windows (`main`, `widget`, `quick-capture`, `companion`).
-    emit_state_changed(app, &state.store, "main", "backup_restored");
+    emit_state_changed(app, &state.store(), "main", "backup_restored");
     Ok(result)
 }
 
@@ -361,8 +361,7 @@ pub fn is_backup_due(store: &ProjectStore, backups_dir: &Path) -> bool {
 }
 
 pub fn spawn_backup_scheduler(
-    store: Arc<ProjectStore>,
-    backups_dir: PathBuf,
+    vault: crate::vault::VaultHandle,
     background_paused: Arc<AtomicBool>,
 ) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
@@ -373,8 +372,11 @@ pub fn spawn_backup_scheduler(
         .spawn(move || {
             thread::sleep(Duration::from_secs(10));
             while !stop_flag.load(Ordering::Relaxed) {
-                if !background_paused.load(Ordering::Relaxed) && is_backup_due(&store, &backups_dir) {
-                    let _ = run_sqlite_backup(&store, &backups_dir, "daily");
+                if !background_paused.load(Ordering::Relaxed) {
+                    let snap = crate::vault::snapshot_vault(&vault);
+                    if is_backup_due(&snap.store, &snap.backups_dir) {
+                        let _ = run_sqlite_backup(&snap.store, &snap.backups_dir, "daily");
+                    }
                 }
                 let mut elapsed = Duration::ZERO;
                 while elapsed < CHECK_INTERVAL && !stop_flag.load(Ordering::Relaxed) {

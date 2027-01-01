@@ -100,7 +100,7 @@ pub fn get_project_gantt_data(
     state: State<'_, AppState>,
     project_id: String,
 ) -> Result<ProjectGanttData, String> {
-    let store = state.vault_store();
+    let store = state.store();
     let tasks: Vec<TaskItem> = store
         .tasks(project_id.clone())
         .map_err(map_err)?
@@ -152,7 +152,7 @@ pub fn list_task_schedules(
     state: State<'_, AppState>,
     project_id: String,
 ) -> Result<Vec<TaskSchedule>, String> {
-    let store = state.vault_store();
+    let store = state.store();
     store
         .list_task_schedules_for_project(&project_id)
         .map_err(map_err)
@@ -166,7 +166,7 @@ pub fn upsert_task_schedule(
     start_date: Option<String>,
     end_date: Option<String>,
 ) -> Result<TaskSchedule, String> {
-    let store = state.vault_store();
+    let store = state.store();
     let sched = store
         .upsert_task_schedule(&task_id, start_date.as_deref(), end_date.as_deref())
         .map_err(map_err)?;
@@ -186,7 +186,7 @@ pub fn preview_gantt_cascade(
     new_due_date: String,
     skip_weekends: Option<bool>,
 ) -> Result<CascadePreview, String> {
-    let store = state.vault_store();
+    let store = state.store();
     let (tasks, edges) = build_gantt_dates(&store, &project_id)?;
     Ok(compute_auto_cascade(
         &root_task_id,
@@ -203,7 +203,7 @@ pub fn apply_gantt_cascade(
     state: State<'_, AppState>,
     shifts: Vec<CascadeApplyItem>,
 ) -> Result<(), String> {
-    let store = state.vault_store();
+    let store = state.store();
     let batch: Vec<(String, Option<String>, Option<String>)> = shifts
         .iter()
         .map(|s| (s.task_id.clone(), s.start_date.clone(), s.due_date.clone()))

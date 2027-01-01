@@ -21,7 +21,21 @@ export default function DropShelfApp() {
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    let unlistenVault: (() => void) | undefined;
+    void api
+      .onVaultSwitched((payload) => {
+        useFocusStore.getState().reset();
+        useWorkspaceStore.getState().resetForVaultSwitch();
+        setStatus(`Vault: ${payload.name}`);
+        window.setTimeout(() => setStatus(''), 1400);
+      })
+      .then((fn) => {
+        unlistenVault = fn;
+      });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      unlistenVault?.();
+    };
   }, []);
 
   useEffect(() => {

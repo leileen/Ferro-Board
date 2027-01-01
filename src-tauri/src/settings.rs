@@ -263,7 +263,7 @@ fn default_widget_height() -> u32 {
     420
 }
 fn default_widget_shortcut() -> String {
-    "Ctrl+Shift+W".to_string()
+    "Alt+Shift+W".to_string()
 }
 fn default_drop_shelf_shortcut() -> String {
     "Alt+Shift+D".to_string()
@@ -422,12 +422,27 @@ pub fn load_settings(path: &Path) -> Result<LoadedSettings, String> {
     let raw = fs::read_to_string(path)
         .map_err(|e| format!("Failed to read settings file {}: {e}", path.display()))?;
     let raw = raw.trim_start_matches('\u{feff}');
-    let settings: AppSettings = serde_json::from_str(raw)
+    let mut settings: AppSettings = serde_json::from_str(raw)
         .map_err(|e| format!("Failed to parse settings file {}: {e}", path.display()))?;
+    // v1.2.0 reserves Ctrl+Shift+W for the Vault Switcher; migrate pre-1.2.0 Widget default.
+    if settings.widget.shortcut == "Ctrl+Shift+W" && is_pre_v120(&settings.last_seen_version) {
+        settings.widget.shortcut = "Alt+Shift+W".to_string();
+    }
     Ok(LoadedSettings {
         exists: true,
         settings,
     })
+}
+
+fn is_pre_v120(version: &str) -> bool {
+    let v = version.trim().trim_start_matches('v');
+    if v.is_empty() {
+        return true;
+    }
+    let mut parts = v.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    let major = parts.next().unwrap_or(0);
+    let minor = parts.next().unwrap_or(0);
+    (major, minor) < (1, 2)
 }
 
 pub fn save_settings(path: &Path, settings: &AppSettings) -> Result<(), String> {

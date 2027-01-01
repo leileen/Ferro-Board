@@ -150,7 +150,7 @@ pub fn list_agent_activity_from_store(
 
 #[tauri::command]
 pub fn list_active_agent_claims(state: State<'_, AppState>) -> Result<Vec<ActiveAgentClaim>, String> {
-    list_active_claims_from_store(&state.store)
+    list_active_claims_from_store(&state.store())
 }
 
 #[tauri::command]
@@ -160,7 +160,7 @@ pub fn list_agent_activity(
     only_agents: Option<bool>,
 ) -> Result<Vec<AgentActivityEntry>, String> {
     list_agent_activity_from_store(
-        &state.store,
+        &state.store(),
         limit.unwrap_or(50),
         only_agents.unwrap_or(true),
     )
@@ -168,7 +168,7 @@ pub fn list_agent_activity(
 
 #[tauri::command]
 pub fn release_agent_claim(state: State<'_, AppState>, task_id: String) -> Result<TaskItem, String> {
-    state.store.release_task(task_id, None, None).map_err(map_err)
+    state.store().release_task(task_id, None, None).map_err(map_err)
 }
 
 #[cfg(test)]

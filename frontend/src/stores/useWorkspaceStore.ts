@@ -65,6 +65,7 @@ interface WorkspaceStore {
 
   // Lifecycle & navigation
   bootstrap: () => Promise<void>;
+  resetForVaultSwitch: () => void;
   selectProject: (id: string) => Promise<void>;
   refreshActiveProject: () => Promise<void>;
   refreshAllTasks: () => Promise<void>;
@@ -299,6 +300,26 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         error: err instanceof Error ? err.message : String(err),
       });
     }
+  },
+
+  resetForVaultSwitch: () => {
+    useUndoStore.getState().clear();
+    set({
+      projects: [],
+      activeProjectId: null,
+      ...EMPTY_DETAILS,
+      agentTelemetry: [],
+      recurrenceRules: {},
+      allTasks: [],
+      health: null,
+      isLoading: true,
+      error: null,
+      lastSyncAt: null,
+      lastUndo: null,
+      mutationLocks: {},
+      pendingReload: false,
+      pendingDataVersion: null,
+    });
   },
 
   selectProject: async (id) => {

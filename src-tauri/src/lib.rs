@@ -4,20 +4,24 @@ use std::sync::atomic::Ordering;
 use tauri::{Emitter, Manager};
 use tauri_plugin_global_shortcut::ShortcutState;
 
+mod ai;
 mod automation;
 mod backup;
 mod commands;
 mod companion;
 mod deep_work;
 mod diagnostics;
+mod docs_hub;
 mod drop_shelf;
 mod gantt_cascade;
 mod git_binding;
+mod mcp_bridge;
 mod mcp_telemetry;
 mod migration;
 mod notifications;
 mod platform;
 mod quick_capture;
+mod safe_cli;
 mod settings;
 mod state;
 mod sync_engine;
@@ -25,6 +29,7 @@ mod tray;
 mod util;
 mod vault;
 mod watcher;
+mod webhook;
 mod widget;
 mod window_coordinator;
 
@@ -37,6 +42,7 @@ struct StopFlags {
     sync: Arc<std::sync::atomic::AtomicBool>,
     context_tracker: Arc<std::sync::atomic::AtomicBool>,
     drop_shelf_monitor: Arc<std::sync::atomic::AtomicBool>,
+    git_auto_poller: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub(crate) fn shutdown_background_services(app: &tauri::AppHandle) {
@@ -48,12 +54,21 @@ pub(crate) fn shutdown_background_services(app: &tauri::AppHandle) {
         flags.sync.store(true, Ordering::Relaxed);
         flags.context_tracker.store(true, Ordering::Relaxed);
         flags.drop_shelf_monitor.store(true, Ordering::Relaxed);
+        flags.git_auto_poller.store(true, Ordering::Relaxed);
     }
     if let Some(state) = app.try_state::<AppState>() {
-        state.connectors.stop();
+        state.active_cli_processes.kill_all();
+        state.mcp_bridge.shutdown(&state.event_bus);
+        state.connectors().stop();
+        if let Ok(mut stop_opt) = state.docs_watcher_stop.lock()
+            && let Some(flag) = stop_opt.take()
+        {
+            flag.store(true, Ordering::Relaxed);
+        }
+        let store = state.store();
         if let Ok(mut pending) = state.pending_hard_deletes.lock() {
             for id in pending.drain() {
-                let _ = state.store.delete_task(id);
+                let _ = store.delete_task(id);
             }
         }
     }
@@ -62,28 +77,36 @@ pub(crate) fn shutdown_background_services(app: &tauri::AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app_state = AppState::open_default().expect("failed to open Ferro Board database");
-    let watcher_store = Arc::clone(&app_state.store);
-    let backup_store = Arc::clone(&app_state.store);
-    let notif_store = Arc::clone(&app_state.store);
+    let watcher_vault = Arc::clone(&app_state.vault);
+    let backup_vault = Arc::clone(&app_state.vault);
+    let notif_vault = Arc::clone(&app_state.vault);
     let notif_settings = Arc::clone(&app_state.settings);
-    let sync_store = Arc::clone(&app_state.store);
-    let context_tracker_store = Arc::clone(&app_state.store);
+    let sync_vault = Arc::clone(&app_state.vault);
+    let context_tracker_vault = Arc::clone(&app_state.vault);
     let context_tracker_settings = Arc::clone(&app_state.settings);
     let context_tracker_focus = Arc::clone(&app_state.is_focus_active);
-    let sync_state_path = app_state.sync_state_path();
     let sync_flag_ref = Arc::clone(&app_state.is_syncing);
     let paused_watcher = Arc::clone(&app_state.background_paused);
     let paused_backup = Arc::clone(&app_state.background_paused);
     let paused_notif = Arc::clone(&app_state.background_paused);
     let paused_sync = Arc::clone(&app_state.background_paused);
+    let git_poller_vault = Arc::clone(&app_state.vault);
+    let git_poller_bus = Arc::clone(&app_state.event_bus);
+    let git_poller_sync = Arc::clone(&app_state.is_syncing);
+    let git_poller_paused = Arc::clone(&app_state.background_paused);
     let importing_notif = Arc::clone(&app_state.is_importing);
     let importing_sync = Arc::clone(&app_state.is_importing);
     let focus_active_notif = Arc::clone(&app_state.is_focus_active);
-    let timeblocks_path_notif = app_state.timeblocks_path();
-    let notifications_path_notif = app_state.notifications_state_path();
-    let backups_dir = app_state.backups_dir();
-    let connectors_setup = Arc::clone(&app_state.connectors);
+    let connectors_setup = app_state.connectors();
     let event_bus_bridge = Arc::clone(&app_state.event_bus);
+    let mcp_bridge_ctx = Arc::new(mcp_bridge::BridgeContext {
+        handle: Arc::clone(&app_state.mcp_bridge),
+        vault: Arc::clone(&app_state.vault),
+        registry: Arc::clone(&app_state.registry),
+        event_bus: Arc::clone(&app_state.event_bus),
+    });
+    let startup_drain_vault = Arc::clone(&app_state.vault);
+    let startup_drain_bus = Arc::clone(&app_state.event_bus);
     let initial_settings = app_state
         .settings
         .read()
@@ -139,33 +162,45 @@ pub fn run() {
         .setup(move |app| {
             let watcher_flag = watcher::spawn_db_watcher(
                 app.handle().clone(),
-                watcher_store,
+                watcher_vault,
                 paused_watcher,
             );
             let backup_flag = backup::spawn_backup_scheduler(
-                backup_store,
-                backups_dir,
+                backup_vault,
                 paused_backup,
             );
             let notif_flag = notifications::spawn_notification_scheduler(
                 app.handle().clone(),
-                notif_store,
+                notif_vault,
                 notif_settings,
                 paused_notif,
                 importing_notif,
                 focus_active_notif,
-                timeblocks_path_notif,
-                notifications_path_notif,
             );
             let sync_flag = sync_engine::spawn_sync_worker(
                 app.handle().clone(),
-                sync_store,
-                sync_state_path,
+                sync_vault,
                 sync_flag_ref,
                 paused_sync,
                 importing_sync,
             );
             connectors_setup.start();
+            // Start Local Authenticated MCP Bridge (127.0.0.1:<random_port> + random Bearer token).
+            {
+                let bridge_ctx = Arc::clone(&mcp_bridge_ctx);
+                tauri::async_runtime::spawn(async move {
+                    if let Err(err) = mcp_bridge::start_bridge_server(bridge_ctx).await {
+                        eprintln!("[mcp-bridge] failed to start: {err}");
+                    }
+                });
+                let drain_vault = Arc::clone(&startup_drain_vault);
+                let drain_bus = Arc::clone(&startup_drain_bus);
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(1200));
+                    let snap = vault::snapshot_vault(&drain_vault);
+                    mcp_bridge::drain_offline_pet_queue(&snap.store, &snap.vault_id, &drain_bus);
+                });
+            }
             // Bridge internal DomainEventBus -> Tauri event stream for live UI views.
             {
                 let mut rx = event_bus_bridge.subscribe();
@@ -184,11 +219,17 @@ pub fn run() {
             }
             let context_tracker_flag = deep_work::spawn_context_tracker(
                 app.handle().clone(),
-                context_tracker_store,
+                context_tracker_vault,
                 context_tracker_settings,
                 context_tracker_focus,
             );
             let drop_shelf_monitor_flag = drop_shelf::spawn_drop_shelf_drag_monitor(app.handle().clone());
+            let git_auto_poller_flag = git_binding::spawn_git_automation_poller(
+                git_poller_vault,
+                git_poller_bus,
+                git_poller_sync,
+                git_poller_paused,
+            );
             app.manage(StopFlags {
                 watcher: watcher_flag,
                 backups: backup_flag,
@@ -196,6 +237,7 @@ pub fn run() {
                 sync: sync_flag,
                 context_tracker: context_tracker_flag,
                 drop_shelf_monitor: drop_shelf_monitor_flag,
+                git_auto_poller: git_auto_poller_flag,
             });
 
             tray::setup_tray(
@@ -497,12 +539,31 @@ pub fn run() {
             commands::mcp::generate_mcp_config,
             commands::mcp::install_mcp_config,
             commands::mcp::open_mcp_config_folder,
+            commands::mcp::test_mcp_self_check,
+            commands::mission_control::list_agent_runs,
+            commands::mission_control::get_agent_run_detail,
+            commands::mission_control::approve_agent_run,
+            commands::mission_control::request_agent_changes,
+            commands::mission_control::list_pending_pet_asks,
+            commands::mission_control::answer_pet_ask,
             commands::agent_feed::list_active_agent_claims,
             commands::agent_feed::list_agent_activity,
             commands::agent_feed::release_agent_claim,
             commands::local_ai::test_local_ai_connection,
             commands::local_ai::ai_breakdown_task,
             commands::local_ai::ai_weekly_summary,
+            // v1.3.0 Stage 2: Unified AI Providers, Pet Chat & AI Architect
+            commands::ai::get_ai_provider_status,
+            commands::ai::save_ai_api_key,
+            commands::ai::delete_ai_api_key,
+            commands::ai::test_ai_provider,
+            commands::ai::pet_chat_history,
+            commands::ai::pet_chat_clear,
+            commands::ai::pet_chat_send,
+            commands::ai::pet_chat_execute_action,
+            commands::ai::ai_architect_generate_plan,
+            commands::ai::ai_architect_commit_plan,
+            commands::ai::ai_architect_undo_commit,
             // Stage 2: Task Dependencies & Folder Bundle
             commands::links::list_task_links,
             commands::links::add_task_link,
@@ -541,6 +602,12 @@ pub fn run() {
             commands::automations::toggle_automation_rule,
             commands::automations::list_automation_logs,
             commands::automations::clear_automation_logs,
+            commands::automations::get_cli_hook_trust_statuses,
+            commands::automations::trust_cli_hook_rule,
+            commands::automations::revoke_cli_hook_trust,
+            commands::automations::save_webhook_secret,
+            commands::automations::delete_webhook_secret,
+            commands::automations::test_webhook_action,
             // v0.1.5 Stage 3: Time-Blocking Timeline
             commands::timeblocks::list_time_blocks,
             commands::timeblocks::upsert_time_block,
@@ -574,6 +641,7 @@ pub fn run() {
             commands::companion::snap_companion_to_corner,
             commands::companion::snap_companion_nearest_corner,
             commands::companion::resize_companion_anchored,
+            commands::companion::set_companion_chat_open,
             commands::companion::broadcast_timer_sync,
             commands::companion::request_timer_sync,
             commands::companion::companion_open_daily_review,
@@ -607,6 +675,38 @@ pub fn run() {
             drop_shelf::drop_shelf_ingest_item,
             deep_work::get_deep_work_summary,
             deep_work::get_focus_assist_status,
+            // v1.2.0 Stage 1: Multi-Vaults Engine
+            commands::vaults::list_vaults,
+            commands::vaults::get_active_vault,
+            commands::vaults::create_vault,
+            commands::vaults::open_existing_vault,
+            commands::vaults::update_vault,
+            commands::vaults::remove_vault,
+            commands::vaults::switch_vault,
+            // v1.2.0 Stage 2: Virtual Table View
+            commands::table::get_table_view_config,
+            commands::table::save_table_view_config,
+            // v1.2.0 Stage 3: Local Markdown Docs Hub
+            commands::docs::get_project_docs_root,
+            commands::docs::set_project_docs_root,
+            commands::docs::list_project_docs,
+            commands::docs::read_doc,
+            commands::docs::save_doc,
+            commands::docs::create_doc,
+            commands::docs::create_doc_folder,
+            commands::docs::rename_doc,
+            commands::docs::delete_doc,
+            commands::docs::extract_task_from_doc,
+            commands::docs::paste_doc_image,
+            commands::docs::get_project_doc_index,
+            // v1.2.0 Stage 4: Spatial Whiteboard
+            commands::whiteboard::get_whiteboard_data,
+            commands::whiteboard::upsert_canvas_item,
+            commands::whiteboard::delete_canvas_items,
+            commands::whiteboard::commit_whiteboard_move,
+            commands::whiteboard::upsert_canvas_edge,
+            commands::whiteboard::delete_canvas_edge,
+            commands::whiteboard::paste_whiteboard_image,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Ferro Board");

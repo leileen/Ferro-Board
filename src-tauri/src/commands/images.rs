@@ -131,7 +131,7 @@ pub async fn paste_clipboard_image(
 
     let size_bytes = webp_bytes.len();
     let (_att, deduplicated) = state
-        .store
+        .store()
         .record_attachment_with_key(&task_id, &storage_key, &display_name, "image/webp", &webp_bytes)
         .map_err(map_err)?;
 
@@ -152,7 +152,7 @@ pub fn read_attachment_image_data(
     storage_key: String,
 ) -> Result<AttachmentImageData, String> {
     validate_key_strict(&storage_key)?;
-    let path = attachments_dir_from_db(&state.db_path).join(&storage_key);
+    let path = attachments_dir_from_db(&state.db_path()).join(&storage_key);
     if !path.exists() || !path.is_file() {
         return Ok(AttachmentImageData {
             exists: false,

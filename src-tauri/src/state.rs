@@ -1,24 +1,31 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Instant;
 
-use ferro_core::{DomainEventBus, ProjectStore};
 use ferro_core::connector::app::ConnectorHub;
-
-use crate::companion::{self, CompanionPrefs};
-use crate::quick_capture::ShortcutStatus;
-use crate::settings::{self, AppSettings};
-use crate::vault::{self, VaultContext, VaultHandle, VaultSnapshot};
+use ferro_core::{DomainEventBus, ProjectStore};
 use tauri_plugin_global_shortcut::Shortcut;
 
+use crate::companion::{self, CompanionPrefs};
+use crate::mcp_bridge::McpBridgeHandle;
+use crate::quick_capture::ShortcutStatus;
+use crate::safe_cli::ActiveCliProcesses;
+use crate::settings::{self, AppSettings};
+use crate::vault::{
+    self, ACTIVE_VAULT_MARKER_FILENAME, VAULT_REGISTRY_FILENAME, VaultContext, VaultHandle,
+    VaultRegistryFile, VaultSnapshot,
+};
+
 pub struct AppState {
-    pub store: Arc<ProjectStore>,
     pub vault: VaultHandle,
+    pub registry: Arc<RwLock<VaultRegistryFile>>,
+    pub registry_path: PathBuf,
+    pub global_root_dir: PathBuf,
     pub event_bus: Arc<DomainEventBus>,
-    pub connectors: Arc<ConnectorHub>,
-    pub db_path: PathBuf,
+    pub connectors: Arc<RwLock<Arc<ConnectorHub>>>,
+    pub active_mcp_vault_id: Arc<RwLock<String>>,
     pub settings: Arc<RwLock<AppSettings>>,
     pub companion_prefs: Arc<RwLock<CompanionPrefs>>,
     pub companion_ready: Arc<AtomicBool>,
@@ -39,15 +46,35 @@ pub struct AppState {
     pub os_dnd_prev_state: Arc<Mutex<Option<Option<u32>>>>,
     pub quick_capture_last_shown: Arc<Mutex<Option<Instant>>>,
     pub pending_hard_deletes: Arc<Mutex<HashSet<String>>>,
+    pub docs_write_guard: Arc<Mutex<std::collections::HashMap<PathBuf, (String, Instant)>>>,
+    pub docs_watcher_stop: Arc<Mutex<Option<Arc<AtomicBool>>>>,
+    pub mcp_bridge: Arc<McpBridgeHandle>,
+    pub active_cli_processes: Arc<ActiveCliProcesses>,
 }
 
 impl AppState {
     pub fn open_default() -> Result<Self, String> {
-        let db_path = std::env::var_os("FERRO_BOARD_DB")
+        let default_db_path = std::env::var_os("FERRO_BOARD_DB")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(ferro_core::cli::default_store_path);
 
+        let global_root_dir = default_db_path
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_path_buf();
+        std::fs::create_dir_all(&global_root_dir).map_err(|e| {
+            format!(
+                "Failed to create data directory {}: {e}",
+                global_root_dir.display()
+            )
+        })?;
+
+        let registry_path = global_root_dir.join(VAULT_REGISTRY_FILENAME);
+        let registry = vault::load_or_init_registry(&registry_path, &default_db_path)?;
+        let active_entry = vault::active_vault_entry(&registry);
+
+        let db_path = PathBuf::from(&active_entry.db_path);
         let path_str = db_path
             .to_str()
             .ok_or_else(|| format!("Database path is not valid UTF-8: {}", db_path.display()))?
@@ -57,15 +84,15 @@ impl AppState {
         store.set_actor("ferro-board");
         let connectors = ConnectorHub::new(Arc::clone(&store), path_str);
 
-        let settings_path = resolve_settings_path(&db_path);
+        let marker_path = global_root_dir.join(ACTIVE_VAULT_MARKER_FILENAME);
+        let _ = vault::write_active_vault_marker(&marker_path, &active_entry);
+
+        let settings_path = resolve_settings_path(&default_db_path);
         let initial_settings = settings::load_settings(&settings_path)
             .map(|loaded| loaded.settings)
             .unwrap_or_default();
 
-        let companion_prefs_path = db_path
-            .parent()
-            .unwrap_or_else(|| std::path::Path::new("."))
-            .join("companion-prefs.json");
+        let companion_prefs_path = global_root_dir.join("companion-prefs.json");
         let initial_companion_prefs = companion::load_prefs(&companion_prefs_path);
 
         let initial_shortcut_status = ShortcutStatus {
@@ -92,15 +119,18 @@ impl AppState {
             registered: false,
             error: None,
         };
-        let vault = VaultContext::new("default", db_path.clone(), Arc::clone(&store)).into_handle();
+        let vault_ctx = VaultContext::from_entry(&active_entry, store);
+        let vault = vault_ctx.into_handle();
         let event_bus = Arc::new(DomainEventBus::new(128));
 
         Ok(Self {
-            store,
             vault,
+            registry: Arc::new(RwLock::new(registry)),
+            registry_path,
+            global_root_dir,
             event_bus,
-            connectors,
-            db_path,
+            connectors: Arc::new(RwLock::new(connectors)),
+            active_mcp_vault_id: Arc::new(RwLock::new(active_entry.id)),
             settings: Arc::new(RwLock::new(initial_settings)),
             companion_prefs: Arc::new(RwLock::new(initial_companion_prefs)),
             companion_ready: Arc::new(AtomicBool::new(false)),
@@ -121,36 +151,75 @@ impl AppState {
             os_dnd_prev_state: Arc::new(Mutex::new(None)),
             quick_capture_last_shown: Arc::new(Mutex::new(None)),
             pending_hard_deletes: Arc::new(Mutex::new(HashSet::new())),
+            docs_write_guard: Arc::new(Mutex::new(std::collections::HashMap::new())),
+            docs_watcher_stop: Arc::new(Mutex::new(None)),
+            mcp_bridge: McpBridgeHandle::new(),
+            active_cli_processes: ActiveCliProcesses::new(),
         })
     }
 
+    /// Clones a snapshot of the active vault and immediately drops the read guard.
     pub fn vault_snapshot(&self) -> VaultSnapshot {
         vault::snapshot_vault(&self.vault)
     }
 
-    pub fn vault_store(&self) -> Arc<ProjectStore> {
+    /// Clones the active `Arc<ProjectStore>` and immediately drops the read guard.
+    pub fn store(&self) -> Arc<ProjectStore> {
         vault::clone_vault_store(&self.vault)
     }
 
+    #[allow(dead_code)]
+    pub fn vault_store(&self) -> Arc<ProjectStore> {
+        self.store()
+    }
+
+    pub fn active_vault_id(&self) -> String {
+        self.vault_snapshot().vault_id
+    }
+
+    pub fn db_path(&self) -> PathBuf {
+        self.vault_snapshot().db_path
+    }
+
     pub fn data_dir(&self) -> PathBuf {
-        self.db_path
-            .parent()
-            .unwrap_or_else(|| std::path::Path::new("."))
-            .to_path_buf()
+        self.vault_snapshot().root_dir
+    }
+
+    pub fn attachments_dir(&self) -> PathBuf {
+        self.vault_snapshot().attachments_dir
     }
 
     pub fn backups_dir(&self) -> PathBuf {
-        self.data_dir().join("Backups")
+        self.vault_snapshot().backups_dir
+    }
+
+    pub fn connectors(&self) -> Arc<ConnectorHub> {
+        let guard = self.connectors.read().unwrap_or_else(|e| e.into_inner());
+        Arc::clone(&guard)
+    }
+
+    pub fn swap_connectors(&self, next: Arc<ConnectorHub>) -> Arc<ConnectorHub> {
+        let mut guard = self.connectors.write().unwrap_or_else(|e| e.into_inner());
+        std::mem::replace(&mut *guard, next)
+    }
+
+    pub fn active_vault_marker_path(&self) -> PathBuf {
+        self.global_root_dir.join(ACTIVE_VAULT_MARKER_FILENAME)
     }
 
     pub fn wallpapers_dir(&self) -> PathBuf {
-        self.data_dir().join("wallpapers")
+        self.global_root_dir.join("wallpapers")
     }
 
     pub fn settings_path(&self) -> PathBuf {
-        resolve_settings_path(&self.db_path)
+        resolve_settings_path(&self.global_root_dir.join(vault::VAULT_DB_FILENAME))
     }
 
+    pub fn companion_prefs_path(&self) -> PathBuf {
+        self.global_root_dir.join("companion-prefs.json")
+    }
+
+    // Per-vault state files
     pub fn templates_path(&self) -> PathBuf {
         self.data_dir().join("templates.json")
     }
@@ -179,10 +248,6 @@ impl AppState {
         self.data_dir().join("saved-views.json")
     }
 
-    pub fn companion_prefs_path(&self) -> PathBuf {
-        self.data_dir().join("companion-prefs.json")
-    }
-
     pub fn project_templates_path(&self) -> PathBuf {
         self.data_dir().join("project-templates.json")
     }
@@ -192,14 +257,14 @@ impl AppState {
     }
 }
 
-fn resolve_settings_path(db_path: &std::path::Path) -> PathBuf {
+fn resolve_settings_path(db_path: &Path) -> PathBuf {
     std::env::var_os("FERRO_BOARD_CONFIG")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| {
             db_path
                 .parent()
-                .unwrap_or_else(|| std::path::Path::new("."))
+                .unwrap_or_else(|| Path::new("."))
                 .join("settings.json")
         })
 }

@@ -44,6 +44,24 @@ const GanttView = lazy(() =>
   })),
 );
 
+const VirtualTableView = lazy(() =>
+  import('@/features/table/VirtualTableView').then((m) => ({
+    default: m.VirtualTableView,
+  })),
+);
+
+const DocsHubView = lazy(() =>
+  import('@/features/docs/DocsHubView').then((m) => ({
+    default: m.DocsHubView,
+  })),
+);
+
+const MissionControlView = lazy(() =>
+  import('@/features/mission-control/MissionControlView').then((m) => ({
+    default: m.MissionControlView,
+  })),
+);
+
 const SplitViewLayout = lazy(() =>
   import('@/components/shell/SplitViewLayout').then((m) => ({
     default: m.SplitViewLayout,
@@ -134,6 +152,16 @@ export function WorkspaceStage({ activeProject }: WorkspaceStageProps) {
           <HomeView />
         ) : activeView === 'overview' ? (
           <OverviewView />
+        ) : activeView === 'mission-control' ? (
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center p-8 text-xs" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                {t('common.loading')}
+              </div>
+            }
+          >
+            <MissionControlView />
+          </Suspense>
         ) : activeView === 'insights' ? (
           <Suspense
             fallback={
@@ -176,6 +204,26 @@ export function WorkspaceStage({ activeProject }: WorkspaceStageProps) {
           </div>
         ) : activeView === 'calendar' ? (
           <CalendarView project={activeProject} />
+        ) : activeView === 'table' ? (
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center p-8 text-xs" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                {t('common.loading')}
+              </div>
+            }
+          >
+            <VirtualTableView project={activeProject} />
+          </Suspense>
+        ) : activeView === 'docs' ? (
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center p-8 text-xs" style={{ color: 'var(--fb-on-surface-variant)' }}>
+                {t('common.loading')}
+              </div>
+            }
+          >
+            <DocsHubView project={activeProject} />
+          </Suspense>
         ) : activeView === 'gantt' ? (
           <Suspense
             fallback={

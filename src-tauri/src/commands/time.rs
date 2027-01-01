@@ -13,10 +13,10 @@ pub fn start_timer(
     note: Option<String>,
 ) -> Result<TimeEntry, String> {
     let entry = state
-        .store
+        .store()
         .start_timer(task_id, note.unwrap_or_default())
         .map_err(map_err)?;
-    emit_state_changed(&app, &state.store, "timer", "timer_started");
+    emit_state_changed(&app, &state.store(), "timer", "timer_started");
     Ok(entry)
 }
 
@@ -26,8 +26,8 @@ pub fn stop_timer(
     state: State<'_, AppState>,
     task_id: String,
 ) -> Result<Option<TimeEntry>, String> {
-    let entry = state.store.stop_timer(task_id).map_err(map_err)?;
-    emit_state_changed(&app, &state.store, "timer", "timer_stopped");
+    let entry = state.store().stop_timer(task_id).map_err(map_err)?;
+    emit_state_changed(&app, &state.store(), "timer", "timer_stopped");
     Ok(entry)
 }
 
@@ -40,10 +40,10 @@ pub fn log_time(
     note: Option<String>,
 ) -> Result<TimeEntry, String> {
     let entry = state
-        .store
+        .store()
         .log_time(task_id, seconds, note.unwrap_or_default())
         .map_err(map_err)?;
-    emit_state_changed(&app, &state.store, "timer", "time_logged");
+    emit_state_changed(&app, &state.store(), "timer", "time_logged");
     Ok(entry)
 }
 
@@ -52,7 +52,7 @@ pub fn list_time_entries(
     state: State<'_, AppState>,
     task_id: String,
 ) -> Result<Vec<TimeEntry>, String> {
-    state.store.time_entries(task_id).map_err(map_err)
+    state.store().time_entries(task_id).map_err(map_err)
 }
 
 #[tauri::command]
@@ -60,10 +60,10 @@ pub fn list_project_time_entries(
     state: State<'_, AppState>,
     project_id: String,
 ) -> Result<Vec<TimeEntry>, String> {
-    let tasks = state.store.tasks(project_id).map_err(map_err)?;
+    let tasks = state.store().tasks(project_id).map_err(map_err)?;
     let mut all = Vec::new();
     for task in tasks {
-        if let Ok(mut entries) = state.store.time_entries(task.id) {
+        if let Ok(mut entries) = state.store().time_entries(task.id) {
             all.append(&mut entries);
         }
     }
@@ -72,5 +72,5 @@ pub fn list_project_time_entries(
 
 #[tauri::command]
 pub fn delete_time_entry(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    state.store.delete_time_entry(id).map_err(map_err)
+    state.store().delete_time_entry(id).map_err(map_err)
 }

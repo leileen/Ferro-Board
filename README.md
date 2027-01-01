@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v1.1.0-5856D6?logo=github&logoColor=white" alt="Latest Release v1.1.0" /></a>
+  <a href="https://github.com/leileen/Ferro-Board/releases/latest"><img src="https://img.shields.io/badge/Release-v1.3.0-5856D6?logo=github&logoColor=white" alt="Latest Release v1.3.0" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Rust-1.91%2B-000000?logo=rust&logoColor=white" alt="Rust 1.91+" /></a>
   <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-v2-24C8DB?logo=tauri&logoColor=white" alt="Tauri v2" /></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=0A0A0A" alt="React 19" /></a>
@@ -30,19 +30,21 @@
 
 ---
 
-## Download Latest / Tải bản mới nhất (`v1.1.0`)
+## Download Latest / Tải bản mới nhất (`v1.3.0`)
 
-> **Latest Release:** [`v1.1.0`](https://github.com/leileen/Ferro-Board/releases/tag/v1.1.0) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Evergreen bootstrapper · **Interactive Demo Engine**
+> **Latest Release:** [`v1.3.0`](https://github.com/leileen/Ferro-Board/releases/tag/v1.3.0) · **Platform:** Windows 10 / 11 (x64) with Microsoft Edge WebView2 Evergreen bootstrapper · **Autonomous AI, MCP Pet & DevOps Powerhouse**
 
 | File | Size | Description / Mô tả | Direct Link |
 | :--- | ---: | :--- | :---: |
-| **`Ferro-Board_1.1.0_x64-setup.exe`** | 5.53 MiB | Recommended **NSIS installer** / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.1.0/Ferro-Board_1.1.0_x64-setup.exe) |
-| **`Ferro-Board_1.1.0_x64_en-US.msi`** | 7.39 MiB | Standard **Windows MSI installer** / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.1.0/Ferro-Board_1.1.0_x64_en-US.msi) |
-| **`ferroboard_1.1.0_x64.exe`** | 3.85 MiB | Standalone **CLI & MCP Server** (`ferroboard mcp`) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.1.0/ferroboard_1.1.0_x64.exe) |
-| **`SHA256SUMS.txt`** | 287 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.1.0/SHA256SUMS.txt) |
+| **`Ferro-Board_1.3.0_x64-setup.exe`** | 6.18 MiB | Recommended **NSIS installer** (includes `ferro-mcp.exe`) / Bộ cài NSIS khuyến nghị | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.3.0/Ferro-Board_1.3.0_x64-setup.exe) |
+| **`Ferro-Board_1.3.0_x64_en-US.msi`** | 8.84 MiB | Standard **Windows MSI installer** (includes `ferro-mcp.exe`) / Bộ cài MSI chuẩn | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.3.0/Ferro-Board_1.3.0_x64_en-US.msi) |
+| **`ferro-mcp_1.3.0_x64.exe`** | 1.95 MiB | Standalone **MCP Server** (`stdio` JSON-RPC 2.0, 13 flat tools) | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.3.0/ferro-mcp_1.3.0_x64.exe) |
+| **`ferroboard_1.3.0_x64.exe`** | 3.85 MiB | Standalone **CLI & Legacy MCP Binary** | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.3.0/ferroboard_1.3.0_x64.exe) |
+| **`SHA256SUMS.txt`** | 377 B | SHA-256 verification checksums / Mã kiểm tra SHA-256 | [Download](https://github.com/leileen/Ferro-Board/releases/download/v1.3.0/SHA256SUMS.txt) |
 
 **Release History / Lịch sử phiên bản:**
-[`v1.1.0` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v1.1.0) ·
+[`v1.3.0` (Latest)](https://github.com/leileen/Ferro-Board/releases/tag/v1.3.0) ·
+[`v1.1.0`](https://github.com/leileen/Ferro-Board/releases/tag/v1.1.0) ·
 [`v1.0.0`](https://github.com/leileen/Ferro-Board/releases/tag/v1.0.0) ·
 [`v0.1.9`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.9) ·
 [`v0.1.8`](https://github.com/leileen/Ferro-Board/releases/tag/v0.1.8) ·
@@ -100,6 +102,15 @@ Chuyển đổi tức thì giữa **Material 3 Expressive** và **Liquid Glass**
   - **Pomodoro / Focus Mode (`F`):** Distraction-free timer overlay (`25/5`, `50/10`, Custom), subtasks checklist, offline Web Audio chime, and automatic time logging.
   - **Multi-Select Bulk Action Bar** (`Ctrl/Cmd+Click`, `Shift+Click`) and **Keyboard-First Navigation** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
   - **Global Quick Capture (`Ctrl+Shift+Space`)**, **System Tray** background mode, and **Desktop Notifications** (due dates & long-running timers).
+
+- **What's New in `v1.3.0` (Autonomous AI, MCP Pet & DevOps Powerhouse)**
+  - **Standalone `ferro-mcp.exe`, Local Bridge & Mission Control:** Dedicated `stdio` JSON-RPC 2.0 MCP binary (13 flat tools compatible with Gemini/Antigravity, Claude Code & Codex, zero stdout noise) communicating via a localhost Bearer-authenticated bridge (`mcp-bridge.json`) with SQLite WAL fallback (`busy_timeout = 5000ms`), paired with the **Mission Control** Human-in-the-Loop view (step timeline, Local Git Diff, Approve / Request Changes) and 1-Click MCP Hub + in-app Self-Test.
+  - **Unified AI Providers, 2-Way Pet Chat & AI Architect:** Supports offline **Local AI** (Ollama / LM Studio) and **BYOK Cloud API** (**Gemini, Claude, OpenAI**) with all keys locked in OS `keyring`. Adds interactive **Pet Chat** (IME-safe focus expand/collapse + live 2-way `ferro_pet_ask` with timeout/vault-switch cancellation) and **AI Architect** (Docs Hub or pasted spec → JSON repair + cycle check → Dry-Run Preview → 1 SQLite transaction + 1-step Undo).
+  - **Git-Driven & Power Automations:** Offline Git automations (`last_processed_oid` anti-pull-storm) auto-transitioning tasks on branch checkout/merge and logging commits; **Safe Local CLI Hooks** (strict `argv` + env vars anti-injection, Trust-per-Machine SHA-256 approval, 30s timeout + process tree kill); and **Webhooks** (Telegram, Discord, Slack, Custom JSON) with OS `keyring` secrets, bounded retries, and automatic log redaction.
+  - **Interactive Changelog `v1_3.ts`:** Ephemeral RAM Sandbox demos for AI Architect, Mission Control Diff Review, Pet Ask, and Git Merge Automation.
+
+- **What's New in `v1.2.0` (All-in-One Local Workspace — included in `v1.3.0`)**
+  - **Multi-Vault Workspaces** (`VaultContext` isolation & fast switching), high-density **Spreadsheet Table View**, **Local Markdown Docs Hub** (`ferro_doc_index`), **Visual Whiteboard** (`GraphView` spatial cards), and **Changelog `v1_2.ts`**.
 
 - **What's New in `v1.0.0` (Flagship Release)**
   - **Windows 10 Native Parity:** Accurate OS detection via `RtlGetVersion` (Registry `CurrentBuildNumber` fallback), adaptive 1px hairline border on `main` (auto-hidden when maximized), preserved Aero Snap (`WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX`), `shadow: false` on transparent auxiliary windows (`widget`, `quick-capture`, `companion`), anti-white-flash initial background, and non-unwrapping graceful fallback for Windows 11-only DWM APIs.
@@ -245,6 +256,15 @@ Ferro Board builds its Rust domain core (`crates/ferro-core`) upon **[OpenBoard]
   - **Chế độ Tập trung / Pomodoro (`F`):** Hẹn giờ toàn màn hình (`25/5`, `50/10`, tùy chỉnh), checklist subtask, chuông Web Audio ngoại tuyến 100%, và tự động ghi thời gian.
   - **Chọn nhiều & Thanh thao tác hàng loạt** (`Ctrl/Cmd+Click`, `Shift+Click`) cùng **Điều hướng bàn phím** (`J/K`, `H/L`, `Enter`, `C`, `1–4`, `F`, `?`).
   - **Thêm nhanh toàn cục (`Ctrl+Shift+Space`)**, **Khay hệ thống (System Tray)**, và **Thông báo Desktop** (nhắc hạn & nhắc timer chạy lâu).
+
+- **Điểm mới trên `v1.3.0` (Autonomous AI, MCP Pet & DevOps Powerhouse)**
+  - **Binary độc lập `ferro-mcp.exe`, Local Bridge & Mission Control:** MCP server `stdio` JSON-RPC 2.0 riêng biệt (13 tool phẳng tương thích Gemini/Antigravity, Claude Code & Codex, 0 byte rác `stdout`) kết nối qua Local Authenticated Bearer Bridge (`mcp-bridge.json`) kèm SQLite WAL fallback (`busy_timeout = 5000ms`), màn hình **Mission Control** (timeline từng bước, xem Local Git Diff, bấm Approve / Trả về sửa tiếp) và **CLI & MCP Hub** 1-Click + nút Test MCP ngay trong app.
+  - **Tầng AI thống nhất, Pet Chat 2 chiều & AI Architect:** Hỗ trợ cả **Local AI** (Ollama / LM Studio) lẫn **BYOK Cloud API** (**Gemini, Claude, OpenAI**, khóa 100% trong OS `keyring`). Bổ sung **Pet Chat** trực tiếp trên Companion Pet (tự mở rộng + focus gõ tiếng Việt IME + trả lời `ferro_pet_ask` có timeout & tự hủy khi đổi Vault) và **AI Architect** (đọc từ Docs Hub / Spec dán tay → sửa JSON + kiểm tra vòng lặp → Dry-Run Preview → commit 1 SQLite transaction + 1 bước Undo).
+  - **Git-Driven & Power Automations:** Tự động hóa Git ngoại tuyến (lưu `last_processed_oid` chống bão `git pull`), **Local CLI Hooks an toàn** (chỉ `argv` + biến môi trường chống injection, Trust-per-Machine SHA-256, timeout 30s + kill cây tiến trình) và **Webhooks** (Telegram, Discord, Slack, Custom JSON) lưu secret trong OS `keyring`, retry có giới hạn và tự lọc sạch token trong log.
+  - **Changelog tương tác `v1_3.ts`:** Các kịch bản RAM Sandbox mô phỏng AI Architect, Mission Control Diff, Pet Ask và Git Merge Automation.
+
+- **Điểm mới trên `v1.2.0` (All-in-One Local Workspace — tích hợp trong `v1.3.0`)**
+  - **Đa Vault (Multi-Vault Workspaces)** cô lập theo `VaultContext`, **Bảng tính (Table View)** mật độ cao, **Local Markdown Docs Hub** (`ferro_doc_index`), **Visual Whiteboard** (`GraphView`), và **Changelog `v1_2.ts`**.
 
 - **Điểm mới trên `v1.0.0` (Flagship Release)**
   - **Tương thích gốc Windows 10 (Native Parity):** Nhận diện OS chính xác qua `RtlGetVersion` (fallback Registry `CurrentBuildNumber`), viền mảnh hairline 1px thích ứng Sáng/Tối trên `main` (tự ẩn khi Maximize), giữ chuẩn Aero Snap (`WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX`), `shadow: false` riêng cho cửa sổ phụ trong suốt (`widget`, `quick-capture`, `companion`), chống nháy trắng khi mở app, và fallback mượt cho API Win 11-only.

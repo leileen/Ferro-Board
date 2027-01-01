@@ -3,9 +3,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use ferro_core::ProjectStore;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
+
+use crate::vault::{VaultHandle, snapshot_vault};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -16,7 +17,7 @@ pub struct DbChangedPayload {
 
 pub fn spawn_db_watcher(
     app_handle: AppHandle,
-    store: Arc<ProjectStore>,
+    vault: VaultHandle,
     background_paused: Arc<AtomicBool>,
 ) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
@@ -25,7 +26,8 @@ pub fn spawn_db_watcher(
     let _ = thread::Builder::new()
         .name("ferro-db-watcher".into())
         .spawn(move || {
-            let mut last_version = store.data_version().ok();
+            let mut last_vault_id = String::new();
+            let mut last_version: Option<i64> = None;
 
             while !stop_flag.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_secs(1));
@@ -36,7 +38,14 @@ pub fn spawn_db_watcher(
                     continue;
                 }
 
-                if let Ok(current) = store.data_version() {
+                let snap = snapshot_vault(&vault);
+                if snap.vault_id != last_vault_id {
+                    last_vault_id = snap.vault_id;
+                    last_version = snap.store.data_version().ok();
+                    continue;
+                }
+
+                if let Ok(current) = snap.store.data_version() {
                     let changed = match last_version {
                         Some(prev) => prev != current,
                         None => false,

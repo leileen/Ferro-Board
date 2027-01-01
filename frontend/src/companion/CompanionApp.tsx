@@ -4,6 +4,7 @@ import {
   Check,
   ExternalLink,
   Ghost,
+  MessageCircle,
   Moon,
   Pause,
   Play,
@@ -13,6 +14,7 @@ import {
 
 import { ThemeProvider } from '@/design-system/ThemeProvider';
 import { CompanionBriefingPopover } from '@/features/companion/CompanionBriefingPopover';
+import { PetChatPopover } from '@/features/companion/PetChatPopover';
 import { CompanionFocusPill } from '@/features/companion/CompanionFocusPill';
 import { PetAvatar } from '@/features/companion/PetAvatar';
 import {
@@ -30,6 +32,7 @@ function addDaysFromTodayIso(days: number): string {
 }
 import * as api from '@/lib/tauri';
 import type {
+  PendingPetAskInfo,
   PetState,
   Project,
   TaskItem,
@@ -38,8 +41,6 @@ import type {
 import { useCompanionStore } from '@/stores/useCompanionStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 
-const COMPACT_W = 224;
-const COMPACT_H = 116;
 const SLEEP_W = 140;
 const SLEEP_H = 68;
 const EXPANDED_W = 316;
@@ -97,6 +98,8 @@ function CompanionShell() {
   const [timer, setTimer] = useState<LocalTimerState>(INITIAL_TIMER);
   const [hovered, setHovered] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [pendingAsks, setPendingAsks] = useState<PendingPetAskInfo[]>([]);
   const [bubbleText, setBubbleText] = useState<string | null>(null);
   const [celebrating, setCelebrating] = useState(false);
   const [mcpActiveCount, setMcpActiveCount] = useState(0);
@@ -223,6 +226,60 @@ function CompanionShell() {
       .then((fn) => {
         unNudge = fn;
       });
+    let unVault: (() => void) | undefined;
+    void api
+      .onVaultSwitched(() => {
+        setProjects([]);
+        setTasks([]);
+        setTimer(INITIAL_TIMER);
+        setPendingAsks([]);
+        void loadWorkspace();
+      })
+      .then((fn) => {
+        unVault = fn;
+      });
+
+    let unDomain: (() => void) | undefined;
+    void api.listPendingPetAsks().then((list) => {
+      if (!cancelled && list.length > 0) {
+        setPendingAsks(list);
+        setPopoverOpen(false);
+        setChatOpen(true);
+      }
+    }).catch(() => {});
+    void api
+      .onDomainEvent((evt) => {
+        if (evt.type === 'petSay') {
+          showBubble(evt.message, 5200);
+          if (evt.mood === 'celebrating') {
+            setCelebrating(true);
+            window.setTimeout(() => setCelebrating(false), 3200);
+          }
+        } else if (evt.type === 'petAsk') {
+          const item: PendingPetAskInfo = {
+            askId: evt.askId,
+            vaultId: evt.vaultId,
+            question: evt.question,
+            choices: evt.choices,
+            timeoutSecs: evt.timeoutSecs,
+            agentName: evt.agentName,
+            createdAt: Date.now(),
+          };
+          setPendingAsks((prev) =>
+            prev.some((a) => a.askId === item.askId) ? prev : [...prev, item],
+          );
+          setPopoverOpen(false);
+          setChatOpen(true);
+        } else if (evt.type === 'petAskResolved') {
+          setPendingAsks((prev) => prev.filter((a) => a.askId !== evt.askId));
+        } else if (evt.type === 'petStatusChanged') {
+          const pct = evt.progressPct !== null ? ` (${evt.progressPct}%)` : '';
+          showBubble(`${evt.label || evt.status}${pct}`, 4500);
+        }
+      })
+      .then((fn) => {
+        unDomain = fn;
+      });
 
     return () => {
       cancelled = true;
@@ -233,6 +290,8 @@ function CompanionShell() {
       unState?.();
       unTimer?.();
       unNudge?.();
+      unVault?.();
+      unDomain?.();
     };
   }, [applyExternalPrefs, applyExternalSettings, hydrateCompanion, hydrateSettings, loadWorkspace, showBubble]);
 
@@ -248,14 +307,16 @@ function CompanionShell() {
     if (!api.isTauri()) return;
     if (sleepMode) {
       void api.resizeCompanionAnchored(SLEEP_W, SLEEP_H);
+    } else if (chatOpen) {
+      void api.setCompanionChatOpen(true, 360, pendingAsks.length > 0 ? 490 : 440);
     } else if (popoverOpen) {
       void api.resizeCompanionAnchored(POPOVER_W, POPOVER_H);
     } else if (hovered || Boolean(bubbleText)) {
       void api.resizeCompanionAnchored(EXPANDED_W, EXPANDED_H);
     } else {
-      void api.resizeCompanionAnchored(COMPACT_W, COMPACT_H);
+      void api.setCompanionChatOpen(false);
     }
-  }, [sleepMode, popoverOpen, hovered, bubbleText]);
+  }, [sleepMode, chatOpen, pendingAsks.length, popoverOpen, hovered, bubbleText]);
 
   const today = formatLocalIsoDate(new Date());
   const weekEnd = addDaysFromTodayIso(7);
@@ -507,8 +568,25 @@ function CompanionShell() {
       data-testid="desktop-companion"
       data-corner={corner}
     >
+      {/* Pet Chat 2-Way Popover (above when bottom-docked) */}
+      {chatOpen && !isTopSide ? (
+        <PetChatPopover
+          locale={locale}
+          projectId={projects[0]?.id ?? null}
+          pendingAsks={pendingAsks}
+          onAskResolved={(askId) =>
+            setPendingAsks((prev) => prev.filter((a) => a.askId !== askId))
+          }
+          onActionExecuted={() => void loadWorkspace()}
+          onClose={() => {
+            setChatOpen(false);
+            void api.setCompanionChatOpen(false);
+          }}
+        />
+      ) : null}
+
       {/* Popover (positioned above when docked bottom, below when docked top) */}
-      {popoverOpen && !isTopSide ? (
+      {!chatOpen && popoverOpen && !isTopSide ? (
         <CompanionBriefingPopover
           mode="desktop"
           persona={persona}
@@ -539,7 +617,7 @@ function CompanionShell() {
       ) : null}
 
       {/* Ghost unlock hint or transient speech bubble */}
-      {!popoverOpen && (bubbleText || ghostMode) ? (
+      {!popoverOpen && !chatOpen && (bubbleText || ghostMode) ? (
         <div
           className="fc-glass-surface fc-bubble-in flex max-w-[272px] items-start justify-between gap-2 px-3 py-1.5 text-[11.5px] leading-snug"
           style={{
@@ -568,7 +646,7 @@ function CompanionShell() {
       ) : null}
 
       {/* Hover action bar (task name + Pause / +5m / Done + quick tools) */}
-      {hovered && !popoverOpen && !ghostMode ? (
+      {hovered && !popoverOpen && !chatOpen && !ghostMode ? (
         <div
           className="fc-glass-surface fc-bubble-in flex max-w-[288px] flex-col gap-1 px-2.5 py-1.5"
           style={{ borderRadius: '16px', color: 'var(--fb-on-surface)' }}
@@ -601,6 +679,22 @@ function CompanionShell() {
               }}
             >
               <Plus size={10} />5
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPopoverOpen(false);
+                setChatOpen(true);
+              }}
+              aria-label="Pet Chat"
+              title={locale === 'vi' ? 'Mở Pet Chat' : 'Open Pet Chat'}
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-0 p-0"
+              style={{
+                background: 'var(--fb-primary-container)',
+                color: 'var(--fb-on-primary-container)',
+              }}
+            >
+              <MessageCircle size={11} />
             </button>
             <button
               type="button"
@@ -699,7 +793,21 @@ function CompanionShell() {
       </div>
 
       {/* Popover below when docked on top corners */}
-      {popoverOpen && isTopSide ? (
+      {chatOpen && isTopSide ? (
+        <PetChatPopover
+          locale={locale}
+          projectId={projects[0]?.id ?? null}
+          pendingAsks={pendingAsks}
+          onAskResolved={(askId) =>
+            setPendingAsks((prev) => prev.filter((a) => a.askId !== askId))
+          }
+          onActionExecuted={() => void loadWorkspace()}
+          onClose={() => {
+            setChatOpen(false);
+            void api.setCompanionChatOpen(false);
+          }}
+        />
+      ) : !chatOpen && popoverOpen && isTopSide ? (
         <CompanionBriefingPopover
           mode="desktop"
           persona={persona}

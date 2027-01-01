@@ -21,7 +21,9 @@ export type OverlayState =
   | { kind: 'ai-summary'; projectId?: string; cycleId?: string }
   | { kind: 'daily-review' }
   | { kind: 'notification-inbox' }
-  | { kind: 'whats-new' };
+  | { kind: 'whats-new' }
+  | { kind: 'vault-switcher' }
+  | { kind: 'ai-architect'; projectId: string; docRelPath?: string | null };
 
 interface PresentationStore {
   /** Mutex: at most one modal, sheet, or command palette may be open at a time. */

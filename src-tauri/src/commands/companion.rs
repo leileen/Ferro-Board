@@ -143,6 +143,16 @@ pub fn resize_companion_anchored(
 }
 
 #[tauri::command]
+pub fn set_companion_chat_open(
+    app: AppHandle,
+    open: bool,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> Result<(), String> {
+    companion::set_chat_open(&app, open, width, height)
+}
+
+#[tauri::command]
 pub fn broadcast_timer_sync(app: AppHandle, payload: TimerSyncPayload) -> Result<(), String> {
     let _ = app.emit("ferro:timer-sync", &payload);
     Ok(())

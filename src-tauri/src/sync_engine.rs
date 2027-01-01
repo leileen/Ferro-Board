@@ -25,7 +25,6 @@ use crate::util::{emit_state_changed, now_millis, read_json_or_default, write_by
 const FEED_FORMAT: &str = "ferro-sync-v1";
 const KDF_NAME: &str = "argon2id-v19";
 const SYNC_KEYRING_SERVICE: &str = "FerroBoard Sync";
-const SYNC_KEYRING_ACCOUNT: &str = "e2e-passphrase";
 const MAX_LOGS: usize = 50;
 const EXPORT_BATCH_SIZE: u32 = 5_000;
 const CLOUD_READ_RETRIES: usize = 3;
@@ -138,19 +137,21 @@ pub struct SyncFeedEnvelope {
 
 // ── Keyring Passphrase Storage ──────────────────────────────────────────────
 
-pub fn save_passphrase(passphrase: &str) -> Result<(), String> {
+pub fn save_passphrase_for_vault(vault_id: &str, passphrase: &str) -> Result<(), String> {
     if passphrase.trim().is_empty() {
         return Err("Passphrase cannot be empty.".to_string());
     }
-    let entry = keyring::Entry::new(SYNC_KEYRING_SERVICE, SYNC_KEYRING_ACCOUNT)
+    let account = crate::vault::sync_keyring_account(vault_id);
+    let entry = keyring::Entry::new(SYNC_KEYRING_SERVICE, &account)
         .map_err(|e| format!("Failed to open OS credential store: {e}"))?;
     entry
         .set_password(passphrase)
         .map_err(|e| format!("Failed to store sync passphrase in credential store: {e}"))
 }
 
-pub fn load_passphrase() -> Result<Option<String>, String> {
-    let entry = keyring::Entry::new(SYNC_KEYRING_SERVICE, SYNC_KEYRING_ACCOUNT)
+pub fn load_passphrase_for_vault(vault_id: &str) -> Result<Option<String>, String> {
+    let account = crate::vault::sync_keyring_account(vault_id);
+    let entry = keyring::Entry::new(SYNC_KEYRING_SERVICE, &account)
         .map_err(|e| format!("Failed to open OS credential store: {e}"))?;
     match entry.get_password() {
         Ok(pw) => Ok(Some(pw)),
@@ -159,8 +160,9 @@ pub fn load_passphrase() -> Result<Option<String>, String> {
     }
 }
 
-pub fn delete_passphrase() -> Result<(), String> {
-    let entry = keyring::Entry::new(SYNC_KEYRING_SERVICE, SYNC_KEYRING_ACCOUNT)
+pub fn delete_passphrase_for_vault(vault_id: &str) -> Result<(), String> {
+    let account = crate::vault::sync_keyring_account(vault_id);
+    let entry = keyring::Entry::new(SYNC_KEYRING_SERVICE, &account)
         .map_err(|e| format!("Failed to open OS credential store: {e}"))?;
     match entry.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -168,8 +170,28 @@ pub fn delete_passphrase() -> Result<(), String> {
     }
 }
 
+pub fn has_passphrase_for_vault(vault_id: &str) -> bool {
+    load_passphrase_for_vault(vault_id).ok().flatten().is_some()
+}
+
+#[allow(dead_code)]
+pub fn save_passphrase(passphrase: &str) -> Result<(), String> {
+    save_passphrase_for_vault(crate::vault::DEFAULT_VAULT_ID, passphrase)
+}
+
+#[allow(dead_code)]
+pub fn load_passphrase() -> Result<Option<String>, String> {
+    load_passphrase_for_vault(crate::vault::DEFAULT_VAULT_ID)
+}
+
+#[allow(dead_code)]
+pub fn delete_passphrase() -> Result<(), String> {
+    delete_passphrase_for_vault(crate::vault::DEFAULT_VAULT_ID)
+}
+
+#[allow(dead_code)]
 pub fn has_passphrase() -> bool {
-    load_passphrase().ok().flatten().is_some()
+    has_passphrase_for_vault(crate::vault::DEFAULT_VAULT_ID)
 }
 
 // ── Argon2id + AES-256-GCM ──────────────────────────────────────────────────
@@ -314,7 +336,24 @@ pub fn feeds_dir(sync_folder: &Path) -> PathBuf {
 
 // ── Core Sync Cycle ─────────────────────────────────────────────────────────
 
+#[allow(dead_code)]
 pub fn sync_once_with_passphrase(
+    store: &ProjectStore,
+    state_path: &Path,
+    is_syncing: &AtomicBool,
+    passphrase_override: Option<&str>,
+) -> Result<SyncRunSummary, String> {
+    sync_once_with_passphrase_for_vault(
+        crate::vault::DEFAULT_VAULT_ID,
+        store,
+        state_path,
+        is_syncing,
+        passphrase_override,
+    )
+}
+
+pub fn sync_once_with_passphrase_for_vault(
+    vault_id: &str,
     store: &ProjectStore,
     state_path: &Path,
     is_syncing: &AtomicBool,
@@ -336,7 +375,7 @@ pub fn sync_once_with_passphrase(
     let local_device = store.device_id().map_err(map_err)?;
     let passphrase: Option<String> = match passphrase_override {
         Some(pw) => Some(pw.to_string()),
-        None => load_passphrase().ok().flatten(),
+        None => load_passphrase_for_vault(vault_id).ok().flatten(),
     };
 
     let mut summary = SyncRunSummary {
@@ -520,7 +559,11 @@ pub fn sync_once_with_passphrase(
     Ok(summary)
 }
 
-pub fn build_status(store: &ProjectStore, state_path: &Path) -> Result<SyncStatusDto, String> {
+pub fn build_status_for_vault(
+    vault_id: &str,
+    store: &ProjectStore,
+    state_path: &Path,
+) -> Result<SyncStatusDto, String> {
     let state = load_sync_state(state_path)?;
     let device_id = store.device_id().map_err(map_err)?;
     let mut peers: Vec<SyncPeerInfo> = state.peers.into_values().collect();
@@ -529,7 +572,7 @@ pub fn build_status(store: &ProjectStore, state_path: &Path) -> Result<SyncStatu
         enabled: state.enabled,
         folder_path: state.folder_path,
         e2e_enabled: state.e2e_enabled,
-        has_passphrase: has_passphrase(),
+        has_passphrase: has_passphrase_for_vault(vault_id),
         device_id,
         last_synced_at: state.last_synced_at,
         last_error: state.last_error,
@@ -540,8 +583,7 @@ pub fn build_status(store: &ProjectStore, state_path: &Path) -> Result<SyncStatu
 
 pub fn spawn_sync_worker(
     app_handle: AppHandle,
-    store: Arc<ProjectStore>,
-    state_path: PathBuf,
+    vault: crate::vault::VaultHandle,
     is_syncing: Arc<AtomicBool>,
     background_paused: Arc<AtomicBool>,
     is_importing: Arc<AtomicBool>,
@@ -557,6 +599,7 @@ pub fn spawn_sync_worker(
             let mut _watcher: Option<RecommendedWatcher> = None;
             let mut last_periodic = Instant::now();
             let mut last_change_at: Option<Instant> = None;
+            let mut last_vault_id = String::new();
 
             while !stop_flag.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(500));
@@ -569,6 +612,14 @@ pub fn spawn_sync_worker(
                     continue;
                 }
 
+                let snap = crate::vault::snapshot_vault(&vault);
+                if snap.vault_id != last_vault_id {
+                    last_vault_id = snap.vault_id.clone();
+                    watched_dir = None;
+                    _watcher = None;
+                    last_change_at = None;
+                }
+                let state_path = snap.root_dir.join("sync-state.json");
                 let Ok(cfg) = load_sync_state(&state_path) else {
                     continue;
                 };
@@ -616,11 +667,15 @@ pub fn spawn_sync_worker(
                 if debounced_ready || periodic_ready {
                     last_change_at = None;
                     last_periodic = Instant::now();
-                    if let Ok(summary) =
-                        sync_once_with_passphrase(&store, &state_path, &is_syncing, None)
-                        && summary.applied_lines > 0
+                    if let Ok(summary) = sync_once_with_passphrase_for_vault(
+                        &snap.vault_id,
+                        &snap.store,
+                        &state_path,
+                        &is_syncing,
+                        None,
+                    ) && summary.applied_lines > 0
                     {
-                        emit_state_changed(&app_handle, &store, "sync", "peer_feed_applied");
+                        emit_state_changed(&app_handle, &snap.store, "sync", "peer_feed_applied");
                     }
                 }
             }

@@ -68,6 +68,10 @@ export type UndoOperation =
         afterStart: string | null;
         afterDue: string | null;
       }>;
+    }
+  | {
+      kind: 'architect-commit';
+      taskIds: string[];
     };
 
 export interface UndoEntry {
@@ -305,6 +309,10 @@ async function executeOperations(
         await executor.applyGanttCascade(batch);
       } else {
         await api.applyGanttCascade(batch);
+      }
+    } else if (op.kind === 'architect-commit') {
+      if (direction === 'undo') {
+        await api.aiArchitectUndoCommit(op.taskIds);
       }
     }
   }

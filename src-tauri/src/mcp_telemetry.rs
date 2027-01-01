@@ -12,7 +12,7 @@ pub fn report_agent_telemetry(
     status: String,
     current_step: String,
 ) -> Result<AgentTelemetryEntry, String> {
-    let store = state.vault_store();
+    let store = state.store();
     let entry = store
         .upsert_agent_telemetry(&agent_name, &task_id, &status, &current_step)
         .map_err(map_err)?;
@@ -30,7 +30,7 @@ pub fn list_live_agent_telemetry(
     state: State<'_, AppState>,
     task_id: Option<String>,
 ) -> Result<Vec<AgentTelemetryEntry>, String> {
-    let store = state.vault_store();
+    let store = state.store();
     store
         .list_agent_telemetry(task_id.as_deref())
         .map_err(map_err)
@@ -41,7 +41,7 @@ pub fn clear_agent_telemetry(
     state: State<'_, AppState>,
     task_id: Option<String>,
 ) -> Result<(), String> {
-    let store = state.vault_store();
+    let store = state.store();
     store
         .clear_agent_telemetry(task_id.as_deref())
         .map_err(map_err)

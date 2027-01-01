@@ -18,7 +18,88 @@ export type DesignSystem = 'm3-expressive' | 'liquid-glass';
 
 export type ColorMode = 'light' | 'dark' | 'system';
 
-export type WorkspaceView = 'home' | 'overview' | 'board' | 'calendar' | 'gantt' | 'graph' | 'insights' | 'cycles';
+export type WorkspaceView = 'home' | 'overview' | 'board' | 'table' | 'docs' | 'calendar' | 'gantt' | 'graph' | 'insights' | 'cycles' | 'mission-control';
+
+export type TableAggregationMode = 'none' | 'sum' | 'avg' | 'min' | 'max' | 'count' | 'completion_pct';
+
+export interface TableViewConfig {
+  groupBy: string; // 'none' | 'status' | 'priority' | 'cycle' | 'cf:<fieldId>'
+  hiddenColumns: string[];
+  columnOrder: string[];
+  columnWidths: Record<string, number>;
+  aggregations: Record<string, TableAggregationMode>;
+}
+
+export interface DocTreeNode {
+  name: string;
+  relPath: string;
+  isDir: boolean;
+  sizeBytes: number;
+  modifiedAt: number;
+  children: DocTreeNode[];
+}
+
+export interface DocsRootInfo {
+  projectId: string;
+  docsDir: string;
+  isExternal: boolean;
+}
+
+export interface DocReadResult {
+  relPath: string;
+  fullPath: string;
+  content: string;
+  contentHash: string;
+}
+
+export interface DocSaveResult {
+  relPath: string;
+  contentHash: string;
+  headingCount: number;
+}
+
+export interface DocIndexRecord {
+  docPath: string;
+  projectId: string;
+  title: string;
+  contentHash: string;
+  outlineJson: string;
+  checklistJson: string;
+  taskRefsJson: string;
+  updatedAt: number;
+}
+
+export interface CanvasItem {
+  id: string;
+  projectId: string;
+  kind: 'frame' | 'sticky' | 'image';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  zIndex: number;
+  title: string;
+  content: string;
+  color: string;
+  storageKey: string | null;
+  parentFrameId: string | null;
+  updatedAt: number;
+}
+
+export interface CanvasEdge {
+  id: string;
+  projectId: string;
+  sourceId: string;
+  targetId: string;
+  label: string;
+  color: string;
+  updatedAt: number;
+}
+
+export interface WhiteboardData {
+  items: CanvasItem[];
+  edges: CanvasEdge[];
+}
 
 export type BoardLayout = 'kanban' | 'list';
 
@@ -495,7 +576,79 @@ export interface UpdaterSettings {
   autoCheckOnLaunch: boolean;
 }
 
-export type LocalAiProvider = 'ollama' | 'lmstudio';
+export type LocalAiProvider = 'ollama' | 'lmstudio' | 'gemini' | 'claude' | 'openai';
+
+export type AiProviderId = LocalAiProvider;
+
+export interface AiKeyStatus {
+  provider: AiProviderId;
+  configured: boolean;
+  maskedHint: string | null;
+}
+
+export interface AiProvidersOverview {
+  enabled: boolean;
+  activeProvider: string;
+  activeBaseUrl: string;
+  activeModel: string;
+  keys: AiKeyStatus[];
+}
+
+export interface AiConnectionResult {
+  ok: boolean;
+  provider: AiProviderId;
+  latencyMs: number;
+  models: string[];
+  message: string;
+}
+
+export interface PetChatMessageRecord {
+  id: string;
+  role: 'user' | 'assistant' | string;
+  source: string;
+  content: string;
+  actionJson: string | null;
+  createdAt: number;
+}
+
+export interface PetChatAction {
+  kind: 'create_task' | 'start_focus' | 'filter_tasks' | string;
+  label: string;
+  payload: Record<string, unknown>;
+}
+
+export interface PetChatReply {
+  reply: string;
+  source: 'ai' | 'local' | string;
+  action: PetChatAction | null;
+}
+
+export interface ArchitectTaskDraft {
+  clientId: string;
+  title: string;
+  notes: string;
+  priority: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  subtasks: string[];
+  blockedBy: string[];
+  included: boolean;
+}
+
+export interface ArchitectPlanPreview {
+  epicTitle: string;
+  tasks: ArchitectTaskDraft[];
+  removedCycles: string[];
+  repairedJson: boolean;
+  sourceSummary: string;
+}
+
+export interface ArchitectCommitResult {
+  createdTaskIds: string[];
+  taskCodesByClientId: Record<string, string>;
+  linkCount: number;
+  subtaskCount: number;
+}
 
 export interface LocalAiSettings {
   enabled: boolean;
@@ -533,7 +686,64 @@ export interface McpEnvironment {
   exePath: string;
   exeExists: boolean;
   dbPath: string;
+  bridgeRunning?: boolean;
+  bridgePort?: number | null;
   clients: McpClientStatus[];
+}
+
+export interface McpSelfTestResult {
+  ok: boolean;
+  latencyMs: number;
+  toolCount: number;
+  binaryPath: string;
+  bridgeConnected: boolean;
+  stdoutClean: boolean;
+  message: string;
+}
+
+export interface AgentRunRecord {
+  id: string;
+  vaultId: string;
+  agentName: string;
+  taskId: string | null;
+  branchName: string | null;
+  repoPath: string | null;
+  status: 'running' | 'waiting_user' | 'needs_review' | 'approved' | 'changes_requested' | string;
+  summary: string;
+  diffSnapshot: string;
+  feedback: string;
+  progressPct: number;
+  startedAt: number;
+  updatedAt: number;
+}
+
+export interface AgentStepRecord {
+  id: string;
+  runId: string;
+  stepIndex: number;
+  title: string;
+  detail: string;
+  status: 'running' | 'done' | 'waiting_user' | 'error' | string;
+  createdAt: number;
+}
+
+export interface AgentRunDetailDto {
+  run: AgentRunRecord;
+  steps: AgentStepRecord[];
+  taskTitle: string | null;
+  taskCode: string | null;
+  gitDiff: string;
+  diffSource: 'local_git' | 'snapshot' | 'empty' | string;
+}
+
+export interface PendingPetAskInfo {
+  askId: string;
+  vaultId: string;
+  question: string;
+  choices: string[];
+  timeoutSecs: number;
+  agentName: string;
+  createdAt: number;
 }
 
 export interface McpConfigPreview {
@@ -872,7 +1082,19 @@ export type AutomationTrigger =
   | { kind: 'all_subtasks_done' }
   | { kind: 'task_moved_to_lane'; laneId?: string | null; status?: TaskStatus | null }
   | { kind: 'task_created_in_lane'; laneId?: string | null; status?: TaskStatus | null }
-  | { kind: 'priority_or_label_changed'; priority?: Priority | null; labelId?: string | null };
+  | { kind: 'priority_or_label_changed'; priority?: Priority | null; labelId?: string | null }
+  | { kind: 'git_branch_checked_out'; branchPattern?: string | null }
+  | { kind: 'git_commit_mentioned'; branchPattern?: string | null }
+  | { kind: 'git_branch_merged'; targetBranch?: string | null };
+
+export interface CliHookSpec {
+  program: string;
+  args: string[];
+  cwd?: string | null;
+  timeoutSecs?: number;
+}
+
+export type WebhookPreset = 'telegram' | 'discord' | 'slack' | 'custom_json';
 
 export type AutomationAction =
   | { kind: 'move_to_lane'; targetLaneId?: string | null; targetStatus?: TaskStatus | null }
@@ -880,7 +1102,17 @@ export type AutomationAction =
   | { kind: 'assign_active_cycle' }
   | { kind: 'set_priority'; priority: Priority }
   | { kind: 'add_label'; labelId: string }
-  | { kind: 'send_notification'; message: string };
+  | { kind: 'send_notification'; message: string }
+  | { kind: 'append_task_log'; template: string }
+  | { kind: 'run_cli_hook'; program: string; args: string[]; cwd?: string | null; timeoutSecs?: number }
+  | {
+      kind: 'send_webhook';
+      preset: WebhookPreset;
+      secretId: string;
+      chatId?: string | null;
+      messageTemplate: string;
+      customJsonTemplate?: string | null;
+    };
 
 export interface AutomationRule {
   id: string;
@@ -904,6 +1136,7 @@ export interface AutomationLogEntry {
   depth: number;
   status: string;
   error?: string | null;
+  outputLog?: string | null;
 }
 
 export type AutomationUndoHint =
@@ -1332,7 +1565,42 @@ export type FerroDomainEvent =
   | { type: 'gitHeadChanged'; projectId: string; branch: string }
   | { type: 'gitCommitDetected'; projectId: string; taskCode: string; sha: string; message: string }
   | { type: 'agentRunStateChanged'; agentId: string; taskId: string; status: string; stepSummary: string }
-  | { type: 'focusSessionChanged'; active: boolean; taskId: string | null };
+  | { type: 'focusSessionChanged'; active: boolean; taskId: string | null }
+  | { type: 'vaultSwitched'; vaultId: string }
+  | { type: 'docSaved'; vaultId: string; projectId: string; docPath: string; headingCount: number }
+  | { type: 'docTaskExtracted'; vaultId: string; projectId: string; docPath: string; taskId: string; taskCode: string }
+  | { type: 'canvasUpdated'; vaultId: string; projectId: string; itemCount: number; edgeCount: number }
+  | { type: 'petSay'; vaultId: string; message: string; mood: string; taskCodes: string[]; source: string }
+  | { type: 'petAsk'; askId: string; vaultId: string; question: string; choices: string[]; timeoutSecs: number; agentName: string }
+  | { type: 'petAskResolved'; askId: string; status: string }
+  | { type: 'petStatusChanged'; vaultId: string; status: string; progressPct: number | null; label: string }
+  | { type: 'agentRunUpdated'; vaultId: string; runId: string; taskId: string | null; status: string }
+  | { type: 'focusControlRequested'; action: string; taskId: string | null; minutes: number | null };
+
+export interface VaultInfo {
+  id: string;
+  name: string;
+  icon: string;
+  accentColor: string;
+  rootDir: string;
+  dbPath: string;
+  attachmentsDir: string;
+  backupsDir: string;
+  lastOpenedAt: number;
+  isActive: boolean;
+  projectCount: number;
+  openTaskCount: number;
+  syncEnabled: boolean;
+  exists: boolean;
+}
+
+export interface VaultSwitchedPayload {
+  vaultId: string;
+  name: string;
+  icon: string;
+  accentColor: string;
+  dbPath: string;
+}
 
 export type AmbientScene = 'off' | 'brown' | 'pink' | 'rain' | 'cafe';
 

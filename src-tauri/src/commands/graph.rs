@@ -218,7 +218,7 @@ pub fn get_project_graph(
     state: State<'_, AppState>,
     project_id: String,
 ) -> Result<ProjectGraphData, String> {
-    let projects = state.store.projects(true).map_err(map_err)?;
+    let projects = state.store().projects(true).map_err(map_err)?;
     let project_key = projects
         .into_iter()
         .find(|p| p.id == project_id)
@@ -226,7 +226,7 @@ pub fn get_project_graph(
         .unwrap_or_else(|| "TASK".to_string());
 
     let tasks: Vec<_> = state
-        .store
+        .store()
         .tasks(project_id.clone())
         .map_err(map_err)?
         .into_iter()
@@ -235,7 +235,7 @@ pub fn get_project_graph(
 
     let task_ids: HashSet<String> = tasks.iter().map(|t| t.id.clone()).collect();
     let blocked_ids: HashSet<String> = state
-        .store
+        .store()
         .blocked_task_ids(Some(project_id.clone()))
         .map_err(map_err)?
         .into_iter()
@@ -265,7 +265,7 @@ pub fn get_project_graph(
         })
         .collect();
 
-    let all_links = state.store.item_links(None).map_err(map_err)?;
+    let all_links = state.store().item_links(None).map_err(map_err)?;
     let mut edges = Vec::new();
     for link in all_links {
         let kind_str = match link.kind {
@@ -304,7 +304,7 @@ pub fn compute_critical_path(
     project_id: String,
 ) -> Result<CriticalPathResult, String> {
     let tasks: Vec<_> = state
-        .store
+        .store()
         .tasks(project_id)
         .map_err(map_err)?
         .into_iter()
@@ -318,7 +318,7 @@ pub fn compute_critical_path(
     let task_ids: HashSet<String> = tasks.into_iter().map(|t| t.id).collect();
 
     let edges: Vec<(String, String, String)> = state
-        .store
+        .store()
         .item_links(None)
         .map_err(map_err)?
         .into_iter()

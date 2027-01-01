@@ -27,6 +27,69 @@ pub enum FerroDomainEvent {
         active: bool,
         task_id: Option<String>,
     },
+    #[serde(rename_all = "camelCase")]
+    VaultSwitched { vault_id: String },
+    #[serde(rename_all = "camelCase")]
+    DocSaved {
+        vault_id: String,
+        project_id: String,
+        doc_path: String,
+        heading_count: usize,
+    },
+    #[serde(rename_all = "camelCase")]
+    DocTaskExtracted {
+        vault_id: String,
+        project_id: String,
+        doc_path: String,
+        task_id: String,
+        task_code: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    CanvasUpdated {
+        vault_id: String,
+        project_id: String,
+        item_count: usize,
+        edge_count: usize,
+    },
+    #[serde(rename_all = "camelCase")]
+    PetSay {
+        vault_id: String,
+        message: String,
+        mood: String,
+        task_codes: Vec<String>,
+        source: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    PetAsk {
+        ask_id: String,
+        vault_id: String,
+        question: String,
+        choices: Vec<String>,
+        timeout_secs: u64,
+        agent_name: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    PetAskResolved { ask_id: String, status: String },
+    #[serde(rename_all = "camelCase")]
+    PetStatusChanged {
+        vault_id: String,
+        status: String,
+        progress_pct: Option<u8>,
+        label: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    AgentRunUpdated {
+        vault_id: String,
+        run_id: String,
+        task_id: Option<String>,
+        status: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    FocusControlRequested {
+        action: String,
+        task_id: Option<String>,
+        minutes: Option<u32>,
+    },
 }
 
 /// Internal broadcast bus preparing Ferro Board for v1.3 automations and live UI bridges.

@@ -246,7 +246,7 @@ pub fn drop_shelf_ingest_item(
     state: tauri::State<'_, AppState>,
     payload: DropShelfIngestPayload,
 ) -> Result<DropShelfIngestResult, String> {
-    let store = state.vault_store();
+    let store = state.store();
     let target_task_id = if payload.mode == "attach-focus" {
         payload.task_id.clone()
     } else {

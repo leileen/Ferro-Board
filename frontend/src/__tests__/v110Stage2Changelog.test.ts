@@ -10,7 +10,7 @@ import { useDemoSandboxStore } from '@/stores/useDemoSandboxStore';
 describe('v1.1.0 Stage 2: Interactive Changelog Registry & Ephemeral RAM Sandbox', () => {
   it('provides full VI/EN metadata and demo configs for v1.1.0 and v1.0.0', () => {
     expect(CHANGELOG_VERSIONS.length).toBeGreaterThanOrEqual(2);
-    expect(CHANGELOG_VERSIONS[0].version).toBe('1.1.0');
+    expect(CHANGELOG_VERSIONS.some((v) => v.version === '1.1.0')).toBe(true);
     const demos = getAllInteractiveDemos();
     expect(demos.length).toBeGreaterThanOrEqual(6);
 

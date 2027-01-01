@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarCheck2, X } from 'lucide-react';
+import { CalendarCheck2, MessageCircle, X } from 'lucide-react';
 
 import { useTheme } from '@/design-system/ThemeProvider';
 import { computeHomeTaskBuckets, countCompletedTodayLocal } from '@/features/home/homeUtils';
@@ -12,7 +12,7 @@ function addDaysFromTodayIso(days: number): string {
   return formatLocalIsoDate(d);
 }
 import * as api from '@/lib/tauri';
-import type { PetState, TaskItem } from '@/lib/types';
+import type { PendingPetAskInfo, PetState, TaskItem } from '@/lib/types';
 import { useCompanionStore } from '@/stores/useCompanionStore';
 import { useFocusStore } from '@/stores/useFocusStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
@@ -20,6 +20,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 
 import { CompanionBriefingPopover } from './CompanionBriefingPopover';
+import { PetChatPopover } from './PetChatPopover';
 import { PetAvatar } from './PetAvatar';
 import {
   getCompanionDialogue,
@@ -54,6 +55,9 @@ export function InAppCompanion() {
   const startFocus = useFocusStore((s) => s.start);
 
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [pendingAsks, setPendingAsks] = useState<PendingPetAskInfo[]>([]);
+  const [mcpMood, setMcpMood] = useState<string | null>(null);
   const [bubbleText, setBubbleText] = useState<string | null>(null);
   const [bubbleIsReviewNudge, setBubbleIsReviewNudge] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
@@ -174,26 +178,79 @@ export function InAppCompanion() {
     return () => window.clearInterval(id);
   }, [enabled, desktopVisible, buckets.todaySection.length, buckets.overdue.length, t]);
 
+  // Subscribe to live MCP Pet events (ferro_pet_say / ferro_pet_ask / ferro_pet_status)
+  useEffect(() => {
+    let active = true;
+    void api.listPendingPetAsks().then((list) => {
+      if (active && list.length > 0) {
+        setPendingAsks(list);
+        if (!desktopVisible) setChatOpen(true);
+      }
+    }).catch(() => {});
+
+    let unlisten: (() => void) | undefined;
+    void api
+      .onDomainEvent((evt) => {
+        if (evt.type === 'petSay') {
+          setMcpMood(evt.mood || 'celebrate');
+          setBubbleIsReviewNudge(false);
+          setBubbleText(evt.message);
+          window.setTimeout(() => setMcpMood(null), 3500);
+        } else if (evt.type === 'petAsk') {
+          const item: PendingPetAskInfo = {
+            askId: evt.askId,
+            vaultId: evt.vaultId,
+            question: evt.question,
+            choices: evt.choices,
+            timeoutSecs: evt.timeoutSecs,
+            agentName: evt.agentName,
+            createdAt: Date.now(),
+          };
+          setPendingAsks((prev) =>
+            prev.some((a) => a.askId === item.askId) ? prev : [...prev, item],
+          );
+          if (!desktopVisible) {
+            setPopoverOpen(false);
+            setChatOpen(true);
+          }
+        } else if (evt.type === 'petAskResolved') {
+          setPendingAsks((prev) => prev.filter((a) => a.askId !== evt.askId));
+        } else if (evt.type === 'petStatusChanged') {
+          setBubbleIsReviewNudge(false);
+          const pct = evt.progressPct !== null ? ` (${evt.progressPct}%)` : '';
+          setBubbleText(`${evt.label || evt.status}${pct}`);
+        }
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [desktopVisible]);
+
   // Close popover & bubble on outside click
   useEffect(() => {
-    if (!popoverOpen && !bubbleText) return;
+    if (!popoverOpen && !chatOpen && !bubbleText) return;
     const onPointerDown = (e: PointerEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setPopoverOpen(false);
+        setChatOpen(false);
         setBubbleText(null);
         setBubbleIsReviewNudge(false);
       }
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [popoverOpen, bubbleText]);
+  }, [popoverOpen, chatOpen, bubbleText]);
 
   // Hide inside app when disabled or when Desktop Companion window is already visible
   if (!enabled || desktopVisible) return null;
 
-  const petState: PetState = celebrating
+  const petState: PetState = celebrating || mcpMood === 'celebrating'
     ? 'celebrate'
-    : mcpActiveCount > 0
+    : mcpActiveCount > 0 || pendingAsks.length > 0
       ? 'mcp'
       : focusStatus === 'running' && focusPhase === 'break'
         ? 'break'
@@ -237,8 +294,23 @@ export function InAppCompanion() {
       style={{ zIndex: 45 }}
       data-testid="in-app-companion"
     >
-      {/* Mini Briefing Popover */}
-      {popoverOpen ? (
+      {/* Pet Chat 2-Way Popover (AI + live MCP ferro_pet_ask) */}
+      {chatOpen ? (
+        <div className="pointer-events-auto">
+          <PetChatPopover
+            locale={locale}
+            projectId={useWorkspaceStore.getState().activeProjectId}
+            pendingAsks={pendingAsks}
+            onAskResolved={(askId) =>
+              setPendingAsks((prev) => prev.filter((a) => a.askId !== askId))
+            }
+            onActionExecuted={() => {
+              void useWorkspaceStore.getState().refreshActiveProject();
+            }}
+            onClose={() => setChatOpen(false)}
+          />
+        </div>
+      ) : popoverOpen ? (
         <div className="pointer-events-auto">
           <CompanionBriefingPopover
             mode="in-app"
@@ -312,28 +384,52 @@ export function InAppCompanion() {
         </div>
       ) : null}
 
-      {/* Pet Trigger Button */}
-      <button
-        type="button"
-        onClick={() => {
-          setPopoverOpen((open) => !open);
-          setBubbleIsReviewNudge(false);
-        }}
-        aria-label={t('companion.title')}
-        aria-expanded={popoverOpen}
-        title={t('companion.title')}
-        className="pointer-events-auto relative flex h-[74px] w-[74px] cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-2"
-      >
-        <PetAvatar
-          skin={skin}
-          state={petState}
-          designSystem={designSystem}
-          resolvedTheme={resolvedTheme}
-          size={68}
-          progress={focusProgress}
-          interactive={!popoverOpen}
-        />
-      </button>
+      {/* Pet Trigger Button + Chat Pill */}
+      <div className="pointer-events-auto flex items-end gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setChatOpen(false);
+            setPopoverOpen((open) => !open);
+            setBubbleIsReviewNudge(false);
+          }}
+          aria-label={t('companion.title')}
+          aria-expanded={popoverOpen}
+          title={t('companion.title')}
+          className="relative flex h-[74px] w-[74px] cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 transition-transform duration-150 hover:scale-105 active:scale-95 focus-visible:outline-2"
+        >
+          <PetAvatar
+            skin={skin}
+            state={petState}
+            designSystem={designSystem}
+            resolvedTheme={resolvedTheme}
+            size={68}
+            progress={focusProgress}
+            interactive={!popoverOpen && !chatOpen}
+          />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setPopoverOpen(false);
+            setChatOpen((open) => !open);
+            setBubbleIsReviewNudge(false);
+          }}
+          aria-label="Pet Chat"
+          title={locale === 'vi' ? 'Mở Pet Chat & MCP Hỏi-Đáp' : 'Open Pet Chat & MCP Q&A'}
+          className="fc-glass-surface relative mb-2 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 p-0 transition-transform duration-150 hover:scale-110 active:scale-95"
+          style={{ color: chatOpen || pendingAsks.length > 0 ? 'var(--fb-primary)' : 'var(--fb-on-surface)' }}
+          data-testid="in-app-pet-chat-trigger"
+        >
+          <MessageCircle size={15} />
+          {pendingAsks.length > 0 ? (
+            <span
+              className="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full"
+              style={{ background: '#ef4444' }}
+            />
+          ) : null}
+        </button>
+      </div>
     </div>
   );
 }

@@ -338,6 +338,38 @@ pub fn reveal_or_open_parent_dir(path: &str) -> Result<(), String> {
     reveal_in_file_manager(&candidate.to_string_lossy())
 }
 
+pub fn find_mcp_binary() -> PathBuf {
+    let bin_name = if cfg!(target_os = "windows") {
+        "ferro-mcp.exe"
+    } else {
+        "ferro-mcp"
+    };
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let sibling = dir.join(bin_name);
+        if sibling.exists() {
+            return sibling;
+        }
+        let bin_sub = dir.join("bin").join(bin_name);
+        if bin_sub.exists() {
+            return bin_sub;
+        }
+        if let Some(parent) = dir.parent() {
+            let release_bin = parent.join("release").join(bin_name);
+            if release_bin.exists() {
+                return release_bin;
+            }
+            let debug_bin = parent.join("debug").join(bin_name);
+            if debug_bin.exists() {
+                return debug_bin;
+            }
+        }
+        return sibling;
+    }
+    PathBuf::from(bin_name)
+}
+
 pub fn find_cli_binary() -> PathBuf {
     let bin_name = if cfg!(target_os = "windows") {
         "ferroboard.exe"

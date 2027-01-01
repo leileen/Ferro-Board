@@ -21,14 +21,17 @@ mod restore;
 mod search;
 mod store;
 mod transfer;
+pub mod v13;
 
 pub use apply::{Refusal as ApplyRefusal, Summary as ApplySummary};
 pub use attachments::AttachmentCopies;
 pub use error::CoreError;
 pub use events::{DomainEventBus, FerroDomainEvent};
 pub use extensions::{
-    AgentTelemetryEntry, AppCategoryUsage, CustomFieldDef, CustomFieldType, CustomFieldValue,
-    FieldAdapter, FocusTelemetryRecord, FocusTelemetrySummary, GitLinkConfig, TaskSchedule,
+    AgentTelemetryEntry, AppCategoryUsage, CanvasEdge, CanvasItem, CustomFieldDef,
+    CustomFieldType, CustomFieldValue, DocIndexRecord, DocLinkRecord, FieldAdapter,
+    FieldAggregationResult, FocusTelemetryRecord, FocusTelemetrySummary, GitLinkConfig,
+    TableViewConfigRecord, TaskSchedule,
 };
 pub use external_import::{
     ExternalImportFormat, ExternalImportPreview, ExternalImportPreviewRow, ExternalImportResult,
@@ -42,6 +45,10 @@ pub use model::{
 pub use search::SearchResults;
 pub use store::ProjectStore;
 pub use transfer::{BundleSummary, ImportMode, ImportSummary};
+pub use v13::{
+    AgentRunRecord, AgentStepRecord, ArchitectCommitResult, ArchitectTaskDraft,
+    CliHookTrustRecord, GitAutomationStateRecord, PetChatMessageRecord, PetQueueItem,
+};
 
 /// The `ferroboard` command, for the app's executable when it starts under that name.
 #[cfg_attr(feature = "uniffi", uniffi::export)]

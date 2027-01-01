@@ -206,12 +206,12 @@ pub struct HealthStatus {
 
 #[tauri::command]
 pub fn health_check(state: State<'_, AppState>) -> Result<HealthStatus, String> {
-    let data_version = state.store.data_version().map_err(map_err)?;
-    let project_count = state.store.projects(true).map_err(map_err)?.len();
+    let data_version = state.store().data_version().map_err(map_err)?;
+    let project_count = state.store().projects(true).map_err(map_err)?.len();
 
     Ok(HealthStatus {
         ok: true,
-        db_path: state.db_path.to_string_lossy().into_owned(),
+        db_path: state.db_path().to_string_lossy().into_owned(),
         data_version,
         project_count,
         platform: platform::current_platform(),
@@ -223,14 +223,14 @@ pub fn import_sample_data(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ImportSummary, String> {
-    let summary = import_sample_data_with_manifest(&state.store)?;
-    crate::util::emit_state_changed(&app, &state.store, "main", "sample_data_imported");
+    let summary = import_sample_data_with_manifest(&state.store())?;
+    crate::util::emit_state_changed(&app, &state.store(), "main", "sample_data_imported");
     Ok(summary)
 }
 
 #[tauri::command]
 pub fn get_sample_data_status(state: State<'_, AppState>) -> SampleDataStatus {
-    let Ok(Some(json)) = state.store.get_ferro_meta(SAMPLE_MANIFEST_KEY) else {
+    let Ok(Some(json)) = state.store().get_ferro_meta(SAMPLE_MANIFEST_KEY) else {
         return SampleDataStatus {
             has_sample_data: false,
             sample_project_count: 0,
@@ -252,8 +252,8 @@ pub fn clear_sample_data(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<ClearSampleDataResult, String> {
-    let res = clear_sample_data_in_store(&state.store)?;
-    crate::util::emit_state_changed(&app, &state.store, "main", "sample_data_cleared");
+    let res = clear_sample_data_in_store(&state.store())?;
+    crate::util::emit_state_changed(&app, &state.store(), "main", "sample_data_cleared");
     Ok(res)
 }
 
@@ -263,10 +263,10 @@ pub fn prepare_for_update(app: AppHandle, state: State<'_, AppState>) -> Result<
     crate::window_coordinator::destroy_all_aux_windows(&app);
 
     // 2. Create pre-update WAL-safe backup.
-    let backup = crate::backup::run_sqlite_backup(&state.store, &state.backups_dir(), "pre-update")?;
+    let backup = crate::backup::run_sqlite_backup(&state.store(), &state.backups_dir(), "pre-update")?;
 
     // 3. Flush WAL cleanly into the main SQLite database.
-    let _ = state.store.wal_checkpoint_truncate();
+    let _ = state.store().wal_checkpoint_truncate();
 
     Ok(backup.filename)
 }

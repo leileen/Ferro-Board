@@ -135,10 +135,133 @@ pub struct AgentTelemetryEntry {
     pub updated_at: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FieldAggregationResult {
+    pub sum: f64,
+    pub avg: Option<f64>,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub count: usize,
+    pub numeric_count: usize,
+    pub completion_pct: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TableViewConfigRecord {
+    pub id: String,
+    pub project_id: String,
+    pub config_json: String,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DocLinkRecord {
+    pub project_id: String,
+    pub docs_dir: String,
+    pub is_external: bool,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DocIndexRecord {
+    pub doc_path: String,
+    pub project_id: String,
+    pub title: String,
+    pub content_hash: String,
+    pub outline_json: String,
+    pub checklist_json: String,
+    pub task_refs_json: String,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasItem {
+    pub id: String,
+    pub project_id: String,
+    pub kind: String, // "frame" | "sticky" | "image"
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub z_index: i64,
+    pub title: String,
+    pub content: String,
+    pub color: String,
+    pub storage_key: Option<String>,
+    pub parent_frame_id: Option<String>,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasEdge {
+    pub id: String,
+    pub project_id: String,
+    pub source_id: String,
+    pub target_id: String,
+    pub label: String,
+    pub color: String,
+    pub updated_at: i64,
+}
+
 /// Normalizes and validates custom field values across all 8 supported property types.
 pub struct FieldAdapter;
 
 impl FieldAdapter {
+    /// Computes aggregate metrics (Sum, Avg, Min, Max, Count, % Complete) ignoring non-finite values.
+    pub fn aggregate(
+        values: &[Option<f64>],
+        total_count: usize,
+        done_count: usize,
+    ) -> FieldAggregationResult {
+        let mut sum = 0.0f64;
+        let mut min: Option<f64> = None;
+        let mut max: Option<f64> = None;
+        let mut numeric_count = 0usize;
+
+        for val in values.iter().flatten() {
+            if !val.is_finite() {
+                continue;
+            }
+            sum += *val;
+            numeric_count += 1;
+            min = Some(match min {
+                Some(m) => m.min(*val),
+                None => *val,
+            });
+            max = Some(match max {
+                Some(m) => m.max(*val),
+                None => *val,
+            });
+        }
+
+        let avg = if numeric_count > 0 {
+            Some(sum / (numeric_count as f64))
+        } else {
+            None
+        };
+        let completion_pct = if total_count > 0 {
+            ((done_count as f64) / (total_count as f64) * 1000.0).round() / 10.0
+        } else {
+            0.0
+        };
+
+        FieldAggregationResult {
+            sum,
+            avg,
+            min,
+            max,
+            count: total_count,
+            numeric_count,
+            completion_pct,
+        }
+    }
+
     pub fn normalize(
         field_type: CustomFieldType,
         value_text: Option<String>,
@@ -761,6 +884,379 @@ pub(crate) fn clear_agent_telemetry(
     Ok(())
 }
 
+// ── v1.2.0 Stage 2: Virtual Table View Config ──────────────────────────────
+
+pub(crate) fn get_table_view_config(
+    conn: &Connection,
+    project_id: &str,
+) -> Result<Option<TableViewConfigRecord>, CoreError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT id, project_id, config_json, updated_at
+         FROM ferro_table_views
+         WHERE project_id = ?1
+         ORDER BY updated_at DESC
+         LIMIT 1",
+    )?;
+    let rec = stmt
+        .query_row([project_id], |r| {
+            Ok(TableViewConfigRecord {
+                id: r.get(0)?,
+                project_id: r.get(1)?,
+                config_json: r.get(2)?,
+                updated_at: r.get(3)?,
+            })
+        })
+        .optional()?;
+    Ok(rec)
+}
+
+pub(crate) fn save_table_view_config(
+    conn: &Connection,
+    project_id: &str,
+    config_json: &str,
+) -> Result<TableViewConfigRecord, CoreError> {
+    let parsed: Value = serde_json::from_str(config_json)
+        .map_err(|e| CoreError::invalid(format!("Invalid table view config JSON: {e}")))?;
+    let clean_json = serde_json::to_string(&parsed)
+        .map_err(|e| CoreError::invalid(format!("Failed to serialize table view config: {e}")))?;
+    let id = format!("tv::{project_id}");
+    let updated_at = db::now_millis();
+    conn.execute(
+        "INSERT INTO ferro_table_views (id, project_id, config_json, updated_at)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(id) DO UPDATE SET
+            config_json = excluded.config_json,
+            updated_at = excluded.updated_at",
+        params![id, project_id, clean_json, updated_at],
+    )?;
+    Ok(TableViewConfigRecord {
+        id,
+        project_id: project_id.to_string(),
+        config_json: clean_json,
+        updated_at,
+    })
+}
+
+// ── v1.2.0 Stage 3: Local Markdown Docs Links & Section Index ──────────────
+
+pub(crate) fn get_doc_link(
+    conn: &Connection,
+    project_id: &str,
+) -> Result<Option<DocLinkRecord>, CoreError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT project_id, docs_dir, is_external, updated_at
+         FROM ferro_doc_links
+         WHERE project_id = ?1",
+    )?;
+    let rec = stmt
+        .query_row([project_id], |r| {
+            Ok(DocLinkRecord {
+                project_id: r.get(0)?,
+                docs_dir: r.get(1)?,
+                is_external: r.get::<_, i64>(2)? != 0,
+                updated_at: r.get(3)?,
+            })
+        })
+        .optional()?;
+    Ok(rec)
+}
+
+pub(crate) fn upsert_doc_link(
+    conn: &Connection,
+    project_id: &str,
+    docs_dir: &str,
+    is_external: bool,
+) -> Result<DocLinkRecord, CoreError> {
+    let clean = docs_dir.trim();
+    if clean.is_empty() {
+        conn.execute("DELETE FROM ferro_doc_links WHERE project_id = ?1", [project_id])?;
+        return Ok(DocLinkRecord {
+            project_id: project_id.to_string(),
+            docs_dir: String::new(),
+            is_external: false,
+            updated_at: db::now_millis(),
+        });
+    }
+    let updated_at = db::now_millis();
+    conn.execute(
+        "INSERT INTO ferro_doc_links (project_id, docs_dir, is_external, updated_at)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(project_id) DO UPDATE SET
+            docs_dir = excluded.docs_dir,
+            is_external = excluded.is_external,
+            updated_at = excluded.updated_at",
+        params![project_id, clean, if is_external { 1 } else { 0 }, updated_at],
+    )?;
+    Ok(DocLinkRecord {
+        project_id: project_id.to_string(),
+        docs_dir: clean.to_string(),
+        is_external,
+        updated_at,
+    })
+}
+
+pub(crate) fn upsert_doc_index(
+    conn: &Connection,
+    rec: &DocIndexRecord,
+) -> Result<(), CoreError> {
+    let updated_at = if rec.updated_at > 0 {
+        rec.updated_at
+    } else {
+        db::now_millis()
+    };
+    conn.execute(
+        "INSERT INTO ferro_doc_index
+            (doc_path, project_id, title, content_hash, outline_json, checklist_json, task_refs_json, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT(doc_path) DO UPDATE SET
+            project_id = excluded.project_id,
+            title = excluded.title,
+            content_hash = excluded.content_hash,
+            outline_json = excluded.outline_json,
+            checklist_json = excluded.checklist_json,
+            task_refs_json = excluded.task_refs_json,
+            updated_at = excluded.updated_at",
+        params![
+            rec.doc_path,
+            rec.project_id,
+            rec.title,
+            rec.content_hash,
+            rec.outline_json,
+            rec.checklist_json,
+            rec.task_refs_json,
+            updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+pub(crate) fn delete_doc_index(conn: &Connection, doc_path: &str) -> Result<(), CoreError> {
+    conn.execute("DELETE FROM ferro_doc_index WHERE doc_path = ?1", [doc_path])?;
+    Ok(())
+}
+
+pub(crate) fn list_doc_index(
+    conn: &Connection,
+    project_id: &str,
+) -> Result<Vec<DocIndexRecord>, CoreError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT doc_path, project_id, title, content_hash, outline_json, checklist_json, task_refs_json, updated_at
+         FROM ferro_doc_index
+         WHERE project_id = ?1
+         ORDER BY updated_at DESC",
+    )?;
+    let rows = stmt.query_map([project_id], |r| {
+        Ok(DocIndexRecord {
+            doc_path: r.get(0)?,
+            project_id: r.get(1)?,
+            title: r.get(2)?,
+            content_hash: r.get(3)?,
+            outline_json: r.get(4)?,
+            checklist_json: r.get(5)?,
+            task_refs_json: r.get(6)?,
+            updated_at: r.get(7)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+// ── v1.2.0 Stage 4: Spatial Whiteboard Canvas Items & Edges ────────────────
+
+pub(crate) fn list_canvas_items(
+    conn: &Connection,
+    project_id: &str,
+) -> Result<Vec<CanvasItem>, CoreError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT id, project_id, kind, x, y, width, height, z_index, title, content, color, storage_key, parent_frame_id, updated_at
+         FROM ferro_canvas_items
+         WHERE project_id = ?1
+         ORDER BY z_index ASC, updated_at ASC",
+    )?;
+    let rows = stmt.query_map([project_id], |r| {
+        Ok(CanvasItem {
+            id: r.get(0)?,
+            project_id: r.get(1)?,
+            kind: r.get(2)?,
+            x: r.get(3)?,
+            y: r.get(4)?,
+            width: r.get(5)?,
+            height: r.get(6)?,
+            z_index: r.get(7)?,
+            title: r.get(8)?,
+            content: r.get(9)?,
+            color: r.get(10)?,
+            storage_key: r.get(11)?,
+            parent_frame_id: r.get(12)?,
+            updated_at: r.get(13)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+pub(crate) fn upsert_canvas_item_in_conn(
+    conn: &Connection,
+    item: &CanvasItem,
+) -> Result<CanvasItem, CoreError> {
+    if !matches!(item.kind.as_str(), "frame" | "sticky" | "image") {
+        return Err(CoreError::invalid(format!("Invalid canvas item kind: {}", item.kind)));
+    }
+    if !item.x.is_finite() || !item.y.is_finite() || !item.width.is_finite() || !item.height.is_finite() {
+        return Err(CoreError::invalid("Canvas item geometry must be finite numbers."));
+    }
+    let id = if item.id.trim().is_empty() {
+        db::new_id()
+    } else {
+        item.id.trim().to_string()
+    };
+    let updated_at = db::now_millis();
+    conn.execute(
+        "INSERT INTO ferro_canvas_items
+            (id, project_id, kind, x, y, width, height, z_index, title, content, color, storage_key, parent_frame_id, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+         ON CONFLICT(id) DO UPDATE SET
+            kind = excluded.kind,
+            x = excluded.x,
+            y = excluded.y,
+            width = excluded.width,
+            height = excluded.height,
+            z_index = excluded.z_index,
+            title = excluded.title,
+            content = excluded.content,
+            color = excluded.color,
+            storage_key = excluded.storage_key,
+            parent_frame_id = excluded.parent_frame_id,
+            updated_at = excluded.updated_at",
+        params![
+            id,
+            item.project_id,
+            item.kind,
+            item.x,
+            item.y,
+            item.width.max(40.0),
+            item.height.max(40.0),
+            item.z_index,
+            item.title,
+            item.content,
+            item.color,
+            item.storage_key,
+            item.parent_frame_id,
+            updated_at
+        ],
+    )?;
+    Ok(CanvasItem {
+        id,
+        updated_at,
+        width: item.width.max(40.0),
+        height: item.height.max(40.0),
+        ..item.clone()
+    })
+}
+
+pub(crate) fn commit_canvas_batch(
+    conn: &mut Connection,
+    project_id: &str,
+    upserts: &[CanvasItem],
+    deleted_item_ids: &[String],
+) -> Result<(usize, usize), CoreError> {
+    let tx = conn.transaction()?;
+    for id in deleted_item_ids {
+        tx.execute(
+            "DELETE FROM ferro_canvas_items WHERE id = ?1 AND project_id = ?2",
+            params![id, project_id],
+        )?;
+        tx.execute(
+            "DELETE FROM ferro_canvas_edges WHERE project_id = ?1 AND (source_id = ?2 OR target_id = ?2)",
+            params![project_id, id],
+        )?;
+    }
+    for item in upserts {
+        if item.project_id != project_id {
+            return Err(CoreError::invalid("Canvas item project_id mismatch in batch commit."));
+        }
+        upsert_canvas_item_in_conn(&tx, item)?;
+    }
+    let item_count: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM ferro_canvas_items WHERE project_id = ?1",
+        [project_id],
+        |r| r.get(0),
+    )?;
+    let edge_count: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM ferro_canvas_edges WHERE project_id = ?1",
+        [project_id],
+        |r| r.get(0),
+    )?;
+    tx.commit()?;
+    Ok((item_count.max(0) as usize, edge_count.max(0) as usize))
+}
+
+pub(crate) fn list_canvas_edges(
+    conn: &Connection,
+    project_id: &str,
+) -> Result<Vec<CanvasEdge>, CoreError> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT id, project_id, source_id, target_id, label, color, updated_at
+         FROM ferro_canvas_edges
+         WHERE project_id = ?1
+         ORDER BY updated_at ASC",
+    )?;
+    let rows = stmt.query_map([project_id], |r| {
+        Ok(CanvasEdge {
+            id: r.get(0)?,
+            project_id: r.get(1)?,
+            source_id: r.get(2)?,
+            target_id: r.get(3)?,
+            label: r.get(4)?,
+            color: r.get(5)?,
+            updated_at: r.get(6)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+pub(crate) fn upsert_canvas_edge(
+    conn: &Connection,
+    edge: &CanvasEdge,
+) -> Result<CanvasEdge, CoreError> {
+    if edge.source_id.trim().is_empty() || edge.target_id.trim().is_empty() {
+        return Err(CoreError::invalid("Edge source and target cannot be empty."));
+    }
+    let id = if edge.id.trim().is_empty() {
+        db::new_id()
+    } else {
+        edge.id.trim().to_string()
+    };
+    let updated_at = db::now_millis();
+    conn.execute(
+        "INSERT INTO ferro_canvas_edges (id, project_id, source_id, target_id, label, color, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(id) DO UPDATE SET
+            source_id = excluded.source_id,
+            target_id = excluded.target_id,
+            label = excluded.label,
+            color = excluded.color,
+            updated_at = excluded.updated_at",
+        params![
+            id,
+            edge.project_id,
+            edge.source_id,
+            edge.target_id,
+            edge.label,
+            edge.color,
+            updated_at
+        ],
+    )?;
+    Ok(CanvasEdge {
+        id,
+        updated_at,
+        ..edge.clone()
+    })
+}
+
+pub(crate) fn delete_canvas_edge(conn: &Connection, edge_id: &str) -> Result<(), CoreError> {
+    conn.execute("DELETE FROM ferro_canvas_edges WHERE id = ?1", [edge_id])?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -893,5 +1389,111 @@ mod tests {
         assert_eq!(entry.status, "running");
         let list = store.list_agent_telemetry(Some(&task_ids[0])).unwrap();
         assert_eq!(list.len(), 1);
+    }
+
+    #[test]
+    fn field_adapter_aggregates_and_table_view_persists() {
+        let agg = FieldAdapter::aggregate(
+            &[Some(10.0), Some(20.0), None, Some(f64::NAN), Some(30.0)],
+            5,
+            2,
+        );
+        assert_eq!(agg.sum, 60.0);
+        assert_eq!(agg.avg, Some(20.0));
+        assert_eq!(agg.min, Some(10.0));
+        assert_eq!(agg.max, Some(30.0));
+        assert_eq!(agg.count, 5);
+        assert_eq!(agg.numeric_count, 3);
+        assert_eq!(agg.completion_pct, 40.0);
+
+        let empty = FieldAdapter::aggregate(&[], 0, 0);
+        assert_eq!(empty.sum, 0.0);
+        assert_eq!(empty.avg, None);
+        assert_eq!(empty.min, None);
+        assert_eq!(empty.max, None);
+        assert_eq!(empty.completion_pct, 0.0);
+
+        let store = ProjectStore::open(":memory:".into()).unwrap();
+        let proj = store.create_project("Metrics".into()).unwrap();
+        assert!(store.get_table_view_config(&proj.id).unwrap().is_none());
+        let saved = store
+            .save_table_view_config(&proj.id, r#"{"groupBy":"status","widths":{"title":320}}"#)
+            .unwrap();
+        assert_eq!(saved.project_id, proj.id);
+        let loaded = store.get_table_view_config(&proj.id).unwrap().unwrap();
+        assert!(loaded.config_json.contains("\"groupBy\":\"status\""));
+    }
+
+    #[test]
+    fn canvas_items_commit_atomically_and_rollback_on_error() {
+        let store = ProjectStore::open(":memory:".into()).unwrap();
+        let proj = store.create_project("Whiteboard".into()).unwrap();
+        let frame = CanvasItem {
+            id: "frm-1".into(),
+            project_id: proj.id.clone(),
+            kind: "frame".into(),
+            x: 100.0,
+            y: 100.0,
+            width: 500.0,
+            height: 360.0,
+            z_index: 0,
+            title: "Sprint Scope".into(),
+            content: String::new(),
+            color: "#6366f1".into(),
+            storage_key: None,
+            parent_frame_id: None,
+            updated_at: 0,
+        };
+        let sticky = CanvasItem {
+            id: "stk-1".into(),
+            project_id: proj.id.clone(),
+            kind: "sticky".into(),
+            x: 140.0,
+            y: 160.0,
+            width: 200.0,
+            height: 150.0,
+            z_index: 2,
+            title: String::new(),
+            content: "Review API spec".into(),
+            color: "#fef08a".into(),
+            storage_key: None,
+            parent_frame_id: Some("frm-1".into()),
+            updated_at: 0,
+        };
+        let (items, edges) = store
+            .commit_canvas_batch(&proj.id, &[frame.clone(), sticky.clone()], &[])
+            .unwrap();
+        assert_eq!((items, edges), (2, 0));
+
+        // Add free edge
+        let edge = store
+            .upsert_canvas_edge(&CanvasEdge {
+                id: "ce-1".into(),
+                project_id: proj.id.clone(),
+                source_id: "stk-1".into(),
+                target_id: "frm-1".into(),
+                label: "belongs".into(),
+                color: "#6366f1".into(),
+                updated_at: 0,
+            })
+            .unwrap();
+        assert_eq!(edge.label, "belongs");
+
+        // Invalid second item in batch must roll back the first item's coordinate change.
+        let moved_frame = CanvasItem { x: 999.0, ..frame.clone() };
+        let bad_item = CanvasItem { kind: "bogus".into(), ..sticky.clone() };
+        assert!(
+            store
+                .commit_canvas_batch(&proj.id, &[moved_frame, bad_item], &[])
+                .is_err()
+        );
+        let reloaded = store.list_canvas_items(&proj.id).unwrap();
+        assert_eq!(reloaded.iter().find(|i| i.id == "frm-1").unwrap().x, 100.0);
+
+        // Deleting item cascades its free edge.
+        let (items_after, edges_after) = store
+            .commit_canvas_batch(&proj.id, &[], &["stk-1".into()])
+            .unwrap();
+        assert_eq!((items_after, edges_after), (1, 0));
     }
 }

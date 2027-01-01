@@ -84,12 +84,12 @@ impl McpClient {
     }
 
     pub fn supports_custom_path(self) -> bool {
-        matches!(self, McpClient::Antigravity | McpClient::Cline)
+        matches!(self, McpClient::Antigravity | McpClient::ClaudeCode | McpClient::Cline)
     }
 
     pub fn cli_command(self, exe_path: &str) -> Option<String> {
         match self {
-            McpClient::ClaudeCode => Some(format!("claude mcp add ferro-board -- \"{exe_path}\" mcp")),
+            McpClient::ClaudeCode => Some(format!("claude mcp add ferro-board -- \"{exe_path}\"")),
             _ => None,
         }
     }
@@ -216,7 +216,21 @@ pub struct McpEnvironment {
     pub exe_path: String,
     pub exe_exists: bool,
     pub db_path: String,
+    pub bridge_running: bool,
+    pub bridge_port: Option<u16>,
     pub clients: Vec<McpClientStatus>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpSelfTestResult {
+    pub ok: bool,
+    pub latency_ms: u64,
+    pub tool_count: usize,
+    pub binary_path: String,
+    pub bridge_connected: bool,
+    pub stdout_clean: bool,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -249,7 +263,7 @@ pub fn build_server_entry(client: McpClient, exe_path: &str, db_path: &str) -> V
         return json!({
             "command": {
                 "path": exe_path,
-                "args": ["mcp"],
+                "args": [],
                 "env": {
                     "FERROBOARD_STORE": db_path
                 }
@@ -262,7 +276,7 @@ pub fn build_server_entry(client: McpClient, exe_path: &str, db_path: &str) -> V
         entry.insert("type".to_string(), json!("stdio"));
     }
     entry.insert("command".to_string(), json!(exe_path));
-    entry.insert("args".to_string(), json!(["mcp"]));
+    entry.insert("args".to_string(), json!([]));
     entry.insert("env".to_string(), json!({ "FERROBOARD_STORE": db_path }));
     Value::Object(entry)
 }
@@ -271,8 +285,7 @@ fn build_toml_server_table(exe_path: &str, db_path: &str) -> Table {
     let mut server = Table::new();
     server.insert("command", toml_value(exe_path));
 
-    let mut args = Array::new();
-    args.push("mcp");
+    let args = Array::new();
     server.insert("args", toml_value(args));
 
     let mut env = Table::new();
@@ -515,10 +528,11 @@ pub fn get_mcp_environment(
     state: State<'_, AppState>,
     custom_paths: Option<HashMap<String, String>>,
 ) -> McpEnvironment {
-    let exe = platform::find_cli_binary();
+    let exe = platform::find_mcp_binary();
     let exe_exists = exe.exists();
     let exe_path = exe.to_string_lossy().into_owned();
-    let db_path = state.db_path.to_string_lossy().into_owned();
+    let db_path = state.db_path().to_string_lossy().into_owned();
+    let bridge_port = state.mcp_bridge.active_port();
 
     let clients = McpClient::all()
         .iter()
@@ -548,6 +562,8 @@ pub fn get_mcp_environment(
         exe_path,
         exe_exists,
         db_path,
+        bridge_running: bridge_port.is_some(),
+        bridge_port,
         clients,
     }
 }
@@ -558,8 +574,8 @@ pub fn generate_mcp_config(
     client: McpClient,
     custom_path: Option<String>,
 ) -> Result<McpConfigPreview, String> {
-    let exe_path = platform::find_cli_binary().to_string_lossy().into_owned();
-    let db_path = state.db_path.to_string_lossy().into_owned();
+    let exe_path = platform::find_mcp_binary().to_string_lossy().into_owned();
+    let db_path = state.db_path().to_string_lossy().into_owned();
     let config_path = client
         .resolve_config_path(custom_path.as_deref())
         .to_string_lossy()
@@ -581,10 +597,137 @@ pub fn install_mcp_config(
     client: McpClient,
     custom_path: Option<String>,
 ) -> Result<McpInstallResult, String> {
-    let exe_path = platform::find_cli_binary().to_string_lossy().into_owned();
-    let db_path = state.db_path.to_string_lossy().into_owned();
+    let exe_path = platform::find_mcp_binary().to_string_lossy().into_owned();
+    let db_path = state.db_path().to_string_lossy().into_owned();
     let config_path = client.resolve_config_path(custom_path.as_deref());
     install_mcp_config_to_path(&config_path, client, &exe_path, &db_path)
+}
+
+#[tauri::command]
+pub async fn test_mcp_self_check(
+    state: State<'_, AppState>,
+    greeting_message: Option<String>,
+) -> Result<McpSelfTestResult, String> {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+    use std::time::Instant;
+
+    let exe = platform::find_mcp_binary();
+    if !exe.exists() {
+        return Ok(McpSelfTestResult {
+            ok: false,
+            latency_ms: 0,
+            tool_count: 0,
+            binary_path: exe.to_string_lossy().into_owned(),
+            bridge_connected: state.mcp_bridge.is_running(),
+            stdout_clean: false,
+            message: format!("ferro-mcp binary not found at {}", exe.display()),
+        });
+    }
+
+    let bridge_file = crate::mcp_bridge::resolve_bridge_file_path();
+    let db_path = state.db_path().to_string_lossy().into_owned();
+    let bridge_running = state.mcp_bridge.is_running();
+    let greeting = greeting_message
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "MCP connected! Hello from ferro-mcp.exe".to_string());
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let start = Instant::now();
+        let mut cmd = Command::new(&exe);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000);
+        }
+        let mut child = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .env("FERROBOARD_STORE", &db_path)
+            .env("FERRO_MCP_BRIDGE_FILE", &bridge_file)
+            .spawn()
+            .map_err(|e| format!("Failed to spawn ferro-mcp: {e}"))?;
+
+        let mut stdin = child.stdin.take().ok_or("Failed to open stdin")?;
+        let stdout = child.stdout.take().ok_or("Failed to open stdout")?;
+        let mut reader = BufReader::new(stdout);
+
+        let frames = vec![
+            json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": { "protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": { "name": "ferro-self-test", "version": "1.3.0" } }
+            }),
+            json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+            json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} }),
+            json!({
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "ferro_pet_say",
+                    "arguments": { "message": greeting, "mood": "celebrating" }
+                }
+            }),
+        ];
+
+        for f in &frames {
+            writeln!(stdin, "{f}").map_err(|e| format!("stdin write failed: {e}"))?;
+        }
+        stdin.flush().map_err(|e| format!("stdin flush failed: {e}"))?;
+        drop(stdin);
+
+        let mut stdout_clean = true;
+        let mut tool_count = 0usize;
+        let mut init_ok = false;
+        let mut say_ok = false;
+        let mut line = String::new();
+        while reader.read_line(&mut line).unwrap_or(0) > 0 {
+            let trimmed = line.trim();
+            if !trimmed.is_empty() {
+                match serde_json::from_str::<Value>(trimmed) {
+                    Ok(v) if v.get("jsonrpc") == Some(&json!("2.0")) => {
+                        match v.get("id").and_then(Value::as_u64) {
+                            Some(1) => init_ok = v.pointer("/result/serverInfo/name").is_some(),
+                            Some(2) => {
+                                tool_count = v
+                                    .pointer("/result/tools")
+                                    .and_then(Value::as_array)
+                                    .map(|a| a.len())
+                                    .unwrap_or(0);
+                            }
+                            Some(3) => {
+                                say_ok = v.pointer("/result/isError") == Some(&json!(false));
+                            }
+                            _ => {}
+                        }
+                    }
+                    _ => stdout_clean = false,
+                }
+            }
+            line.clear();
+        }
+        let _ = child.wait();
+        let latency_ms = start.elapsed().as_millis() as u64;
+        let ok = init_ok && tool_count >= 13 && say_ok && stdout_clean;
+        Ok(McpSelfTestResult {
+            ok,
+            latency_ms,
+            tool_count,
+            binary_path: exe.to_string_lossy().into_owned(),
+            bridge_connected: bridge_running,
+            stdout_clean,
+            message: if ok {
+                format!("Handshake OK · {tool_count} tools · {latency_ms} ms")
+            } else {
+                format!("Self-test incomplete (init={init_ok}, tools={tool_count}, pet_say={say_ok}, clean={stdout_clean})")
+            },
+        })
+    })
+    .await
+    .map_err(|e| format!("MCP self-test worker failed: {e}"))?
 }
 
 #[tauri::command]
@@ -640,7 +783,7 @@ mod tests {
         assert_eq!(merged["globalShortcut"], "Ctrl+Space");
         assert_eq!(merged["mcpServers"]["other-server"]["command"], "node");
         assert_eq!(merged["mcpServers"]["ferro-board"]["command"], exe);
-        assert_eq!(merged["mcpServers"]["ferro-board"]["args"], json!(["mcp"]));
+        assert_eq!(merged["mcpServers"]["ferro-board"]["args"], json!([]));
         assert_eq!(
             merged["mcpServers"]["ferro-board"]["env"]["FERROBOARD_STORE"],
             db
@@ -669,7 +812,7 @@ mod tests {
         assert_eq!(zed_json["context_servers"]["ferro-board"]["command"]["path"], exe);
         assert_eq!(
             zed_json["context_servers"]["ferro-board"]["command"]["args"],
-            json!(["mcp"])
+            json!([])
         );
         assert_eq!(
             zed_json["context_servers"]["ferro-board"]["command"]["env"]["FERROBOARD_STORE"],

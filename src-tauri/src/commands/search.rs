@@ -335,7 +335,7 @@ pub fn spotlight_search(
     query: String,
     limit: Option<u32>,
 ) -> Result<SpotlightSearchResponse, String> {
-    spotlight_search_store(&state.store, &query, limit.unwrap_or(20))
+    spotlight_search_store(&state.store(), &query, limit.unwrap_or(20))
 }
 
 #[cfg(test)]

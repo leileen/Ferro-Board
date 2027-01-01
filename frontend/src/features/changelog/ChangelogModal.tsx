@@ -21,7 +21,7 @@ import {
   type ChangelogFeature,
 } from './registry';
 
-export const APP_RELEASE_VERSION = '1.1.0';
+export const APP_RELEASE_VERSION = '1.3.0';
 
 type FilterKind = 'all' | 'interactive' | 'unseen';
 

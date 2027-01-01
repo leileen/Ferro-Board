@@ -530,7 +530,7 @@ pub fn get_cycle_burndown(
 ) -> Result<CycleBurndownReport, String> {
     let offset = resolve_offset(utc_offset_minutes);
     let today = local_today(offset);
-    build_cycle_burndown(&state.store, &cycle_id, offset, today)
+    build_cycle_burndown(&state.store(), &cycle_id, offset, today)
 }
 
 #[tauri::command]
@@ -543,7 +543,7 @@ pub fn get_time_analytics(
     let offset = resolve_offset(utc_offset_minutes);
     let today = local_today(offset);
     build_time_analytics(
-        &state.store,
+        &state.store(),
         project_id.as_deref(),
         range_days.unwrap_or(30),
         offset,
@@ -561,7 +561,7 @@ pub fn get_activity_heatmap(
     let offset = resolve_offset(utc_offset_minutes);
     let today = local_today(offset);
     build_activity_heatmap(
-        &state.store,
+        &state.store(),
         days.unwrap_or(180),
         project_id.as_deref(),
         offset,
@@ -581,7 +581,7 @@ pub fn get_insights_bundle(
     let offset = resolve_offset(utc_offset_minutes);
     let today = local_today(offset);
     build_insights_bundle(
-        &state.store,
+        &state.store(),
         project_id.as_deref(),
         range_days.unwrap_or(30),
         heatmap_days.unwrap_or(180),

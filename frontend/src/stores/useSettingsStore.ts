@@ -106,7 +106,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     width: 320,
     height: 420,
     shortcutEnabled: true,
-    shortcut: 'Ctrl+Shift+W',
+    shortcut: 'Alt+Shift+W',
   },
   deepWork: { ...DEFAULT_DEEP_WORK },
 };

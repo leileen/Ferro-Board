@@ -65,7 +65,7 @@ pub fn sync_global_shortcuts(app: &AppHandle) -> (ShortcutStatus, ShortcutStatus
                     true,
                     "Ctrl+Shift+Space".to_string(),
                     true,
-                    "Ctrl+Shift+W".to_string(),
+                    "Alt+Shift+W".to_string(),
                     true,
                     "Alt+Shift+D".to_string(),
                 ));
@@ -81,7 +81,7 @@ pub fn sync_global_shortcuts(app: &AppHandle) -> (ShortcutStatus, ShortcutStatus
             "Ctrl+Shift+Space".to_string(),
             "Alt+Shift+P".to_string(),
             true,
-            "Ctrl+Shift+W".to_string(),
+            "Alt+Shift+W".to_string(),
             true,
             "Alt+Shift+D".to_string(),
         ));

@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 use std::thread;
@@ -448,13 +448,11 @@ fn sleep_interruptible(stop_flag: &AtomicBool, total: Duration) -> bool {
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_notification_scheduler(
     app_handle: AppHandle,
-    store: Arc<ProjectStore>,
+    vault: crate::vault::VaultHandle,
     settings: Arc<RwLock<AppSettings>>,
     background_paused: Arc<AtomicBool>,
     is_importing: Arc<AtomicBool>,
     is_focus_active: Arc<AtomicBool>,
-    timeblocks_path: PathBuf,
-    notifications_path: PathBuf,
 ) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = Arc::clone(&stop);
@@ -468,6 +466,7 @@ pub fn spawn_notification_scheduler(
 
             let mut sent: HashSet<(String, ReminderKind, String)> = HashSet::new();
             let mut last_day: Option<NaiveDate> = None;
+            let mut last_vault_id = String::new();
 
             loop {
                 if background_paused.load(Ordering::Relaxed)
@@ -478,6 +477,14 @@ pub fn spawn_notification_scheduler(
                     }
                     continue;
                 }
+                let snap = crate::vault::snapshot_vault(&vault);
+                if snap.vault_id != last_vault_id {
+                    last_vault_id = snap.vault_id;
+                    sent.clear();
+                }
+                let timeblocks_path = snap.root_dir.join("timeblocks.json");
+                let notifications_path = snap.root_dir.join("notifications-state.json");
+                let store = snap.store;
                 let now_local = Local::now();
                 let today = now_local.date_naive();
                 let now_ms = now_local.timestamp_millis();

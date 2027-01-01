@@ -323,6 +323,309 @@ pub async fn check_dirty_working_tree(repo_path: String) -> DirtyTreeStatus {
     }
 }
 
+/// Reads a bounded (max 64 KB) local git diff for Mission Control review.
+pub async fn read_local_git_diff(
+    repo_path: String,
+    branch_name: Option<String>,
+) -> Result<String, String> {
+    let task = tokio::task::spawn_blocking(move || {
+        let work_diff = run_git_command(&repo_path, &["diff", "HEAD"]).unwrap_or_default();
+        let raw = if !work_diff.trim().is_empty() {
+            work_diff
+        } else if let Some(branch) = branch_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let safe_branch = if branch.starts_with('-') || branch.contains("..") {
+                return Err("Invalid branch name for diff.".to_string());
+            } else {
+                branch
+            };
+            run_git_command(&repo_path, &["show", "--stat", "-p", "-n1", safe_branch])
+                .or_else(|_| run_git_command(&repo_path, &["show", "--stat", "-p", "-n1", "HEAD"]))?
+        } else {
+            run_git_command(&repo_path, &["show", "--stat", "-p", "-n1", "HEAD"])?
+        };
+        const MAX_DIFF_BYTES: usize = 64 * 1024;
+        if raw.len() > MAX_DIFF_BYTES {
+            let mut end = MAX_DIFF_BYTES;
+            while !raw.is_char_boundary(end) {
+                end -= 1;
+            }
+            Ok(format!("{}\n\n... [diff truncated at 64 KB]", &raw[..end]))
+        } else {
+            Ok(raw)
+        }
+    });
+    match tokio::time::timeout(GIT_CMD_TIMEOUT, task).await {
+        Ok(Ok(res)) => res,
+        Ok(Err(e)) => Err(format!("Git diff worker failed: {e}")),
+        Err(_) => Err("Git diff timed out after 3s.".to_string()),
+    }
+}
+
+/// Extracts all unique `KEY-NUM` task codes (e.g. `feat/fb-42-auth` -> `["FB-42"]`).
+pub fn extract_all_task_codes(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut codes = Vec::new();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_alphabetic() {
+            let start = i;
+            if start > 0 && bytes[start - 1].is_ascii_alphanumeric() {
+                i += 1;
+                continue;
+            }
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') && bytes[i] != b'-' {
+                i += 1;
+            }
+            let key_len = i - start;
+            if key_len >= 1 && key_len <= 12 && i < bytes.len() && bytes[i] == b'-' {
+                let num_start = i + 1;
+                let mut j = num_start;
+                while j < bytes.len() && bytes[j].is_ascii_digit() {
+                    j += 1;
+                }
+                let right_ok = j >= bytes.len() || !bytes[j].is_ascii_alphanumeric();
+                if j > num_start && right_ok {
+                    let code = text[start..j].to_ascii_uppercase();
+                    if !codes.contains(&code) {
+                        codes.push(code);
+                    }
+                    i = j;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    codes
+}
+
+fn read_head_oid(repo_path: &str) -> Option<String> {
+    run_git_command(repo_path, &["rev-parse", "HEAD"])
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| s.len() >= 7)
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct GitAutomationScanReport {
+    pub seeded_initial: bool,
+    pub storm_skipped: bool,
+    pub checkout_events: usize,
+    pub commit_events: usize,
+    pub merge_events: usize,
+}
+
+/// Processes a local `.git` repository update with strict Anti-Pull/Rebase Storm guards:
+/// - Initial attach seeds `last_processed_oid` and fires 0 historical rules.
+/// - Rebase/force-push or >20 commits arriving at once advances the marker without storming.
+pub fn process_git_repo_change(
+    store: &ferro_core::ProjectStore,
+    automations_path: &Path,
+    is_syncing: &AtomicBool,
+    vault_id: &str,
+    project_id: &str,
+    repo_path: &str,
+    event_bus: &DomainEventBus,
+) -> Result<GitAutomationScanReport, String> {
+    let mut report = GitAutomationScanReport::default();
+    let Some(git_dir) = resolve_git_dir(Path::new(repo_path)) else {
+        return Ok(report);
+    };
+    let current_branch = read_current_branch(&git_dir).unwrap_or_default();
+    let head_oid = read_head_oid(repo_path);
+    let repo_key = format!("{vault_id}::{repo_path}");
+
+    let existing = store
+        .get_git_automation_state(&repo_key)
+        .map_err(|e| e.to_string())?;
+
+    // First attach: seed HEAD & branch without firing any historical automation rules.
+    let Some(prev) = existing else {
+        let rec = ferro_core::GitAutomationStateRecord {
+            repo_key,
+            project_id: project_id.to_string(),
+            repo_path: repo_path.to_string(),
+            last_branch: Some(current_branch),
+            last_processed_oid: head_oid,
+            updated_at: crate::util::now_millis() as i64,
+        };
+        store
+            .upsert_git_automation_state(&rec)
+            .map_err(|e| e.to_string())?;
+        report.seeded_initial = true;
+        return Ok(report);
+    };
+
+    let tasks = store.tasks(project_id.to_string()).unwrap_or_default();
+    let project_key = store
+        .projects(true)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|p| p.id == project_id)
+        .map(|p| p.key)
+        .unwrap_or_default();
+
+    let find_task_by_code = |code: &str| {
+        tasks
+            .iter()
+            .find(|t| format!("{project_key}-{}", t.number).eq_ignore_ascii_case(code))
+            .cloned()
+    };
+
+    // 1. Branch checkout detection
+    if prev.last_branch.as_deref() != Some(current_branch.as_str()) && !current_branch.is_empty() {
+        event_bus.publish(FerroDomainEvent::GitHeadChanged {
+            project_id: project_id.to_string(),
+            branch: current_branch.clone(),
+        });
+        for code in extract_all_task_codes(&current_branch) {
+            if let Some(task) = find_task_by_code(&code) {
+                let _ = crate::automation::evaluate_event(
+                    store,
+                    automations_path,
+                    is_syncing,
+                    crate::automation::AutomationEvent::GitBranchCheckedOut {
+                        task,
+                        branch: current_branch.clone(),
+                    },
+                    None,
+                );
+                report.checkout_events += 1;
+            }
+        }
+    }
+
+    // 2. New commit detection with Anti-Pull/Rebase Storm Guard
+    if let (Some(prev_oid), Some(cur_oid)) = (prev.last_processed_oid.as_deref(), head_oid.as_deref())
+        && prev_oid != cur_oid
+    {
+        let ancestor_ok = run_git_command(repo_path, &["merge-base", "--is-ancestor", prev_oid, cur_oid]).is_ok();
+        if !ancestor_ok {
+            report.storm_skipped = true;
+        } else {
+            let range = format!("{prev_oid}..{cur_oid}");
+            let raw = run_git_command(
+                repo_path,
+                &["log", "-n25", "--format=%H%x1f%P%x1f%s", &range],
+            )
+            .unwrap_or_default();
+            let lines: Vec<&str> = raw.lines().filter(|l| !l.trim().is_empty()).collect();
+            if lines.len() > 20 {
+                // Bulk pull storm guard: advance marker without firing rules.
+                report.storm_skipped = true;
+            } else {
+                let is_main = matches!(current_branch.as_str(), "main" | "master");
+                for line in lines.into_iter().rev() {
+                    let parts: Vec<&str> = line.split('\x1f').collect();
+                    if parts.len() < 3 {
+                        continue;
+                    }
+                    let sha = parts[0].trim();
+                    let parents: Vec<&str> = parts[1].split_whitespace().collect();
+                    let msg = parts[2].trim();
+                    let is_merge = parents.len() >= 2 || msg.to_ascii_lowercase().starts_with("merge ");
+
+                    for code in extract_all_task_codes(msg) {
+                        event_bus.publish(FerroDomainEvent::GitCommitDetected {
+                            project_id: project_id.to_string(),
+                            task_code: code.clone(),
+                            sha: sha.to_string(),
+                            message: msg.to_string(),
+                        });
+                        if let Some(task) = find_task_by_code(&code) {
+                            let _ = crate::automation::evaluate_event(
+                                store,
+                                automations_path,
+                                is_syncing,
+                                crate::automation::AutomationEvent::GitCommitMentioned {
+                                    task: task.clone(),
+                                    sha: sha.to_string(),
+                                    message: msg.to_string(),
+                                    branch: current_branch.clone(),
+                                },
+                                None,
+                            );
+                            report.commit_events += 1;
+
+                            if is_main && is_merge {
+                                let _ = crate::automation::evaluate_event(
+                                    store,
+                                    automations_path,
+                                    is_syncing,
+                                    crate::automation::AutomationEvent::GitBranchMerged {
+                                        task,
+                                        branch: current_branch.clone(),
+                                        target_branch: current_branch.clone(),
+                                        sha: sha.to_string(),
+                                    },
+                                    None,
+                                );
+                                report.merge_events += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let next_rec = ferro_core::GitAutomationStateRecord {
+        repo_key,
+        project_id: project_id.to_string(),
+        repo_path: repo_path.to_string(),
+        last_branch: Some(current_branch),
+        last_processed_oid: head_oid,
+        updated_at: crate::util::now_millis() as i64,
+    };
+    store
+        .upsert_git_automation_state(&next_rec)
+        .map_err(|e| e.to_string())?;
+    Ok(report)
+}
+
+/// Spawns a lightweight background loop polling linked git repos every 4s (zero CPU when idle).
+pub fn spawn_git_automation_poller(
+    vault: crate::vault::VaultHandle,
+    event_bus: Arc<DomainEventBus>,
+    is_syncing: Arc<AtomicBool>,
+    background_paused: Arc<AtomicBool>,
+) -> Arc<AtomicBool> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_clone = Arc::clone(&stop);
+    let _ = std::thread::Builder::new()
+        .name("ferro-git-automation".to_string())
+        .spawn(move || {
+            while !stop_clone.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_secs(4));
+                if stop_clone.load(Ordering::Relaxed) || background_paused.load(Ordering::Relaxed) {
+                    continue;
+                }
+                let snap = crate::vault::snapshot_vault(&vault);
+                let automations_path = snap.root_dir.join("automations.json");
+                let Ok(projects) = snap.store.projects(false) else {
+                    continue;
+                };
+                for p in projects {
+                    if let Ok(Some(cfg)) = snap.store.get_git_link_config(&p.id)
+                        && cfg.auto_scan
+                        && !cfg.repo_path.trim().is_empty()
+                    {
+                        let _ = process_git_repo_change(
+                            &snap.store,
+                            &automations_path,
+                            &is_syncing,
+                            &snap.vault_id,
+                            &p.id,
+                            &cfg.repo_path,
+                            &event_bus,
+                        );
+                    }
+                }
+            }
+        });
+    stop
+}
+
 pub async fn create_and_checkout_branch(
     repo_path: String,
     branch_name: String,
@@ -494,6 +797,93 @@ mod tests {
             assert!(ok.created);
             assert_eq!(read_current_branch(&git_dir).as_deref(), Some("feat/fb-42-next"));
         });
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn git_automation_seeds_initial_oid_and_prevents_pull_storm() {
+        let dir = std::env::temp_dir().join(format!("ferro-git-auto-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let repo = dir.to_string_lossy().to_string();
+        run_git_command(&repo, &["init", "--quiet", "-b", "main"]).unwrap();
+        run_git_command(&repo, &["config", "user.name", "Ferro Test"]).unwrap();
+        run_git_command(&repo, &["config", "user.email", "test@ferro.invalid"]).unwrap();
+
+        fs::write(dir.join("f.txt"), "0").unwrap();
+        run_git_command(&repo, &["add", "."]).unwrap();
+        run_git_command(&repo, &["commit", "--quiet", "-m", "init FB-1"]).unwrap();
+
+        let store = ferro_core::ProjectStore::open(":memory:".into()).unwrap();
+        let proj = store.create_project_from(ferro_core::NewProject {
+            name: "Ferro".into(),
+            key: "FB".into(),
+            icon: String::new(),
+            color: String::new(),
+            theme_colors: vec![],
+            theme_mode: ferro_core::ThemeMode::Auto,
+            theme_intensity: 0,
+            theme_grain: 0,
+        }).unwrap();
+        let todo = store
+            .lanes(proj.id.clone())
+            .unwrap()
+            .into_iter()
+            .find(|l| l.status == ferro_core::TaskStatus::Todo)
+            .unwrap();
+        let task = store.create_task(todo.id, "Implement Git Hook".into(), false).unwrap();
+        assert_eq!(extract_all_task_codes("feat/fb-1-git-hook"), vec!["FB-1"]);
+
+        let auto_path = dir.join("automations.json");
+        crate::automation::save_automations(
+            &auto_path,
+            &crate::automation::AutomationStoreData {
+                rules: vec![crate::automation::AutomationRule {
+                    id: "git-checkout".into(),
+                    name: "Checkout -> Doing".into(),
+                    enabled: true,
+                    project_id: None,
+                    trigger: crate::automation::AutomationTrigger::GitBranchCheckedOut {
+                        branch_pattern: None,
+                    },
+                    action: crate::automation::AutomationAction::MoveToLane {
+                        target_lane_id: None,
+                        target_status: Some(ferro_core::TaskStatus::Doing),
+                    },
+                    last_run_at: None,
+                    run_count: 0,
+                }],
+                logs: vec![],
+            },
+        )
+        .unwrap();
+
+        let bus = DomainEventBus::new(16);
+        let syncing = AtomicBool::new(false);
+
+        // Initial attach MUST seed without firing.
+        let r1 = process_git_repo_change(&store, &auto_path, &syncing, "v1", &proj.id, &repo, &bus).unwrap();
+        assert!(r1.seeded_initial);
+        assert_eq!(r1.commit_events, 0);
+
+        // Checkout feat/fb-1 -> task moves to Doing automatically.
+        run_git_command(&repo, &["checkout", "--quiet", "-b", "feat/fb-1-demo"]).unwrap();
+        let r2 = process_git_repo_change(&store, &auto_path, &syncing, "v1", &proj.id, &repo, &bus).unwrap();
+        assert_eq!(r2.checkout_events, 1);
+        assert_eq!(
+            store.task(task.id.clone()).unwrap().unwrap().status,
+            ferro_core::TaskStatus::Doing
+        );
+
+        // Bulk pull (>20 commits) MUST skip storm without firing 22 commit events.
+        for i in 1..=22 {
+            fs::write(dir.join("f.txt"), format!("{i}")).unwrap();
+            run_git_command(&repo, &["add", "."]).unwrap();
+            run_git_command(&repo, &["commit", "--quiet", "-m", &format!("bulk FB-1 #{i}")]).unwrap();
+        }
+        let r3 = process_git_repo_change(&store, &auto_path, &syncing, "v1", &proj.id, &repo, &bus).unwrap();
+        assert!(r3.storm_skipped);
+        assert_eq!(r3.commit_events, 0);
 
         let _ = fs::remove_dir_all(&dir);
     }

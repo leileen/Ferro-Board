@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/ferro-core",
+    "crates/ferro-mcp",
     "src-tauri",
 ]
 

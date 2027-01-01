@@ -249,7 +249,7 @@ pub fn list_task_links(
     state: State<'_, AppState>,
     task_id: String,
 ) -> Result<Vec<TaskLinkView>, String> {
-    list_task_links_from_store(&state.store, &task_id)
+    list_task_links_from_store(&state.store(), &task_id)
 }
 
 #[tauri::command]
@@ -259,12 +259,12 @@ pub fn add_task_link(
     to_id: String,
     link_type: String,
 ) -> Result<ItemLink, String> {
-    add_task_link_in_store(&state.store, &from_id, &to_id, &link_type)
+    add_task_link_in_store(&state.store(), &from_id, &to_id, &link_type)
 }
 
 #[tauri::command]
 pub fn remove_task_link(state: State<'_, AppState>, link_id: String) -> Result<(), String> {
-    state.store.delete_item_link(link_id).map_err(map_err)
+    state.store().delete_item_link(link_id).map_err(map_err)
 }
 
 #[tauri::command]
@@ -272,7 +272,7 @@ pub fn list_task_blockers(
     state: State<'_, AppState>,
     task_id: String,
 ) -> Result<Vec<TaskBlockerInfo>, String> {
-    list_task_blockers_from_store(&state.store, &task_id)
+    list_task_blockers_from_store(&state.store(), &task_id)
 }
 
 #[cfg(test)]

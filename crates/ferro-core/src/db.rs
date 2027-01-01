@@ -161,7 +161,124 @@ pub(crate) fn ensure_ferro_extensions(conn: &Connection) -> Result<(), CoreError
              started_at   INTEGER NOT NULL,
              updated_at   INTEGER NOT NULL
          );
-         CREATE INDEX IF NOT EXISTS idx_ferro_agent_telemetry_task ON ferro_agent_telemetry (task_id, updated_at);",
+         CREATE INDEX IF NOT EXISTS idx_ferro_agent_telemetry_task ON ferro_agent_telemetry (task_id, updated_at);
+
+         CREATE TABLE IF NOT EXISTS ferro_table_views (
+             id          TEXT PRIMARY KEY,
+             project_id  TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+             config_json TEXT NOT NULL,
+             updated_at  INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_table_views_project ON ferro_table_views (project_id);
+
+         CREATE TABLE IF NOT EXISTS ferro_doc_links (
+             project_id  TEXT PRIMARY KEY REFERENCES project(id) ON DELETE CASCADE,
+             docs_dir    TEXT NOT NULL,
+             is_external INTEGER NOT NULL DEFAULT 0,
+             updated_at  INTEGER NOT NULL
+         );
+
+         CREATE TABLE IF NOT EXISTS ferro_doc_index (
+             doc_path       TEXT PRIMARY KEY,
+             project_id     TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+             title          TEXT NOT NULL,
+             content_hash   TEXT NOT NULL,
+             outline_json   TEXT NOT NULL,
+             checklist_json TEXT NOT NULL,
+             task_refs_json TEXT NOT NULL,
+             updated_at     INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_doc_index_project ON ferro_doc_index (project_id, updated_at);
+
+         CREATE TABLE IF NOT EXISTS ferro_canvas_items (
+             id              TEXT PRIMARY KEY,
+             project_id      TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+             kind            TEXT NOT NULL,
+             x               REAL NOT NULL,
+             y               REAL NOT NULL,
+             width           REAL NOT NULL,
+             height          REAL NOT NULL,
+             z_index         INTEGER NOT NULL DEFAULT 0,
+             title           TEXT NOT NULL DEFAULT '',
+             content         TEXT NOT NULL DEFAULT '',
+             color           TEXT NOT NULL DEFAULT '',
+             storage_key     TEXT,
+             parent_frame_id TEXT,
+             updated_at      INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_canvas_items_project ON ferro_canvas_items (project_id, z_index);
+
+         CREATE TABLE IF NOT EXISTS ferro_canvas_edges (
+             id         TEXT PRIMARY KEY,
+             project_id TEXT NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+             source_id  TEXT NOT NULL,
+             target_id  TEXT NOT NULL,
+             label      TEXT NOT NULL DEFAULT '',
+             color      TEXT NOT NULL DEFAULT '',
+             updated_at INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_canvas_edges_project ON ferro_canvas_edges (project_id);
+
+         CREATE TABLE IF NOT EXISTS ferro_agent_runs (
+             id            TEXT PRIMARY KEY,
+             vault_id      TEXT NOT NULL,
+             agent_name    TEXT NOT NULL,
+             task_id       TEXT,
+             branch_name   TEXT,
+             repo_path     TEXT,
+             status        TEXT NOT NULL,
+             summary       TEXT NOT NULL DEFAULT '',
+             diff_snapshot TEXT NOT NULL DEFAULT '',
+             feedback      TEXT NOT NULL DEFAULT '',
+             progress_pct  INTEGER NOT NULL DEFAULT 0,
+             started_at    INTEGER NOT NULL,
+             updated_at    INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_agent_runs_status ON ferro_agent_runs (status, updated_at);
+
+         CREATE TABLE IF NOT EXISTS ferro_agent_steps (
+             id         TEXT PRIMARY KEY,
+             run_id     TEXT NOT NULL REFERENCES ferro_agent_runs(id) ON DELETE CASCADE,
+             step_index INTEGER NOT NULL,
+             title      TEXT NOT NULL,
+             detail     TEXT NOT NULL DEFAULT '',
+             status     TEXT NOT NULL,
+             created_at INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_agent_steps_run ON ferro_agent_steps (run_id, step_index);
+
+         CREATE TABLE IF NOT EXISTS ferro_pet_chat_history (
+             id          TEXT PRIMARY KEY,
+             role        TEXT NOT NULL,
+             source      TEXT NOT NULL DEFAULT 'user',
+             content     TEXT NOT NULL,
+             action_json TEXT,
+             created_at  INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_pet_chat_time ON ferro_pet_chat_history (created_at);
+
+         CREATE TABLE IF NOT EXISTS ferro_git_automation_state (
+             repo_key           TEXT PRIMARY KEY,
+             project_id         TEXT NOT NULL,
+             repo_path          TEXT NOT NULL,
+             last_branch        TEXT,
+             last_processed_oid TEXT,
+             updated_at         INTEGER NOT NULL
+         );
+
+         CREATE TABLE IF NOT EXISTS ferro_cli_hook_trust (
+             hook_hash  TEXT PRIMARY KEY,
+             rule_id    TEXT NOT NULL,
+             command    TEXT NOT NULL,
+             trusted_at INTEGER NOT NULL
+         );
+
+         CREATE TABLE IF NOT EXISTS ferro_pet_queue (
+             id           TEXT PRIMARY KEY,
+             kind         TEXT NOT NULL,
+             payload_json TEXT NOT NULL,
+             created_at   INTEGER NOT NULL
+         );",
     )?;
     Ok(())
 }

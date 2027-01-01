@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use ferro_core::{FocusTelemetrySummary, ProjectStore};
+use ferro_core::FocusTelemetrySummary;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -142,7 +142,7 @@ pub fn restore_windows_dnd_on_exit(app: &AppHandle) {
 
 pub fn spawn_context_tracker(
     app: AppHandle,
-    store: Arc<ProjectStore>,
+    vault: crate::vault::VaultHandle,
     settings: Arc<std::sync::RwLock<AppSettings>>,
     is_focus_active: Arc<AtomicBool>,
 ) -> Arc<AtomicBool> {
@@ -184,6 +184,7 @@ pub fn spawn_context_tracker(
                 };
                 let cat = classify_process(&proc_name, &work_apps, &distraction_apps);
                 let session_id = chrono::Local::now().format("%Y-%m-%d").to_string();
+                let store = crate::vault::clone_vault_store(&vault);
                 let _ = store.record_focus_telemetry(&session_id, &proc_name, cat, POLL_INTERVAL.as_secs() as i64);
 
                 if cat == "distraction" {
@@ -220,7 +221,7 @@ pub fn get_deep_work_summary(
     state: State<'_, AppState>,
     days: Option<i64>,
 ) -> Result<FocusTelemetrySummary, String> {
-    let store = state.vault_store();
+    let store = state.store();
     let lookback_days = days.unwrap_or(7).clamp(1, 365);
     let since_ms = (chrono::Local::now() - chrono::Duration::days(lookback_days)).timestamp_millis();
     store.get_focus_telemetry_summary(since_ms).map_err(map_err)

@@ -50,6 +50,15 @@ export function DemoSandboxHost() {
 
   const [previewMuted, setPreviewMuted] = useState(true);
   const [previewScene, setPreviewScene] = useState<'off' | 'brown' | 'pink' | 'rain' | 'cafe'>('brown');
+  const [sbTableGroup, setSbTableGroup] = useState<'none' | 'status'>('status');
+  const [sbDocText, setSbDocText] = useState('Draft the Multi-Vault rollout checklist');
+  const [sbDocChip, setSbDocChip] = useState<string | null>(null);
+  const [sbFrameOffset, setSbFrameOffset] = useState(0);
+  const [sbStickies, setSbStickies] = useState<string[]>(['Brainstorm API schema', 'Verify Win 10 glass parity']);
+  const [sbAskReply, setSbAskReply] = useState<string | null>(null);
+  const [sbMissionStatus, setSbMissionStatus] = useState<'needs_review' | 'approved' | 'changes_requested'>('needs_review');
+  const [sbArchIncluded, setSbArchIncluded] = useState<Record<string, boolean>>({ T1: true, T2: true, T3: true });
+  const [sbGitMerged, setSbGitMerged] = useState(false);
 
   useEffect(() => {
     if (mode !== 'ephemeral-sandbox' && mode !== 'live-simulator') return;
@@ -291,6 +300,133 @@ export function DemoSandboxHost() {
             </div>
           ) : null}
 
+          {sandboxKind === 'virtual-table' ? (
+            <div className="flex flex-col gap-3 rounded-[var(--fb-radius-card)] p-3 text-xs" style={{ background: 'var(--fb-surface-container)' }}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">{isVi ? 'Nhóm theo:' : 'Group by:'}</span>
+                <select
+                  value={sbTableGroup}
+                  onChange={(e) => setSbTableGroup(e.target.value as 'none' | 'status')}
+                  className="fb-input h-7 px-2 text-xs"
+                >
+                  <option value="status">{isVi ? 'Trạng thái' : 'Status'}</option>
+                  <option value="none">{isVi ? 'Không nhóm' : 'None'}</option>
+                </select>
+              </div>
+              <div className="overflow-hidden rounded-lg border" style={{ borderColor: 'var(--fb-card-border)' }}>
+                <table className="w-full border-collapse text-xs">
+                  <thead>
+                    <tr style={{ background: 'var(--fb-surface-container-highest)' }}>
+                      <th className="px-2.5 py-1.5 text-left">Code</th>
+                      <th className="px-2.5 py-1.5 text-left">{isVi ? 'Tiêu đề' : 'Title'}</th>
+                      <th className="px-2.5 py-1.5 text-left">{isVi ? 'Trạng thái' : 'Status'}</th>
+                      <th className="px-2.5 py-1.5 text-right">{isVi ? 'Ước lượng ($)' : 'Est ($)'}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      { code: 'DEMO-1', title: 'Vault Hot-Swap', status: 'done', cost: 1200 },
+                      { code: 'DEMO-2', title: 'Virtual Table 120fps', status: 'doing', cost: 1800 },
+                      { code: 'DEMO-3', title: 'Markdown Docs Hub', status: 'todo', cost: 2400 },
+                    ]
+                      .sort((a, b) => (sbTableGroup === 'status' ? a.status.localeCompare(b.status) : 0))
+                      .map((r) => (
+                        <tr key={r.code} style={{ borderTop: '1px solid var(--fb-divider-color)' }}>
+                          <td className="tabular-nums px-2.5 py-1.5 font-semibold" style={{ color: 'var(--fb-primary)' }}>{r.code}</td>
+                          <td className="px-2.5 py-1.5">{r.title}</td>
+                          <td className="px-2.5 py-1.5">{r.status}</td>
+                          <td className="tabular-nums px-2.5 py-1.5 text-right">${r.cost.toLocaleString()}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                  <tfoot>
+                    <tr style={{ background: 'var(--fb-surface-container-highest)', fontWeight: 600 }}>
+                      <td className="px-2.5 py-1.5 tabular-nums">Count: 3</td>
+                      <td className="px-2.5 py-1.5 tabular-nums">% Done: 33.3%</td>
+                      <td className="px-2.5 py-1.5 tabular-nums">Avg: $1,800</td>
+                      <td className="px-2.5 py-1.5 text-right tabular-nums">Sum: $5,400</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          ) : null}
+
+          {sandboxKind === 'notion-docs' ? (
+            <div className="flex flex-col gap-3 rounded-[var(--fb-radius-card)] p-4 text-xs" style={{ background: 'var(--fb-surface-container)' }}>
+              <div className="flex items-center justify-between gap-2 text-[11px] opacity-75">
+                <span>YAML Frontmatter: <code>tags: [spec, v1.2]</code></span>
+                <Badge variant="outline" className="text-[10px]">RAM-Only</Badge>
+              </div>
+              <input
+                type="text"
+                value={sbDocText}
+                onChange={(e) => setSbDocText(e.target.value)}
+                className="fb-input h-9 px-3 text-xs"
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setSbDocChip('DEMO-5')}
+                >
+                  {isVi ? '✦ Tạo thành Task (Ctrl+Shift+T)' : '✦ Extract Task (Ctrl+Shift+T)'}
+                </Button>
+                {sbDocChip ? (
+                  <Badge variant="accent" className="px-2 py-0.5 text-[11px]">
+                    [[{sbDocChip}]] {sbDocText}
+                  </Badge>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {sandboxKind === 'spatial-whiteboard' ? (
+            <div className="flex flex-col gap-3 rounded-[var(--fb-radius-card)] p-4 text-xs" style={{ background: 'var(--fb-surface-container)' }}>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setSbFrameOffset((o) => (o >= 120 ? 0 : o + 40))}
+                >
+                  {isVi ? 'Kéo Group Frame (+40px GPU)' : 'Shift Group Frame (+40px GPU)'}
+                </Button>
+                <Button
+                  variant="tonal"
+                  size="sm"
+                  onClick={() => setSbStickies((s) => [...s, `Sticky #${s.length + 1}`])}
+                >
+                  {isVi ? '+ Thêm Sticky Note' : '+ Add Sticky Note'}
+                </Button>
+              </div>
+              <div className="relative h-36 overflow-hidden rounded-xl border" style={{ borderColor: 'var(--fb-card-border)' }}>
+                <div
+                  className="absolute left-3 top-3 flex flex-wrap gap-2 rounded-xl border-2 border-dashed p-3 transition-transform"
+                  style={{
+                    borderColor: '#6366f1',
+                    background: 'rgba(99,102,241,0.1)',
+                    transform: `translate3d(${sbFrameOffset}px, 0, 0)`,
+                  }}
+                >
+                  <div className="w-full text-[10px] font-semibold">Group Frame · v1.2</div>
+                  {sbStickies.slice(0, 4).map((note, idx) => (
+                    <div
+                      key={`${note}-${idx}`}
+                      className="rounded-lg border px-2.5 py-1.5 text-[11px] shadow-sm"
+                      style={{
+                        background: 'rgba(254,240,138,0.85)',
+                        color: '#1e293b',
+                        borderColor: '#eab308',
+                      }}
+                    >
+                      {note}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {simulatorKind === 'drop-shelf' ? (
             <div className="flex flex-col gap-3">
               <div
@@ -347,6 +483,101 @@ export function DemoSandboxHost() {
                   ))}
                 </ul>
               ) : null}
+            </div>
+          ) : null}
+
+          {sandboxKind === 'v13-pet-chat-mcp' ? (
+            <div className="flex flex-col gap-3 rounded-[var(--fb-radius-card)] p-4 text-xs" style={{ background: 'var(--fb-surface-container)' }}>
+              <div className="rounded-xl p-3" style={{ background: 'var(--fb-primary-container)', color: 'var(--fb-on-primary-container)' }}>
+                <div className="mb-1 font-semibold">Antigravity (ferro_pet_ask)</div>
+                <p className="m-0 mb-2">
+                  {isVi ? 'Nên ưu tiên sửa lỗi UI trước hay viết test MCP trước?' : 'Should I fix the UI polish or add MCP tests first?'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {(isVi ? ['Viết test MCP trước', 'Sửa UI trước'] : ['MCP tests first', 'UI polish first']).map((opt) => (
+                    <Button key={opt} variant={sbAskReply === opt ? 'primary' : 'secondary'} size="sm" onClick={() => setSbAskReply(opt)}>
+                      {opt}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              {sbAskReply ? (
+                <div className="rounded-xl p-3" style={{ background: 'var(--fb-surface-container-high)' }}>
+                  {isVi
+                    ? `Đã gửi về Agent qua MCP: "${sbAskReply}" (0ms RAM demo)`
+                    : `Sent back to Agent via MCP: "${sbAskReply}" (0ms RAM demo)`}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {sandboxKind === 'v13-mission-control' ? (
+            <div className="flex flex-col gap-3 rounded-[var(--fb-radius-card)] p-4 text-xs" style={{ background: 'var(--fb-surface-container)' }}>
+              <div className="flex items-center justify-between">
+                <span className="font-semibold">Claude Code · feat/fb-42-mcp-bridge</span>
+                <Badge variant={sbMissionStatus === 'approved' ? 'success' : sbMissionStatus === 'changes_requested' ? 'warning' : 'accent'}>
+                  {sbMissionStatus}
+                </Badge>
+              </div>
+              <pre className="m-0 rounded-xl p-2.5 font-mono text-[11px]" style={{ background: 'var(--fb-surface-container-low)' }}>
+                <div style={{ color: '#22c55e' }}>+ pub fn constant_time_eq(a: &amp;[u8], b: &amp;[u8]) -&gt; bool</div>
+                <div style={{ color: '#ef4444' }}>- if token == expected_token {'{'}</div>
+              </pre>
+              <div className="flex justify-end gap-2">
+                <Button variant="secondary" size="sm" onClick={() => setSbMissionStatus('changes_requested')}>
+                  {isVi ? 'Trả về sửa tiếp' : 'Request Changes'}
+                </Button>
+                <Button variant="primary" size="sm" onClick={() => setSbMissionStatus('approved')}>
+                  {isVi ? 'Approve & Done' : 'Approve & Done'}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {sandboxKind === 'v13-ai-architect' ? (
+            <div className="flex flex-col gap-2.5 rounded-[var(--fb-radius-card)] p-4 text-xs" style={{ background: 'var(--fb-surface-container)' }}>
+              <div className="flex items-center justify-between">
+                <span className="font-semibold">Dry-Run Preview: Epic v1.3 Launch</span>
+                <Badge variant="success">DAG Cycle-Free</Badge>
+              </div>
+              {[
+                { id: 'T1', title: 'Local MCP Bridge Schema', deps: 'root' },
+                { id: 'T2', title: 'Mission Control Diff Viewer', deps: 'blocked by T1' },
+                { id: 'T3', title: 'Git Merge Automation Guard', deps: 'blocked by T2' },
+              ].map((row) => (
+                <label key={row.id} className="flex items-center justify-between gap-2 rounded-lg p-2" style={{ background: 'var(--fb-surface-container-low)' }}>
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(sbArchIncluded[row.id])}
+                      onChange={(e) => setSbArchIncluded((prev) => ({ ...prev, [row.id]: e.target.checked }))}
+                    />
+                    <span className="font-mono font-semibold">{row.id}</span>
+                    <span>{row.title}</span>
+                  </span>
+                  <Badge variant="outline" className="text-[10px]">{row.deps}</Badge>
+                </label>
+              ))}
+            </div>
+          ) : null}
+
+          {sandboxKind === 'v13-git-power-automations' ? (
+            <div className="flex flex-col gap-3 rounded-[var(--fb-radius-card)] p-4 text-xs" style={{ background: 'var(--fb-surface-container)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {sbGitMerged
+                    ? isVi ? 'FB-42 đã tự chuyển sang DONE sau khi merge vào main!' : 'FB-42 auto-moved to DONE after merge into main!'
+                    : isVi ? 'Nhánh feat/fb-42-bridge đang ở trạng thái In Progress.' : 'Branch feat/fb-42-bridge is currently In Progress.'}
+                </span>
+                <Button variant="primary" size="sm" onClick={() => setSbGitMerged((v) => !v)}>
+                  {sbGitMerged ? (isVi ? 'Đặt lại Demo' : 'Reset Demo') : (isVi ? 'Giả lập Git Merge → main' : 'Simulate Git Merge → main')}
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="success">Anti-Pull-Storm: last_processed_oid</Badge>
+                <Badge variant="outline">CLI Hook: Trust SHA-256</Badge>
+                <Badge variant="outline">Webhook: Keyring Sealed</Badge>
+              </div>
             </div>
           ) : null}
 

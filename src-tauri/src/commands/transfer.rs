@@ -28,7 +28,7 @@ pub fn run_backup_now(
     include_attachments: Option<bool>,
 ) -> Result<BackupEntry, String> {
     backup::run_backup_now(
-        &state.store,
+        &state.store(),
         &state.backups_dir(),
         include_attachments.unwrap_or(true),
     )
@@ -45,17 +45,17 @@ pub fn restore_backup(
 
 #[tauri::command]
 pub fn get_storage_diagnostics(state: State<'_, AppState>) -> StorageDiagnostics {
-    diagnostics::get_storage_diagnostics(&state.db_path, &state.backups_dir())
+    diagnostics::get_storage_diagnostics(&state.db_path(), &state.backups_dir())
 }
 
 #[tauri::command]
 pub fn run_integrity_check(state: State<'_, AppState>) -> Result<IntegrityCheckReport, String> {
-    diagnostics::run_integrity_check(&state.store)
+    diagnostics::run_integrity_check(&state.store())
 }
 
 #[tauri::command]
 pub fn run_db_vacuum(state: State<'_, AppState>) -> Result<VacuumReport, String> {
-    diagnostics::run_db_vacuum(&state.store, &state.db_path)
+    diagnostics::run_db_vacuum(&state.store(), &state.db_path())
 }
 
 #[tauri::command]
@@ -66,8 +66,8 @@ pub fn scan_orphan_attachments(state: State<'_, AppState>) -> Result<OrphanClean
         .map(|g| g.clone())
         .unwrap_or_default();
     diagnostics::scan_orphan_attachments(
-        &state.store,
-        &state.db_path,
+        &state.store(),
+        &state.db_path(),
         &state.templates_path(),
         &pending,
         false,
@@ -82,8 +82,8 @@ pub fn cleanup_orphan_attachments(state: State<'_, AppState>) -> Result<OrphanCl
         .map(|g| g.clone())
         .unwrap_or_default();
     diagnostics::scan_orphan_attachments(
-        &state.store,
-        &state.db_path,
+        &state.store(),
+        &state.db_path(),
         &state.templates_path(),
         &pending,
         true,
@@ -97,7 +97,7 @@ pub fn export_project_report(
     format: String,
     destination: String,
 ) -> Result<String, String> {
-    migration::export_project_report_to_file(&state.store, &project_id, &format, &destination)
+    migration::export_project_report_to_file(&state.store(), &project_id, &format, &destination)
 }
 
 #[tauri::command]
@@ -112,7 +112,7 @@ pub fn export_json_to_file(
     state: State<'_, AppState>,
     destination: String,
 ) -> Result<(), String> {
-    let json = state.store.export_json().map_err(map_err)?;
+    let json = state.store().export_json().map_err(map_err)?;
     fs::write(&destination, json.as_bytes()).map_err(|e| format!("Failed to write export file: {e}"))
 }
 
@@ -123,7 +123,7 @@ pub fn export_project_json_to_file(
     destination: String,
 ) -> Result<(), String> {
     let json = state
-        .store
+        .store()
         .export_project_json(project_id)
         .map_err(map_err)?;
     fs::write(&destination, json.as_bytes()).map_err(|e| format!("Failed to write export file: {e}"))
@@ -137,7 +137,7 @@ pub fn import_json_from_file(
 ) -> Result<ImportSummary, String> {
     let json =
         fs::read_to_string(&source).map_err(|e| format!("Failed to read import file: {e}"))?;
-    state.store.import_json(json, mode).map_err(map_err)
+    state.store().import_json(json, mode).map_err(map_err)
 }
 
 #[tauri::command]
@@ -149,7 +149,7 @@ pub fn import_external_from_file(
     let content =
         fs::read_to_string(&source).map_err(|e| format!("Failed to read import file: {e}"))?;
     state
-        .store
+        .store()
         .import_external(project_id, content)
         .map_err(map_err)
 }
@@ -192,7 +192,7 @@ pub fn execute_external_import(
 
     let content = resolve_import_content(source_path, raw_content)?;
     // Take automatic WAL-safe pre-import backup before mutating database.
-    let _ = backup::run_sqlite_backup(&state.store, &state.backups_dir(), "pre-import");
+    let _ = backup::run_sqlite_backup(&state.store(), &state.backups_dir(), "pre-import");
 
     // Suppress automations, sync, and notification spam for the duration of import.
     state.is_importing.store(true, Ordering::SeqCst);
@@ -211,7 +211,7 @@ pub fn execute_external_import(
         (Some(id), _) => id,
         (None, Some(name)) => {
             state
-                .store
+                .store()
                 .create_project(name)
                 .map_err(map_err)?
                 .id
@@ -222,14 +222,14 @@ pub fn execute_external_import(
     };
 
     let res = ferro_core::execute_external_import(
-        &state.store,
+        &state.store(),
         &resolved_project_id,
         &content,
         format.unwrap_or_default(),
     )
     .map_err(map_err)?;
 
-    emit_state_changed(&app, &state.store, "main", "external_import_completed");
+    emit_state_changed(&app, &state.store(), "main", "external_import_completed");
     Ok(res)
 }
 
@@ -397,7 +397,7 @@ pub fn export_folder_bundle(
 ) -> Result<FolderBundleExportResult, String> {
     let dest = resolve_bundle_export_destination(Path::new(&target_dir))?;
     let dest_str = dest.to_string_lossy().into_owned();
-    let summary = state.store.export_bundle(dest_str.clone()).map_err(map_err)?;
+    let summary = state.store().export_bundle(dest_str.clone()).map_err(map_err)?;
     Ok(FolderBundleExportResult {
         bundle_path: dest_str,
         projects: summary.projects,
@@ -417,9 +417,9 @@ pub fn import_folder_bundle(
     validate_bundle_security(source_path)?;
 
     // Always create an automatic backup before importing a folder bundle.
-    let backup_entry = backup::run_backup_now(&state.store, &state.backups_dir(), true)?;
+    let backup_entry = backup::run_backup_now(&state.store(), &state.backups_dir(), true)?;
     let summary = state
-        .store
+        .store()
         .import_bundle(source_dir, mode.unwrap_or(ImportMode::Merge))
         .map_err(map_err)?;
 

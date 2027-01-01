@@ -11,7 +11,7 @@ pub fn list_custom_field_defs(
     state: State<'_, AppState>,
     project_id: String,
 ) -> Result<Vec<CustomFieldDef>, String> {
-    let store = state.vault_store();
+    let store = state.store();
     store.list_custom_field_defs(&project_id).map_err(map_err)
 }
 
@@ -20,7 +20,7 @@ pub fn upsert_custom_field_def(
     state: State<'_, AppState>,
     def: CustomFieldDef,
 ) -> Result<CustomFieldDef, String> {
-    let store = state.vault_store();
+    let store = state.store();
     store.upsert_custom_field_def(def).map_err(map_err)
 }
 
@@ -29,7 +29,7 @@ pub fn delete_custom_field_def(
     state: State<'_, AppState>,
     field_id: String,
 ) -> Result<(), String> {
-    let store = state.vault_store();
+    let store = state.store();
     store.delete_custom_field_def(&field_id).map_err(map_err)
 }
 
@@ -38,7 +38,7 @@ pub fn get_custom_fields_for_tasks(
     state: State<'_, AppState>,
     task_ids: Vec<String>,
 ) -> Result<HashMap<String, Vec<CustomFieldValue>>, String> {
-    let store = state.vault_store();
+    let store = state.store();
     store.get_custom_fields_for_tasks(&task_ids).map_err(map_err)
 }
 
@@ -51,7 +51,7 @@ pub fn set_custom_field_value(
     value_num: Option<f64>,
     value_json: Option<String>,
 ) -> Result<CustomFieldValue, String> {
-    let store = state.vault_store();
+    let store = state.store();
     let saved = store
         .set_custom_field_value(&task_id, &field_id, value_text, value_num, value_json)
         .map_err(map_err)?;
@@ -68,7 +68,7 @@ pub fn delete_custom_field_value(
     task_id: String,
     field_id: String,
 ) -> Result<(), String> {
-    let store = state.vault_store();
+    let store = state.store();
     store
         .delete_custom_field_value(&task_id, &field_id)
         .map_err(map_err)

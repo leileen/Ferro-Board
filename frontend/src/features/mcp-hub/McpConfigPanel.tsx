@@ -76,14 +76,14 @@ function buildGenericSnippet(
   if (format === 'toml') {
     const escExe = exePath.replace(/\\/g, '\\\\');
     const escDb = dbPath.replace(/\\/g, '\\\\');
-    return `[mcp_servers.ferro-board]\ncommand = "${escExe}"\nargs = ["mcp"]\n\n[mcp_servers.ferro-board.env]\nFERROBOARD_STORE = "${escDb}"`;
+    return `[mcp_servers.ferro-board]\ncommand = "${escExe}"\nargs = []\n\n[mcp_servers.ferro-board.env]\nFERROBOARD_STORE = "${escDb}"`;
   }
   return JSON.stringify(
     {
       mcpServers: {
         'ferro-board': {
           command: exePath,
-          args: ['mcp'],
+          args: [],
           env: { FERROBOARD_STORE: dbPath },
         },
       },
@@ -115,6 +115,8 @@ export function McpConfigPanel({
   const [previewCliCmd, setPreviewCliCmd] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<'config' | 'cli' | null>(null);
   const [installing, setInstalling] = useState(false);
+  const [testingMcp, setTestingMcp] = useState(false);
+  const [selfTestResult, setSelfTestResult] = useState<import('@/lib/types').McpSelfTestResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refreshEnv = useCallback(
@@ -142,7 +144,7 @@ export function McpConfigPanel({
   useEffect(() => {
     if (mode !== 'clients') {
       const fmt: McpConfigFormat = mode === 'generic-toml' ? 'toml' : 'json';
-      const exe = env?.exePath || 'ferroboard.exe';
+      const exe = env?.exePath || 'ferro-mcp.exe';
       const db = env?.dbPath || 'OpenBoard.sqlite';
       setPreviewFormat(fmt);
       setPreviewContent(buildGenericSnippet(fmt, exe, db));
@@ -153,7 +155,7 @@ export function McpConfigPanel({
 
     let active = true;
     setError(null);
-    const exe = env?.exePath || 'ferroboard.exe';
+    const exe = env?.exePath || 'ferro-mcp.exe';
     const db = env?.dbPath || 'OpenBoard.sqlite';
 
     if (!api.isTauri()) {
@@ -288,6 +290,21 @@ export function McpConfigPanel({
     }
   };
 
+  const handleTestMcp = async () => {
+    setTestingMcp(true);
+    setError(null);
+    setSelfTestResult(null);
+    try {
+      const res = await api.testMcpSelfCheck();
+      setSelfTestResult(res);
+      onStatus?.(res.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTestingMcp(false);
+    }
+  };
+
   const copyLabel =
     copiedKey === 'config'
       ? t('common.copied')
@@ -296,23 +313,59 @@ export function McpConfigPanel({
         : t('mcp.copyJson');
 
   return (
-    <Card>
+    <Card data-tour-id="settings.mcp-hub">
       <CardHeader className="mb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="flex items-center gap-2">
-            <Wand2 size={14} />
-            {t('mcp.hubTitle')}
-          </CardTitle>
-          <Button
-            variant="tonal"
-            size="sm"
-            onClick={() => openOverlay({ kind: 'agent-activity' })}
-          >
-            <Activity size={13} />
-            {t('mcp.openAgentFeed')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle className="flex items-center gap-2">
+              <Wand2 size={14} />
+              {t('mcp.hubTitle')}
+            </CardTitle>
+            {env?.bridgeRunning ? (
+              <Badge variant="success" dot className="text-[10px]">
+                Bridge :{env.bridgePort}
+              </Badge>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={testingMcp}
+              onClick={() => void handleTestMcp()}
+            >
+              <Sparkles size={13} />
+              {testingMcp ? 'Testing…' : 'Test MCP'}
+            </Button>
+            <Button
+              variant="tonal"
+              size="sm"
+              onClick={() => openOverlay({ kind: 'agent-activity' })}
+            >
+              <Activity size={13} />
+              {t('mcp.openAgentFeed')}
+            </Button>
+          </div>
         </div>
         <CardDescription>{t('mcp.hubDesc')}</CardDescription>
+        {selfTestResult ? (
+          <div
+            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs"
+            style={{
+              background: selfTestResult.ok ? 'rgba(34, 197, 94, 0.14)' : 'var(--fb-error-container)',
+              color: selfTestResult.ok ? '#16a34a' : 'var(--fb-on-error-container)',
+              border: `1px solid ${selfTestResult.ok ? 'rgba(34, 197, 94, 0.35)' : 'var(--fb-error)'}`,
+            }}
+          >
+            <span className="flex items-center gap-1.5 font-medium">
+              <Check size={13} />
+              {selfTestResult.message}
+            </span>
+            <span className="tabular-nums text-[10px] opacity-85">
+              stdout={selfTestResult.stdoutClean ? 'clean' : 'dirty'} · bridge={selfTestResult.bridgeConnected ? 'live' : 'wal-fallback'}
+            </span>
+          </div>
+        ) : null}
       </CardHeader>
 
       {env ? (
