@@ -15,11 +15,14 @@ pub mod extensions;
 mod external_import;
 mod feed;
 pub mod ffi;
+pub mod ffi_api;
 mod git;
 mod model;
+pub mod ports;
 mod restore;
 mod search;
 mod store;
+pub mod sync_v2;
 mod transfer;
 pub mod v13;
 

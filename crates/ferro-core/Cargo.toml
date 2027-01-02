@@ -1,6 +1,6 @@
 [package]
 name = "ferro-core"
-version = "0.1.1"
+version = "1.4.0"
 edition = "2024"
 rust-version = "1.91"
 publish = false
@@ -9,6 +9,7 @@ build = "build.rs"
 
 [features]
 default = []
+desktop-keyring = ["dep:keyring"]
 uniffi = ["dep:uniffi"]
 uniffi-cli = ["uniffi", "uniffi/cli"]
 
@@ -35,6 +36,8 @@ required-features = ["uniffi-cli"]
 rusqlite = { version = "0.43", features = ["functions"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+hex = "0.4"
+sha2 = "0.10"
 thiserror = "2"
 tokio = { version = "1", features = ["sync"] }
 uniffi = { version = "0.32", optional = true }
@@ -44,12 +47,13 @@ uuid = { version = "1", features = ["v4"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
 
 # Connector secrets: the system's password store on each platform (connector/secrets.rs).
+# Gated behind `desktop-keyring` so default ferro-core has zero windows-sys / platform deps.
 [target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3.6", features = ["apple-native"] }
+keyring = { version = "3.6", optional = true, features = ["apple-native"] }
 
 [target.'cfg(windows)'.dependencies]
-keyring = { version = "3.6", features = ["windows-native"] }
+keyring = { version = "3.6", optional = true, features = ["windows-native"] }
 
 # Secret Service over D-Bus; libdbus is built in, so no system headers are needed.
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
-keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust", "vendored"] }
+keyring = { version = "3.6", optional = true, features = ["sync-secret-service", "crypto-rust", "vendored"] }

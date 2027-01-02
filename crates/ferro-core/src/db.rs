@@ -278,6 +278,60 @@ pub(crate) fn ensure_ferro_extensions(conn: &Connection) -> Result<(), CoreError
              kind         TEXT NOT NULL,
              payload_json TEXT NOT NULL,
              created_at   INTEGER NOT NULL
+         );
+
+         CREATE TABLE IF NOT EXISTS ferro_sync_oplog (
+             sync_seq    INTEGER PRIMARY KEY AUTOINCREMENT,
+             op_id       TEXT NOT NULL UNIQUE,
+             device_id   TEXT NOT NULL,
+             hlc_ts      TEXT NOT NULL,
+             entity_type TEXT NOT NULL,
+             entity_id   TEXT NOT NULL,
+             field_name  TEXT NOT NULL,
+             value_json  TEXT NOT NULL,
+             deleted     INTEGER NOT NULL DEFAULT 0,
+             applied_at  INTEGER NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_ferro_sync_oplog_hlc ON ferro_sync_oplog (hlc_ts, sync_seq);
+         CREATE INDEX IF NOT EXISTS idx_ferro_sync_oplog_entity ON ferro_sync_oplog (entity_type, entity_id, field_name);
+         CREATE INDEX IF NOT EXISTS idx_ferro_sync_oplog_device ON ferro_sync_oplog (device_id, sync_seq);
+
+         CREATE TABLE IF NOT EXISTS ferro_sync_field_clocks (
+             entity_type    TEXT NOT NULL,
+             entity_id      TEXT NOT NULL,
+             field_name     TEXT NOT NULL,
+             last_hlc_ts    TEXT NOT NULL,
+             last_device_id TEXT NOT NULL,
+             deleted        INTEGER NOT NULL DEFAULT 0,
+             PRIMARY KEY (entity_type, entity_id, field_name)
+         );
+
+         CREATE TABLE IF NOT EXISTS ferro_sync_devices (
+             device_id           TEXT PRIMARY KEY,
+             device_name         TEXT NOT NULL,
+             device_type         TEXT NOT NULL,
+             token_hash          TEXT NOT NULL,
+             allowed_vaults_json TEXT NOT NULL DEFAULT '[]',
+             last_seen_at        INTEGER NOT NULL DEFAULT 0,
+             last_sync_hlc       TEXT NOT NULL DEFAULT '',
+             revoked             INTEGER NOT NULL DEFAULT 0
+         );
+
+         CREATE TABLE IF NOT EXISTS ferro_sync_cursors (
+             device_id       TEXT NOT NULL,
+             vault_id        TEXT NOT NULL,
+             last_pulled_hlc TEXT NOT NULL DEFAULT '',
+             last_pushed_hlc TEXT NOT NULL DEFAULT '',
+             last_sync_seq   INTEGER NOT NULL DEFAULT 0,
+             updated_at      INTEGER NOT NULL DEFAULT 0,
+             PRIMARY KEY (device_id, vault_id)
+         );
+
+         CREATE TABLE IF NOT EXISTS ferro_sync_doc_hashes (
+             doc_id      TEXT PRIMARY KEY,
+             base_sha256 TEXT NOT NULL,
+             last_hlc_ts TEXT NOT NULL,
+             updated_at  INTEGER NOT NULL
          );",
     )?;
     Ok(())

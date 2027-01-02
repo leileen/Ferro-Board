@@ -105,6 +105,24 @@ impl ProjectStore {
         };
         db::upsert_project(&transaction, &project)?;
         db::insert_default_lanes(&transaction, &project.id)?;
+        let _ = crate::sync_v2::record_local_op(
+            &transaction,
+            "project",
+            &project.id,
+            crate::sync_v2::OP_CREATE,
+            &json!(project).to_string(),
+            false,
+        )?;
+        for lane in db::lanes(&transaction, &project.id)? {
+            let _ = crate::sync_v2::record_local_op(
+                &transaction,
+                "lane",
+                &lane.id,
+                crate::sync_v2::OP_CREATE,
+                &json!(lane).to_string(),
+                false,
+            )?;
+        }
         transaction.commit()?;
         Ok(project)
     }
@@ -119,6 +137,14 @@ impl ProjectStore {
         let connection = self.connection();
         let project = Project { name, ..db::project(&connection, &id)? };
         db::upsert_project(&connection, &project)?;
+        let _ = crate::sync_v2::record_local_op(
+            &connection,
+            "project",
+            &project.id,
+            "name",
+            &json!(project.name).to_string(),
+            false,
+        )?;
         Ok(project)
     }
 
@@ -212,6 +238,14 @@ impl ProjectStore {
         let connection = self.connection();
         let project = Project { archived, ..db::project(&connection, &id)? };
         db::upsert_project(&connection, &project)?;
+        let _ = crate::sync_v2::record_local_op(
+            &connection,
+            "project",
+            &project.id,
+            "name",
+            &json!(project.name).to_string(),
+            false,
+        )?;
         Ok(project)
     }
 
@@ -224,6 +258,14 @@ impl ProjectStore {
             if deleted == 0 {
                 return Err(CoreError::not_found(&id));
             }
+            let _ = crate::sync_v2::record_local_op(
+                &transaction,
+                "project",
+                &id,
+                crate::sync_v2::OP_DELETE,
+                "null",
+                true,
+            )?;
             transaction.commit()?;
             keys
         };
@@ -258,6 +300,14 @@ impl ProjectStore {
         db::upsert_lane(&transaction, &lane)?;
         db::set_lane_order(&transaction, &order)?;
         let created = db::lane(&transaction, &lane.id)?;
+        let _ = crate::sync_v2::record_local_op(
+            &transaction,
+            "lane",
+            &created.id,
+            crate::sync_v2::OP_CREATE,
+            &json!(created).to_string(),
+            false,
+        )?;
         transaction.commit()?;
         Ok(created)
     }
@@ -267,6 +317,14 @@ impl ProjectStore {
         let connection = self.connection();
         let lane = Lane { name, ..db::lane(&connection, &id)? };
         db::upsert_lane(&connection, &lane)?;
+        let _ = crate::sync_v2::record_local_op(
+            &connection,
+            "lane",
+            &lane.id,
+            "name",
+            &json!(lane.name).to_string(),
+            false,
+        )?;
         Ok(lane)
     }
 
@@ -341,6 +399,14 @@ impl ProjectStore {
         }
         db::set_task_order(&transaction, &order)?;
         db::delete_row(&transaction, "lane", &lane.id)?;
+        let _ = crate::sync_v2::record_local_op(
+            &transaction,
+            "lane",
+            &lane.id,
+            crate::sync_v2::OP_DELETE,
+            "null",
+            true,
+        )?;
         transaction.commit()?;
         Ok(())
     }
@@ -444,6 +510,14 @@ impl ProjectStore {
         db::set_task_order(&transaction, &order)?;
         record(&transaction, &task.id, "created", "", &lane.name, &self.current_actor())?;
         let created = db::task(&transaction, &task.id)?;
+        let _ = crate::sync_v2::record_local_op(
+            &transaction,
+            "task",
+            &created.id,
+            crate::sync_v2::OP_CREATE,
+            &json!(created).to_string(),
+            false,
+        )?;
         transaction.commit()?;
         Ok(created)
     }
@@ -700,6 +774,14 @@ impl ProjectStore {
             if deleted == 0 {
                 return Err(CoreError::not_found(&id));
             }
+            let _ = crate::sync_v2::record_local_op(
+                &transaction,
+                "task",
+                &id,
+                crate::sync_v2::OP_DELETE,
+                "null",
+                true,
+            )?;
             transaction.commit()?;
             keys
         };
@@ -765,6 +847,14 @@ impl ProjectStore {
         let actor = self.current_actor();
         end_claim_if_finished(&transaction, &archived, &actor)?;
         let archived = db::task(&transaction, &id)?;
+        let _ = crate::sync_v2::record_local_op(
+            &transaction,
+            "task",
+            &archived.id,
+            "archived_at",
+            &json!(archived.archived_at).to_string(),
+            false,
+        )?;
         db::delete_pin_for_item(&transaction, PinKind::Task, &id)?;
         record(&transaction, &id, "archived", "", "", &actor)?;
         transaction.commit()?;
@@ -781,6 +871,14 @@ impl ProjectStore {
         }
         let restored = TaskItem { archived_at: None, ..task };
         db::upsert_task(&transaction, &restored)?;
+        let _ = crate::sync_v2::record_local_op(
+            &transaction,
+            "task",
+            &restored.id,
+            "archived_at",
+            "null",
+            false,
+        )?;
         record(&transaction, &id, "restored", "", "", &self.current_actor())?;
         transaction.commit()?;
         Ok(restored)
@@ -1789,11 +1887,31 @@ impl ProjectStore {
         &self,
         def: crate::extensions::CustomFieldDef,
     ) -> Result<crate::extensions::CustomFieldDef, CoreError> {
-        crate::extensions::upsert_custom_field_def(&self.connection(), &def)
+        let conn = self.connection();
+        let saved = crate::extensions::upsert_custom_field_def(&conn, &def)?;
+        let _ = crate::sync_v2::record_local_op(
+            &conn,
+            "custom_field_def",
+            &saved.id,
+            "__upsert__",
+            &json!(saved).to_string(),
+            false,
+        )?;
+        Ok(saved)
     }
 
     pub fn delete_custom_field_def(&self, field_id: &str) -> Result<(), CoreError> {
-        crate::extensions::delete_custom_field_def(&self.connection(), field_id)
+        let conn = self.connection();
+        crate::extensions::delete_custom_field_def(&conn, field_id)?;
+        let _ = crate::sync_v2::record_local_op(
+            &conn,
+            "custom_field_def",
+            field_id,
+            crate::sync_v2::OP_DELETE,
+            "null",
+            true,
+        )?;
+        Ok(())
     }
 
     pub fn get_custom_fields_for_tasks(
@@ -1811,18 +1929,38 @@ impl ProjectStore {
         value_num: Option<f64>,
         value_json: Option<String>,
     ) -> Result<crate::extensions::CustomFieldValue, CoreError> {
-        crate::extensions::set_custom_field_value(
-            &self.connection(),
+        let conn = self.connection();
+        let saved = crate::extensions::set_custom_field_value(
+            &conn,
             task_id,
             field_id,
             value_text,
             value_num,
             value_json,
-        )
+        )?;
+        let _ = crate::sync_v2::record_local_op(
+            &conn,
+            "custom_field_value",
+            &format!("{task_id}::{field_id}"),
+            "__upsert__",
+            &json!(saved).to_string(),
+            false,
+        )?;
+        Ok(saved)
     }
 
     pub fn delete_custom_field_value(&self, task_id: &str, field_id: &str) -> Result<(), CoreError> {
-        crate::extensions::delete_custom_field_value(&self.connection(), task_id, field_id)
+        let conn = self.connection();
+        crate::extensions::delete_custom_field_value(&conn, task_id, field_id)?;
+        let _ = crate::sync_v2::record_local_op(
+            &conn,
+            "custom_field_value",
+            &format!("{task_id}::{field_id}"),
+            crate::sync_v2::OP_DELETE,
+            "null",
+            true,
+        )?;
+        Ok(())
     }
 
     pub fn list_task_schedules_for_project(
@@ -1838,7 +1976,17 @@ impl ProjectStore {
         start_date: Option<&str>,
         end_date: Option<&str>,
     ) -> Result<crate::extensions::TaskSchedule, CoreError> {
-        crate::extensions::upsert_task_schedule(&self.connection(), task_id, start_date, end_date)
+        let conn = self.connection();
+        let saved = crate::extensions::upsert_task_schedule(&conn, task_id, start_date, end_date)?;
+        let _ = crate::sync_v2::record_local_op(
+            &conn,
+            "task_schedule",
+            task_id,
+            "__upsert__",
+            &json!(saved).to_string(),
+            false,
+        )?;
+        Ok(saved)
     }
 
     /// Atomically updates multiple tasks' due dates and schedule ranges in one SQLite transaction.
@@ -2262,6 +2410,116 @@ impl ProjectStore {
         self.actor.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
+    // ── v1.4.0 Sync v2 (HLC Op-Log, Snapshot Bootstrap, Compaction) ──
+
+    pub fn attachments_dir(&self) -> Option<&Path> {
+        self.attachments_dir.as_deref()
+    }
+
+    pub fn sync_v2_latest_seq(&self) -> Result<i64, CoreError> {
+        crate::sync_v2::latest_sync_seq(&self.connection())
+    }
+
+    pub fn sync_v2_current_hlc(&self) -> Result<Option<crate::sync_v2::HlcTimestamp>, CoreError> {
+        crate::sync_v2::current_hlc(&self.connection())
+    }
+
+    pub fn sync_v2_pull_ops(
+        &self,
+        since_seq: i64,
+        exclude_device_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<crate::sync_v2::SyncOp>, CoreError> {
+        crate::sync_v2::pull_ops_since(&self.connection(), since_seq, exclude_device_id, limit)
+    }
+
+    pub fn sync_v2_apply_remote_ops(
+        &self,
+        ops: &[crate::sync_v2::SyncOp],
+        origin: crate::sync_v2::SyncOrigin,
+    ) -> Result<crate::sync_v2::SyncApplyReport, CoreError> {
+        let now_ms = db::now_millis().max(0) as u64;
+        crate::sync_v2::apply_remote_ops(&self.connection(), ops, origin, now_ms)
+    }
+
+    pub fn sync_v2_apply_remote_ops_at(
+        &self,
+        ops: &[crate::sync_v2::SyncOp],
+        origin: crate::sync_v2::SyncOrigin,
+        now_ms: u64,
+    ) -> Result<crate::sync_v2::SyncApplyReport, CoreError> {
+        crate::sync_v2::apply_remote_ops(&self.connection(), ops, origin, now_ms)
+    }
+
+    pub fn sync_v2_export_snapshot(
+        &self,
+        vault_id: &str,
+        blobs_root: Option<&Path>,
+    ) -> Result<crate::sync_v2::VaultSnapshotBundle, CoreError> {
+        crate::sync_v2::export_vault_snapshot(self, vault_id, blobs_root)
+    }
+
+    pub fn sync_v2_import_snapshot(
+        &self,
+        bundle: &crate::sync_v2::VaultSnapshotBundle,
+    ) -> Result<(), CoreError> {
+        crate::sync_v2::import_vault_snapshot(self, bundle)
+    }
+
+    pub fn sync_v2_update_cursor(
+        &self,
+        device_id: &str,
+        vault_id: &str,
+        last_pulled_hlc: &str,
+        last_pushed_hlc: &str,
+        last_sync_seq: i64,
+    ) -> Result<(), CoreError> {
+        crate::sync_v2::update_sync_cursor(
+            &self.connection(),
+            device_id,
+            vault_id,
+            last_pulled_hlc,
+            last_pushed_hlc,
+            last_sync_seq,
+        )
+    }
+
+    pub fn sync_v2_upsert_device(&self, dev: &crate::sync_v2::SyncDeviceRecord) -> Result<(), CoreError> {
+        crate::sync_v2::upsert_sync_device(&self.connection(), dev)
+    }
+
+    pub fn sync_v2_list_devices(&self) -> Result<Vec<crate::sync_v2::SyncDeviceRecord>, CoreError> {
+        crate::sync_v2::list_sync_devices(&self.connection())
+    }
+
+    pub fn sync_v2_get_device_by_token_hash(
+        &self,
+        token_hash: &str,
+    ) -> Result<Option<crate::sync_v2::SyncDeviceRecord>, CoreError> {
+        crate::sync_v2::get_sync_device_by_token_hash(&self.connection(), token_hash)
+    }
+
+    pub fn sync_v2_update_device_vaults(
+        &self,
+        device_id: &str,
+        allowed_vault_ids: &[String],
+    ) -> Result<bool, CoreError> {
+        crate::sync_v2::update_sync_device_vaults(&self.connection(), device_id, allowed_vault_ids)
+    }
+
+    pub fn sync_v2_touch_device(
+        &self,
+        device_id: &str,
+        last_seen_at: i64,
+        last_sync_hlc: Option<&str>,
+    ) -> Result<(), CoreError> {
+        crate::sync_v2::touch_sync_device(&self.connection(), device_id, last_seen_at, last_sync_hlc)
+    }
+
+    pub fn sync_v2_revoke_device(&self, device_id: &str) -> Result<bool, CoreError> {
+        crate::sync_v2::revoke_sync_device(&self.connection(), device_id)
+    }
+
     pub(crate) fn connection(&self) -> MutexGuard<'_, Connection> {
         self.connection.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -2470,6 +2728,7 @@ fn write_task_edit(
     };
     db::update_task_known(connection, saved, &edited)?;
     record_edits(connection, saved, &edited, actor)?;
+    crate::sync_v2::oplog::record_task_diff(connection, saved, &edited)?;
     Ok(edited)
 }
 
@@ -2675,6 +2934,7 @@ fn set_task_labels_in_tx(
     }
     db::set_task_labels(connection, task_id, label_ids)?;
     let updated = db::task(connection, task_id)?;
+    crate::sync_v2::oplog::record_task_diff(connection, &task, &updated)?;
     let names = |ids: &[String]| -> Result<String, CoreError> {
         let mut names =
             ids.iter().map(|id| db::label(connection, id).map(|label| label.name)).collect::<Result<Vec<_>, _>>()?;
@@ -2710,7 +2970,7 @@ fn move_task(connection: &Connection, id: &str, lane_id: &str, index: u32, actor
         db::task_ids_in_lane(connection, &lane.id)?.into_iter().filter(|other| other != id).collect();
     order.insert((index as usize).min(order.len()), id.to_string());
     let from = task.lane_id.clone();
-    let moved = TaskItem { lane_id: lane.id.clone(), ..task }.with_status(lane.status);
+    let moved = TaskItem { lane_id: lane.id.clone(), ..task.clone() }.with_status(lane.status);
     db::upsert_task(connection, &moved)?;
     db::set_task_order(connection, &order)?;
     if from != lane.id {
@@ -2718,7 +2978,9 @@ fn move_task(connection: &Connection, id: &str, lane_id: &str, index: u32, actor
         record_raw(connection, id, "status", (&old, json!(from)), (&lane.name, json!(lane.id)), actor)?;
     }
     end_claim_if_finished(connection, &moved, actor)?;
-    db::task(connection, id)
+    let final_task = db::task(connection, id)?;
+    crate::sync_v2::oplog::record_task_diff(connection, &task, &final_task)?;
+    Ok(final_task)
 }
 
 /// Saves name, notes, key, icon, color, and theme (`ProjectStore::update_project`).
@@ -2743,6 +3005,22 @@ fn updated_project(connection: &Connection, project: Project) -> Result<Project,
         ..saved
     };
     db::upsert_project(connection, &updated)?;
+    let _ = crate::sync_v2::record_local_op(
+        connection,
+        "project",
+        &updated.id,
+        "name",
+        &json!(updated.name).to_string(),
+        false,
+    )?;
+    let _ = crate::sync_v2::record_local_op(
+        connection,
+        "project",
+        &updated.id,
+        "notes",
+        &json!(updated.notes).to_string(),
+        false,
+    )?;
     Ok(updated)
 }
 
