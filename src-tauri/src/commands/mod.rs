@@ -13,6 +13,7 @@ pub mod git;
 pub mod graph;
 pub mod images;
 pub mod insights;
+pub mod lan_sync;
 pub mod links;
 pub mod local_ai;
 pub mod mcp;

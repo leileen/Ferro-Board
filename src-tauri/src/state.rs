@@ -9,6 +9,7 @@ use ferro_core::{DomainEventBus, ProjectStore};
 use tauri_plugin_global_shortcut::Shortcut;
 
 use crate::companion::{self, CompanionPrefs};
+use crate::lan_sync::LanSyncHubHandle;
 use crate::mcp_bridge::McpBridgeHandle;
 use crate::quick_capture::ShortcutStatus;
 use crate::safe_cli::ActiveCliProcesses;
@@ -50,6 +51,7 @@ pub struct AppState {
     pub docs_watcher_stop: Arc<Mutex<Option<Arc<AtomicBool>>>>,
     pub mcp_bridge: Arc<McpBridgeHandle>,
     pub active_cli_processes: Arc<ActiveCliProcesses>,
+    pub lan_sync: Arc<LanSyncHubHandle>,
 }
 
 impl AppState {
@@ -122,10 +124,18 @@ impl AppState {
         let vault_ctx = VaultContext::from_entry(&active_entry, store);
         let vault = vault_ctx.into_handle();
         let event_bus = Arc::new(DomainEventBus::new(128));
+        let registry_arc = Arc::new(RwLock::new(registry));
+        let docs_write_guard = Arc::new(Mutex::new(std::collections::HashMap::new()));
+        let lan_sync = LanSyncHubHandle::new(
+            global_root_dir.clone(),
+            Arc::clone(&vault),
+            Arc::clone(&registry_arc),
+            Arc::clone(&docs_write_guard),
+        )?;
 
         Ok(Self {
             vault,
-            registry: Arc::new(RwLock::new(registry)),
+            registry: registry_arc,
             registry_path,
             global_root_dir,
             event_bus,
@@ -151,10 +161,11 @@ impl AppState {
             os_dnd_prev_state: Arc::new(Mutex::new(None)),
             quick_capture_last_shown: Arc::new(Mutex::new(None)),
             pending_hard_deletes: Arc::new(Mutex::new(HashSet::new())),
-            docs_write_guard: Arc::new(Mutex::new(std::collections::HashMap::new())),
+            docs_write_guard,
             docs_watcher_stop: Arc::new(Mutex::new(None)),
             mcp_bridge: McpBridgeHandle::new(),
             active_cli_processes: ActiveCliProcesses::new(),
+            lan_sync,
         })
     }
 

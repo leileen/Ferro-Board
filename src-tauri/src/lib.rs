@@ -15,6 +15,7 @@ mod docs_hub;
 mod drop_shelf;
 mod gantt_cascade;
 mod git_binding;
+mod lan_sync;
 mod mcp_bridge;
 mod mcp_telemetry;
 mod migration;
@@ -57,6 +58,7 @@ pub(crate) fn shutdown_background_services(app: &tauri::AppHandle) {
         flags.git_auto_poller.store(true, Ordering::Relaxed);
     }
     if let Some(state) = app.try_state::<AppState>() {
+        state.lan_sync.stop();
         state.active_cli_processes.kill_all();
         state.mcp_bridge.shutdown(&state.event_bus);
         state.connectors().stop();
@@ -105,6 +107,7 @@ pub fn run() {
         registry: Arc::clone(&app_state.registry),
         event_bus: Arc::clone(&app_state.event_bus),
     });
+    let lan_sync_setup = Arc::clone(&app_state.lan_sync);
     let startup_drain_vault = Arc::clone(&app_state.vault);
     let startup_drain_bus = Arc::clone(&app_state.event_bus);
     let initial_settings = app_state
@@ -112,6 +115,8 @@ pub fn run() {
         .read()
         .map(|g| g.clone())
         .unwrap_or_default();
+    let lan_sync_enabled = initial_settings.lan_sync.enabled;
+    let lan_sync_port = initial_settings.lan_sync.port;
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -185,6 +190,33 @@ pub fn run() {
                 importing_sync,
             );
             connectors_setup.start();
+            // Wire LAN Sync Hub callbacks -> Tauri UI events and optionally auto-start.
+            {
+                let app_act = app.handle().clone();
+                let app_pair = app.handle().clone();
+                let app_chg = app.handle().clone();
+                let vault_chg = app.state::<AppState>().vault.clone();
+                lan_sync_setup.set_callbacks(lan_sync::HubCallbacks {
+                    on_activity: Some(Arc::new(move |ev| {
+                        let _ = app_act.emit("ferro:lan-sync-activity", &ev);
+                    })),
+                    on_paired: Some(Arc::new(move |dev| {
+                        let _ = app_pair.emit("ferro:lan-sync-device-paired", &dev);
+                    })),
+                    on_vault_changed: Some(Arc::new(move |_vid, reason| {
+                        let snap = vault::snapshot_vault(&vault_chg);
+                        util::emit_state_changed(&app_chg, &snap.store, "lan_sync", reason);
+                    })),
+                });
+                if lan_sync_enabled {
+                    let hub = Arc::clone(&lan_sync_setup);
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(err) = hub.start(lan_sync_port, true).await {
+                            eprintln!("[lan-sync] failed to auto-start: {err}");
+                        }
+                    });
+                }
+            }
             // Start Local Authenticated MCP Bridge (127.0.0.1:<random_port> + random Bearer token).
             {
                 let bridge_ctx = Arc::clone(&mcp_bridge_ctx);
@@ -707,6 +739,15 @@ pub fn run() {
             commands::whiteboard::upsert_canvas_edge,
             commands::whiteboard::delete_canvas_edge,
             commands::whiteboard::paste_whiteboard_image,
+            // v1.4.0: LAN Sync Hub & Pairing
+            commands::lan_sync::get_lan_sync_status,
+            commands::lan_sync::start_lan_sync_hub,
+            commands::lan_sync::stop_lan_sync_hub,
+            commands::lan_sync::create_lan_pairing_qr,
+            commands::lan_sync::list_lan_paired_devices,
+            commands::lan_sync::update_lan_device_vaults,
+            commands::lan_sync::revoke_lan_device,
+            commands::lan_sync::get_lan_diagnostics,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Ferro Board");

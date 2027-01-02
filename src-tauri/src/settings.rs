@@ -349,6 +349,26 @@ impl Default for WidgetSettings {
     }
 }
 
+fn default_lan_sync_port() -> u16 {
+    27443
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LanSyncSettings {
+    pub enabled: bool,
+    pub port: u16,
+}
+
+impl Default for LanSyncSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            port: default_lan_sync_port(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AppSettings {
@@ -370,6 +390,7 @@ pub struct AppSettings {
     pub local_ai: LocalAiSettings,
     pub widget: WidgetSettings,
     pub deep_work: DeepWorkSettings,
+    pub lan_sync: LanSyncSettings,
 }
 
 impl Default for AppSettings {
@@ -393,6 +414,7 @@ impl Default for AppSettings {
             local_ai: LocalAiSettings::default(),
             widget: WidgetSettings::default(),
             deep_work: DeepWorkSettings::default(),
+            lan_sync: LanSyncSettings::default(),
         }
     }
 }
