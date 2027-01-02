@@ -49,6 +49,7 @@ import {
 import type { TaskTemplate, TimerSyncPayload } from '@/lib/types';
 import { useCompanionStore } from '@/stores/useCompanionStore';
 import { useFocusStore } from '@/stores/useFocusStore';
+import { useLanSyncStore } from '@/stores/useLanSyncStore';
 import { usePresentationStore } from '@/stores/usePresentationStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 import { canUseSplitView, useSplitViewStore } from '@/stores/useSplitViewStore';
@@ -136,7 +137,26 @@ function AppShell() {
     void hydrateSettings();
     void hydrateCompanion();
     void useVaultStore.getState().hydrate();
+    void useLanSyncStore.getState().hydrate();
     void bootstrap();
+
+    let cleanActivity: (() => void) | undefined;
+    let cleanPaired: (() => void) | undefined;
+    void api.onLanSyncActivity((ev) => {
+      useLanSyncStore.getState().handleActivity(ev);
+    }).then((unlisten) => {
+      cleanActivity = unlisten;
+    });
+    void api.onLanSyncDevicePaired((dev) => {
+      useLanSyncStore.getState().handleDevicePaired(dev);
+    }).then((unlisten) => {
+      cleanPaired = unlisten;
+    });
+
+    return () => {
+      cleanActivity?.();
+      cleanPaired?.();
+    };
   }, [hydrateSettings, hydrateCompanion, bootstrap]);
 
   // Windows 10/11 native parity: tag <html> with data-os, data-maximized, data-window-focused

@@ -39,6 +39,7 @@ import { canUseSplitView, useSplitViewStore } from '@/stores/useSplitViewStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { useWorkspaceStore } from '@/stores/useWorkspaceStore';
 import { APP_RELEASE_VERSION } from '@/features/changelog/ChangelogModal';
+import { LanSyncTopbarIndicator } from '@/features/lan-sync/LanSyncTopbarIndicator';
 
 interface TitlebarProps {
   activeProject: Project | null;
@@ -205,6 +206,8 @@ export function Titlebar({
             {t('titlebar.synced', { count: externalSyncCount })}
           </Badge>
         ) : null}
+
+        <LanSyncTopbarIndicator />
 
         <Tooltip content={t('whatsNew.openBtn')}>
           <Button

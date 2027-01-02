@@ -21,6 +21,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Wifi,
   Zap,
 } from 'lucide-react';
 
@@ -58,6 +59,7 @@ import { CompanionSettingsPanel } from '../companion/CompanionSettingsPanel';
 import { ConnectorsPanel } from '../connectors/ConnectorsPanel';
 import { LocalAiSettingsPanel } from '../mcp-hub/LocalAiSettingsPanel';
 import { McpConfigPanel } from '../mcp-hub/McpConfigPanel';
+import { LanSyncSettingsPanel } from '../lan-sync/LanSyncSettingsPanel';
 import { SyncSettingsPanel } from '../sync/SyncSettingsPanel';
 import { TemplatesSettingsPanel } from '../templates/TemplatesSettingsPanel';
 import { AccentColorPicker } from './AccentColorPicker';
@@ -82,6 +84,7 @@ const CATEGORY_ICONS: Record<SettingsCategoryId, typeof SettingsIcon> = {
   'cli-mcp': Bot,
   'local-ai': Sparkles,
   sync: Cloud,
+  'lan-sync': Wifi,
   'data-backups': HardDrive,
   'updates-about': Info,
 };
@@ -1432,6 +1435,13 @@ export function SettingsView({ initialTab }: SettingsViewProps) {
           {activeCategory === 'sync' ? (
             <div data-setting-row="sync-panel">
               <SyncSettingsPanel />
+            </div>
+          ) : null}
+
+          {/* LAN SYNC & DEVICES */}
+          {activeCategory === 'lan-sync' ? (
+            <div data-setting-row="lan-sync-panel">
+              <LanSyncSettingsPanel />
             </div>
           ) : null}
 

@@ -3,10 +3,6 @@ import type { ChangelogVersion } from './types';
 export const V1_3_CHANGELOG: ChangelogVersion = {
   version: '1.3.0',
   releasedAt: '2027-01-01',
-  badge: {
-    vi: 'Mới nhất',
-    en: 'Latest',
-  },
   title: {
     vi: 'Autonomous AI, MCP Pet & DevOps Powerhouse',
     en: 'Autonomous AI, MCP Pet & DevOps Powerhouse',

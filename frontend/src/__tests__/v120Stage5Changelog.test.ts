@@ -6,7 +6,7 @@ import { useDemoSandboxStore } from '@/stores/useDemoSandboxStore';
 
 describe('v1.2.0 Stage 5 — Interactive Changelog & RAM Sandbox', () => {
   it('registers v1.2.0 with bilingual titles and 4 interactive demos', () => {
-    expect(APP_RELEASE_VERSION).toBe('1.3.0');
+    expect(APP_RELEASE_VERSION).toBe('1.4.0');
     const v12 = CHANGELOG_VERSIONS.find((v) => v.version === '1.2.0');
     expect(v12).toBeDefined();
     const features = v12!.features;

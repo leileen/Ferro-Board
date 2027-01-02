@@ -16,9 +16,10 @@ import {
 const t = (key: keyof typeof en) => en[key];
 
 describe('v1.0.0 Stage 2: Settings 2-Column Master-Detail & Safe Hotkeys', () => {
-  it('defines 4 groups and 12 categories and resolves legacy aliases', () => {
+  it('defines 4 groups and 13 categories and resolves legacy aliases', () => {
     expect(SETTINGS_GROUPS).toHaveLength(4);
-    expect(SETTINGS_CATEGORIES).toHaveLength(12);
+    expect(SETTINGS_CATEGORIES).toHaveLength(13);
+    expect(resolveSettingsCategory('lan-sync')).toBe('lan-sync');
     expect(resolveSettingsCategory('cli')).toBe('cli-mcp');
     expect(resolveSettingsCategory('backups')).toBe('data-backups');
     expect(resolveSettingsCategory('companion')).toBe('aux-windows');

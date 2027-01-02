@@ -11,6 +11,7 @@ export type SettingsCategoryId =
   | 'cli-mcp'
   | 'local-ai'
   | 'sync'
+  | 'lan-sync'
   | 'data-backups'
   | 'updates-about';
 
@@ -116,6 +117,13 @@ export const SETTINGS_CATEGORIES: SettingsCategoryDef[] = [
     keywords: 'dong bo sync zero-server onedrive google drive dropbox syncthing e2e passphrase mat khau khoa',
   },
   {
+    id: 'lan-sync',
+    groupId: 'system',
+    titleKey: 'settings.cat.lanSync',
+    descKey: 'settings.cat.lanSync.desc',
+    keywords: 'lan sync wifi qr ghep doi thiet bi mobile phone tablet hub mdns tls pinning firewall acl thu hoi',
+  },
+  {
     id: 'data-backups',
     groupId: 'system',
     titleKey: 'settings.cat.dataBackups',
@@ -155,6 +163,7 @@ export const SETTINGS_SEARCH_ITEMS: SettingsSearchItem[] = [
   { rowId: 'connectors-panel', categoryId: 'cli-mcp', titleKey: 'settings.tab.connectors', keywords: 'connectors ket noi keychain github linear' },
   { rowId: 'local-ai-panel', categoryId: 'local-ai', titleKey: 'localAi.title', descKey: 'localAi.desc', keywords: 'ollama lm studio local ai base url model timeout' },
   { rowId: 'sync-panel', categoryId: 'sync', titleKey: 'sync.title', descKey: 'sync.subtitle', keywords: 'dong bo sync folder path onedrive dropbox google drive e2e passphrase mat khau' },
+  { rowId: 'lan-sync-panel', categoryId: 'lan-sync', titleKey: 'lanSync.title', descKey: 'lanSync.subtitle', keywords: 'lan sync hub wifi qr ghep doi thiet bi phone tablet mdns tls firewall acl diagnostics' },
   { rowId: 'backups-list', categoryId: 'data-backups', titleKey: 'settings.backupsTitle', descKey: 'settings.backupsDesc', keywords: 'sao luu backup sqlite vacuum into restore khoi phuc snapshot' },
   { rowId: 'diagnostics-panel', categoryId: 'data-backups', titleKey: 'diagnostics.title', descKey: 'diagnostics.desc', keywords: 'suc khoe du lieu storage diagnostics dung luong integrity check vacuum orphan don rac' },
   { rowId: 'import-export', categoryId: 'data-backups', titleKey: 'settings.importExportTitle', keywords: 'nhap xuat import export json v17 bundle trello csv notion todoist jira linear markdown html pdf' },
@@ -196,6 +205,8 @@ export function resolveSettingsCategory(tab?: string): SettingsCategoryId {
       return 'local-ai';
     case 'sync':
       return 'sync';
+    case 'lan-sync':
+      return 'lan-sync';
     case 'data-backups':
     case 'backups':
       return 'data-backups';

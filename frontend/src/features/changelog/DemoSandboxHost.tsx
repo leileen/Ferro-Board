@@ -59,6 +59,7 @@ export function DemoSandboxHost() {
   const [sbMissionStatus, setSbMissionStatus] = useState<'needs_review' | 'approved' | 'changes_requested'>('needs_review');
   const [sbArchIncluded, setSbArchIncluded] = useState<Record<string, boolean>>({ T1: true, T2: true, T3: true });
   const [sbGitMerged, setSbGitMerged] = useState(false);
+  const [sbLanStep, setSbLanStep] = useState<0 | 1 | 2>(0);
 
   useEffect(() => {
     if (mode !== 'ephemeral-sandbox' && mode !== 'live-simulator') return;
@@ -558,6 +559,94 @@ export function DemoSandboxHost() {
                   <Badge variant="outline" className="text-[10px]">{row.deps}</Badge>
                 </label>
               ))}
+            </div>
+          ) : null}
+
+          {sandboxKind === 'v14-lan-sync-hub' ? (
+            <div className="flex flex-col gap-3 rounded-[var(--fb-radius-card)] p-4 text-xs" style={{ background: 'var(--fb-surface-container)' }}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { idx: 0 as const, label: isVi ? '1. Ghép đôi QR' : '1. QR Pair' },
+                    { idx: 1 as const, label: isVi ? '2. Sửa Offline (3 máy)' : '2. Offline Edits (3 devices)' },
+                    { idx: 2 as const, label: isVi ? '3. Hội tụ HLC' : '3. HLC Convergence' },
+                  ].map((st) => (
+                    <Button
+                      key={st.idx}
+                      variant={sbLanStep === st.idx ? 'primary' : 'secondary'}
+                      size="sm"
+                      onClick={() => setSbLanStep(st.idx)}
+                    >
+                      {st.label}
+                    </Button>
+                  ))}
+                </div>
+                <Badge variant="success" dot>
+                  {sbLanStep === 2 ? (isVi ? 'Checksum 3/3 khớp' : '3/3 Checksums match') : 'TLS SPKI Pinning'}
+                </Badge>
+              </div>
+
+              {sbLanStep === 0 ? (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {[
+                    { name: 'PC Hub (Windows)', role: '192.168.1.10:27443', info: 'mDNS _ferroboard._tcp.local.' },
+                    { name: 'Pixel 9 Pro (Phone)', role: 'TTL 60s · Single-use QR', info: 'ACL: [Personal]' },
+                    { name: 'iPad Pro (Tablet)', role: 'TLS sha256:9f2a…', info: 'ACL: [Personal, Work]' },
+                  ].map((d) => (
+                    <div key={d.name} className="rounded-xl p-3" style={{ background: 'var(--fb-surface-container-low)' }}>
+                      <div className="font-semibold">{d.name}</div>
+                      <div className="mt-0.5 font-mono text-[10px]" style={{ color: 'var(--fb-primary)' }}>{d.role}</div>
+                      <div className="mt-1 text-[10px]" style={{ color: 'var(--fb-on-surface-variant)' }}>{d.info}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              {sbLanStep === 1 ? (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="rounded-xl p-3" style={{ background: 'var(--fb-surface-container-low)' }}>
+                    <div className="font-semibold">PC Hub</div>
+                    <div className="mt-1 text-[11px]">• {isVi ? 'Xóa Task FB-9 (Tombstone)' : 'Delete FB-9 (Tombstone)'}</div>
+                    <div className="text-[11px]">• {isVi ? 'Sửa spec.md (nhánh PC)' : 'Edit spec.md (PC)'}</div>
+                  </div>
+                  <div className="rounded-xl p-3" style={{ background: 'var(--fb-surface-container-low)' }}>
+                    <div className="font-semibold">Pixel 9 Pro</div>
+                    <div className="mt-1 text-[11px]">• {isVi ? 'Đổi tiêu đề FB-1 → "Ship LAN"' : 'Rename FB-1 → "Ship LAN"'}</div>
+                    <div className="text-[11px]">• {isVi ? 'Sửa spec.md (nhánh Phone)' : 'Edit spec.md (Phone)'}</div>
+                  </div>
+                  <div className="rounded-xl p-3" style={{ background: 'var(--fb-surface-container-low)' }}>
+                    <div className="font-semibold">iPad Pro</div>
+                    <div className="mt-1 text-[11px]">• {isVi ? 'Đánh dấu FB-1 → Done' : 'Mark FB-1 → Done'}</div>
+                    <div className="text-[11px]">• {isVi ? 'Tải ảnh WebP (SHA-256)' : 'Fetch WebP Blob (SHA-256)'}</div>
+                  </div>
+                </div>
+              ) : null}
+
+              {sbLanStep === 2 ? (
+                <div className="flex flex-col gap-2 rounded-xl p-3" style={{ background: 'var(--fb-surface-container-low)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold">
+                      {isVi ? 'Kết quả hội tụ (0 echo loop, 0 automation spam)' : 'Convergence result (0 echo loops, 0 automation spam)'}
+                    </span>
+                    <span className="font-mono text-[10px]" style={{ color: '#16a34a' }}>sha256:e4b8…a91c</span>
+                  </div>
+                  <div className="text-[11px]">✓ <strong>FB-1</strong>: Title = <code>&quot;Ship LAN&quot;</code> + Status = <code>Done</code> (Field-Level LWW)</div>
+                  <div className="text-[11px]">✓ <strong>FB-9</strong>: {isVi ? 'Đã xóa vĩnh viễn trên cả 3 máy (Tombstone)' : 'Deleted on all 3 devices (Tombstone)'}</div>
+                  <div className="text-[11px]">✓ <strong>Docs</strong>: <code>spec (Conflict - Pixel 9 Pro 2027-01-02).md</code> (YAML Frontmatter preserved)</div>
+                  <div className="text-[11px]">✓ <strong>Blobs</strong>: {isVi ? 'Tải qua HTTPS GET + đối chiếu SHA-256 (không đi qua WS)' : 'Transferred over HTTPS GET + SHA-256 verified (never WS)'}</div>
+                </div>
+              ) : null}
+
+              <div className="flex justify-end">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setSbLanStep((prev) => ((prev + 1) % 3) as 0 | 1 | 2)}
+                >
+                  <ArrowRight size={13} />
+                  {sbLanStep === 2 ? (isVi ? 'Chạy lại Demo' : 'Replay Demo') : (isVi ? 'Bước tiếp theo' : 'Next step')}
+                </Button>
+              </div>
             </div>
           ) : null}
 

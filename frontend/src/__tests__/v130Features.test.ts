@@ -5,10 +5,11 @@ import { APP_RELEASE_VERSION } from '@/features/changelog/ChangelogModal';
 import { useDemoSandboxStore } from '@/stores/useDemoSandboxStore';
 
 describe('v1.3.0 — Changelog, RAM Sandboxes & Feature Integrity', () => {
-  it('registers v1.3.0 at the top with bilingual titles and 4 interactive demos', () => {
-    expect(APP_RELEASE_VERSION).toBe('1.3.0');
-    expect(CHANGELOG_VERSIONS[0].version).toBe('1.3.0');
-    const features = CHANGELOG_VERSIONS[0].features;
+  it('registers v1.3.0 with bilingual titles and 4 interactive demos', () => {
+    expect(APP_RELEASE_VERSION).toBe('1.4.0');
+    const v13 = CHANGELOG_VERSIONS.find((v) => v.version === '1.3.0');
+    expect(v13).toBeDefined();
+    const features = v13!.features;
     expect(features.length).toBe(4);
     for (const f of features) {
       expect(f.title.vi.trim().length).toBeGreaterThan(0);

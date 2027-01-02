@@ -1614,3 +1614,73 @@ export interface DeepWorkSettings {
   ambientScene: AmbientScene;
   ambientVolume: number;
 }
+
+// ── v1.4.0 Types: LAN Sync Hub, QR Pairing & Diagnostics ─────────────────────
+
+export interface LanSyncStatusDto {
+  running: boolean;
+  port: number;
+  urls: string[];
+  tlsFingerprint: string;
+  tlsFpShort: string;
+  mdnsActive: boolean;
+  hubDeviceId: string;
+  hubName: string;
+  connectedCount: number;
+  pairedCount: number;
+  lastSyncAt: number | null;
+}
+
+export interface LanInterfaceInfo {
+  name: string;
+  ip: string;
+  isPreferredLan: boolean;
+}
+
+export interface LanDiagnosticsDto {
+  running: boolean;
+  port: number;
+  realLanIps: LanInterfaceInfo[];
+  filteredVirtualAdapters: string[];
+  mdnsActive: boolean;
+  mdnsService: string;
+  tlsFingerprint: string;
+  tlsFpShort: string;
+  networkProfile: string;
+  firewallRulePresent: boolean;
+  firewallFixCommand: string;
+  warnings: string[];
+}
+
+export interface PairingSessionDto {
+  sessionId: string;
+  svg: string;
+  payloadJson: string;
+  urls: string[];
+  port: number;
+  certFp: string;
+  expiresAtMs: number;
+  ttlSecs: number;
+  allowedVaultIds: string[];
+}
+
+export interface PairedDeviceDto {
+  deviceId: string;
+  deviceName: string;
+  deviceType: string;
+  allowedVaultIds: string[];
+  lastSeenAt: number;
+  lastSyncHlc: string;
+  revoked: boolean;
+  online: boolean;
+}
+
+export interface LanSyncActivityEvent {
+  kind: string;
+  deviceId: string | null;
+  deviceName: string | null;
+  vaultId: string | null;
+  appliedCount: number;
+  connectedCount: number;
+  at: number;
+}

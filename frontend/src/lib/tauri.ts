@@ -2710,3 +2710,100 @@ export async function testWebhookAction(params: {
     customJsonTemplate: params.customJsonTemplate ?? null,
   });
 }
+
+// ── v1.4.0: LAN Sync Hub, QR Pairing & Diagnostics ───────────────────────────
+
+const MOCK_LAN_STATUS: import('./types').LanSyncStatusDto = {
+  running: false,
+  port: 27443,
+  urls: [],
+  tlsFingerprint: '',
+  tlsFpShort: '',
+  mdnsActive: false,
+  hubDeviceId: 'browser-mock',
+  hubName: 'Ferro-PC',
+  connectedCount: 0,
+  pairedCount: 0,
+  lastSyncAt: null,
+};
+
+export async function getLanSyncStatus(): Promise<import('./types').LanSyncStatusDto> {
+  if (!isTauri()) return MOCK_LAN_STATUS;
+  return invoke('get_lan_sync_status');
+}
+
+export async function startLanSyncHub(port?: number): Promise<import('./types').LanSyncStatusDto> {
+  if (!isTauri()) {
+    return { ...MOCK_LAN_STATUS, running: true, port: port ?? 27443, urls: ['https://192.168.1.10:27443'], mdnsActive: true };
+  }
+  return invoke('start_lan_sync_hub', { port: port ?? null });
+}
+
+export async function stopLanSyncHub(): Promise<import('./types').LanSyncStatusDto> {
+  if (!isTauri()) return MOCK_LAN_STATUS;
+  return invoke('stop_lan_sync_hub');
+}
+
+export async function createLanPairingQr(
+  allowedVaultIds: string[],
+  ttlSecs = 60,
+): Promise<import('./types').PairingSessionDto> {
+  return invoke('create_lan_pairing_qr', { allowedVaultIds, ttlSecs });
+}
+
+export async function listLanPairedDevices(): Promise<import('./types').PairedDeviceDto[]> {
+  if (!isTauri()) return [];
+  return invoke('list_lan_paired_devices');
+}
+
+export async function updateLanDeviceVaults(
+  deviceId: string,
+  allowedVaultIds: string[],
+): Promise<boolean> {
+  if (!isTauri()) return true;
+  return invoke('update_lan_device_vaults', { deviceId, allowedVaultIds });
+}
+
+export async function revokeLanDevice(deviceId: string): Promise<boolean> {
+  if (!isTauri()) return true;
+  return invoke('revoke_lan_device', { deviceId });
+}
+
+export async function getLanDiagnostics(): Promise<import('./types').LanDiagnosticsDto> {
+  if (!isTauri()) {
+    return {
+      running: false,
+      port: 27443,
+      realLanIps: [],
+      filteredVirtualAdapters: [],
+      mdnsActive: false,
+      mdnsService: '_ferroboard._tcp.local.',
+      tlsFingerprint: '',
+      tlsFpShort: '',
+      networkProfile: 'unknown',
+      firewallRulePresent: false,
+      firewallFixCommand:
+        'netsh advfirewall firewall add rule name="Ferro Board LAN Sync Hub" dir=in action=allow protocol=TCP localport=27443 profile=private',
+      warnings: [],
+    };
+  }
+  return invoke('get_lan_diagnostics');
+}
+
+export async function onLanSyncActivity(
+  handler: (event: import('./types').LanSyncActivityEvent) => void,
+): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  return listen<import('./types').LanSyncActivityEvent>('ferro:lan-sync-activity', (event) => {
+    handler(event.payload);
+  });
+}
+
+export async function onLanSyncDevicePaired(
+  handler: (device: import('./types').PairedDeviceDto) => void,
+): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  return listen<import('./types').PairedDeviceDto>('ferro:lan-sync-device-paired', (event) => {
+    handler(event.payload);
+  });
+}

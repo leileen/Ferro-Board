@@ -27,7 +27,8 @@ export type SandboxKind =
   | 'v13-pet-chat-mcp'
   | 'v13-ai-architect'
   | 'v13-mission-control'
-  | 'v13-git-power-automations';
+  | 'v13-git-power-automations'
+  | 'v14-lan-sync-hub';
 export type SimulatorKind = 'drop-shelf' | 'deep-work-soundscape';
 
 export interface DemoConfig {
